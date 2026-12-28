@@ -1,0 +1,13 @@
+/// `mc dance:use`, `dance:render` and `dance:save`: one Fortnite dance at a time in the film that shows them.
+Package {
+    name: "dance"
+    entry: "dance.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "ffmpeg", source: .Path { path: "../../lib/ffmpeg" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" }, allow_ffi: true },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+    ]
+}

@@ -1,0 +1,133 @@
+namespace notes
+
+/// A note with these members besides those every note has.
+priv fn note(more: str) -> notes.Note {
+    let row = std.json.Value.parse("{\"id\":\"n\",\"shot\":0,\"time\":\"\",\"t\":1,\"text\":\"late\",\"at\":\"2026-11-29T23:59:59.000Z\"$more}") ?? std.json.Value.Null
+    let .Some(n) = Note.read(row) else { return note("") }
+    n
+}
+
+test "topics, purpose and scores are combined, and old notes count too" {
+    let n = note(",\"purpose\":\"reference\",\"types\":[\"acting\",\"transition\"],\"rating\":8,\"fixes\":[{\"rating\":7},{\"rating\":9}]")
+    assert Filter { topics: ["transition", "acting"], purpose: "reference", rating: .Some(8), self_score: .Some(9) }.takes(n)
+    assert !Filter { purpose: "feedback" }.takes(n) && !Filter { topics: ["transition", "sfx"] }.takes(n) && !Filter { self_score: .Some(7) }.takes(n)
+    assert Filter { topics: ["sfx"], purpose: "feedback" }.takes(note(",\"type\":\"sfx\""))
+    assert Filter { topics: ["normal"] }.takes(note("")) && !Filter { topics: ["normal"] }.takes(n)
+    assert Filter { topics: ["sfx", "blur"], near: .Some(1.0), within: .Some(3.0) }.count() == 3
+}
+
+test "days, places in the film and the video narrow the list" {
+    let n = note(",\"t\":12,\"compareVideo\":{\"path\":\"references/first.mp4\",\"category\":\"reference\",\"layout\":\"single\"},\"fixes\":[{\"rating\":7,\"review\":{\"rating\":8}},{\"ask\":true}]")
+    assert Filter { video: .Some("references/first.mp4"), near: .Some(10.0), from: .Some(11.0), to: .Some(12.0), until: "2026-11-29", review_score: .Some(8) }.takes(n)
+    assert !Filter { near: .Some(10.0), within: .Some(1.0) }.takes(n) && !Filter { until: "2026-11-28" }.takes(n) && !Filter { video: .Some("") }.takes(n)
+    assert n.is_on("references/first.mp4") && !n.is_on("references/second.mp4") && !n.is_on("")
+    assert note("").is_on("renders/a.mp4")
+}
+
+test "each state has its list: by the film, and what is done by when" {
+    let all: Vec<notes.Note> = [
+        note(",\"t\":5")
+        note(",\"t\":2,\"state\":\"check\",\"fixes\":[{\"what\":\"a\"}]")
+        note(",\"t\":3,\"state\":\"check\",\"fixes\":[{\"what\":\"a?\",\"ask\":true}]")
+        note(",\"t\":1,\"state\":\"done\",\"fixes\":[{\"at\":\"2026-01-01\"}]")
+        note(",\"t\":4,\"state\":\"done\",\"fixes\":[{\"at\":\"2026-01-02\"}]")
+        note(",\"t\":0.5")
+    ]
+    assert listed(all, .Open, Filter {}, .Usual) == [5, 0]
+    assert listed(all, .Check, Filter {}, .Usual) == [1] && listed(all, .Asking, Filter {}, .Usual) == [2]
+    assert listed(all, .Done, Filter {}, .Usual) == [4, 3] && listed(all, .Done, Filter {}, .FilmFirst) == [3, 4]
+}
+
+test "a note keeps its number when others are deleted" {
+    let n = numbers([("b", "2026-02"), ("a", "2026-01"), ("c", "2026-03"), ("b", "2026-02")])
+    assert n.lookup("a") == .Some(1) && n.lookup("b") == .Some(2) && n.lookup("c") == .Some(3) && n.len() == 3
+}
+
+test "the thread shows what counts now and the rest by age" {
+    let n = note(",\"state\":\"open\",\"fixes\":[{\"what\":\"slam earlier\",\"at\":\"2\",\"rating\":7}],\"asks\":[{\"text\":\"still late\",\"at\":\"3\"}],\"edits\":[{\"was\":\"door\",\"at\":\"1\"}]")
+    let t = n.thread()
+    assert t.ask is .Some(ask) && ask.text == "still late"
+    assert t.fix.is_none() && [e.text.clone() for e in t.prior] == ["door", "slam earlier"] && t.prior[0].reworded
+    let checked = Note { state: .Check, ..n }
+    let later = checked.thread()
+    assert later.ask.is_none() && later.fix is .Some(fix) && fix.what == "slam earlier"
+    assert [e.text.clone() for e in later.prior] == ["door", "still late"]
+    assert lasting(7250) == "0:07" && lasting(3723000) == "1:02:03"
+}
+
+test "choices are pressed, summed up and kept" {
+    let f = Feedback {}
+    assert f.press("t", "") && f.press("0", "") && f.press("S", "") && f.press("t", "") && !f.press("z", "") && !f.press("Enter", "")
+    assert f == Feedback { topics: ["sfx"], rating: 10 } && f.summary() == "SFX · 10/10"
+    assert f.press("g", "") && f.is_reference("")
+    f.template = "match-sound"
+    assert f.summary() == "Reference focus · Match the sound cue · SFX · Priority 10/10"
+    let row = std.json.object()
+    for m in f.members("") { row.push(m.0, m.1.clone()) }
+    let row = row.finish()
+    assert js.stringify(row, 0)? == "{\"types\":[\"sfx\"],\"rating\":10,\"purpose\":\"reference\",\"refTemplate\":\"match-sound\"}"
+    assert Feedback.read(row) == f
+    // On a reference video a note is about the reference until somebody says otherwise.
+    let g = Feedback {}
+    assert g.is_reference("reference") && g.press("g", "reference") && !g.is_reference("reference") && g.is_empty()
+}
+
+priv fn split() -> ink.Sides { ink.Sides { category: "compare", layout: "hstack" } }
+
+priv const ON_SPLIT: str = ",\"compareVideo\":{\"path\":\"renders/a.mp4\",\"category\":\"compare\",\"layout\":\"hstack\"},\"pin\":{\"x\":0.5,\"y\":0.5,\"what\":\"\"}"
+
+test "the picture hides notes that wait for a score, and shows both scores when asked to" {
+    let waiting = "$ON_SPLIT,\"rating\":5,\"state\":\"check\",\"fixes\":[{\"rating\":9}]"
+    let all: Vec<notes.Note> = [note(waiting), note(ON_SPLIT), note(",\"text\":\"no pin\""), note("$ON_SPLIT,\"state\":\"done\"")]
+    let held = Held {}
+    assert [s.text.clone() for s in on_stage(all, { _ => true }, split(), 2.0, false, mut held)] == ["late", "no pin"]
+    let shown = on_stage(all, { _ => true }, split(), 2.0, true, mut held)
+    assert shown.len() == 3 && shown[0].text == "You 5/10 · AI 9/10" && shown[0].fade == 1.0 && shown[0].pin.is_some()
+    assert shown[1].fade < 1.0 && shown[2].pin.is_none()
+    assert on_stage(all, { _ => true }, ink.Sides { category: "render", layout: "single" }, 2.0, false, mut held)[0].pin.is_none()
+}
+
+test "a note under the pointer keeps the time it has left" {
+    let n = note(",\"rating\":5,\"state\":\"check\",\"fixes\":[{\"rating\":9}]")
+    let held = Held {}
+    let before = on_stage([n.clone()], { _ => true }, split(), 2.85, true, mut held)[0].fade
+    held.hold("n", 2.85)
+    assert on_stage([n.clone()], { _ => true }, split(), 6.0, true, mut held)[0].fade == before
+    held.release("n", 6.0)
+    assert on_stage([n.clone()], { _ => true }, split(), 6.08, true, mut held)[0].fade < before
+    assert on_stage([n.clone()], { _ => true }, split(), 6.16, true, mut held).is_empty()
+}
+
+priv fn draft(source: Option<Source>, t: f64) -> notes.Draft {
+    Draft { id: "m1", at: "2026-01-01T12:00:00.000Z", t, text: " Check it ", feedback: Feedback { rating: 8 }, pin: .None, source: source.clone(), marks: [], playing: true, rate: 1.0, muted: false, volume: 0.5, canvas: (1080.0, 960.0), screen: (390.0, 844.0), phone: true }
+}
+
+test "a new note says where in the film it is, and a reference has no shot" {
+    let shots: Vec<notes.Shot> = [Shot { t: 0.0, name: "Opening" }, Shot { t: 4.5, name: "Reveal" }, Shot { t: 10.0, name: "Outro" }]
+    assert place_at(shots, 15.0, 6.25) == Place { shot: 1, name: "Reveal", from: 4.5, to: 10.0, into: 1.75 }
+    assert place_at([], 12.0, 3.0) == Place { shot: 0, name: "", from: 0.0, to: 12.0, into: 3.0 }
+    let row = draft(.None, 6.25).json(shots, 15.0)
+    assert is_note(row)
+    assert js.stringify(row, 0)? == "{\"id\":\"m1\",\"at\":\"2026-01-01T12:00:00.000Z\",\"t\":6.25,\"time\":\"00:06.250\",\"frame\":188,\"shot\":1,\"shotName\":\"Reveal\",\"pin\":null,\"context\":{\"playing\":true,\"rate\":1,\"volume\":0.5,\"shot\":{\"from\":4.5,\"to\":10,\"into\":1.75},\"voice\":{},\"beats\":[],\"view\":{\"phone\":true,\"canvas\":[1080,960],\"screen\":[390,844]}},\"text\":\"Check it\",\"rating\":8,\"done\":false}"
+    let reference = Source { path: "references/ref.mp4", sides: ink.Sides { category: "reference", layout: "single" }, duration: 49.5 }
+    let row = draft(.Some(reference.clone()), 47.926).json(shots, 18.201)
+    assert is_note(row) && js.json.get(row, "shot") is .Null && !js.json.has(js.json.get(row, "context"), "shot")
+    assert Note.read(row) is .Some(n) && n.source == .Some(reference) && n.is_reference() && n.t == 47.926
+}
+
+priv fn arrives(note: str) -> Result<notes.Arrived, notes.Refused> {
+    try Arrived.read(std.json.Value.parse("{\"note\":$note,\"img\":\"data:image/jpeg;base64,/9j/4AA\"}") ?? std.json.Value.Null)
+}
+
+test "a note that arrives is checked, and choices alone are enough" {
+    assert arrives("{\"id\":\"a1\",\"t\":1,\"type\":\"sfx\"}") is .Ok(a) && js.json.text(a.note, "text") == "SFX" && a.frame.starts_with("data:")
+    assert arrives("{\"id\":\"a1\",\"t\":1,\"text\":\" x \",\"extra\":{\"a\":1}}") is .Ok(b) && js.json.text(b.note, "text") == "x" && js.json.has(b.note, "extra")
+    for bad in ["{\"id\":\"a1\",\"t\":1}", "{\"id\":\"../a\",\"t\":1,\"text\":\"x\"}", "{\"id\":\"a\",\"text\":\"x\"}", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"rating\":11}", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"types\":[\"sfx\",\"sfx\"]}", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"refTemplate\":\"match-sound\"}", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"compareVideo\":{\"path\":\"renders/../x.mp4\",\"category\":\"render\",\"layout\":\"single\"}}"] {
+        assert arrives(bad) is .Err(_)
+    }
+}
+
+test "only videos people look at are named" {
+    for good in ["renders/draft.mp4", "renders/reference/a_sbs.mp4", "references/ref.MOV"] { assert is_video(good) }
+    for bad in ["", "draft.mp4", "renders/chunks/c1.mp4", "renders/review_a/x.mp4", "renders/a/b/c.mp4", "references/a/b.mp4", "renders/../package.mp4", "C:/x/renders/a.mp4", "renders/a.txt", "renders\\a.mp4", "/renders/a.mp4", "src/a.mp4", " renders/a.mp4"] { assert !is_video(bad) }
+}

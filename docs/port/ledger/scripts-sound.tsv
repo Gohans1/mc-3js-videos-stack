@@ -123,30 +123,20 @@ blood/lib/tracking/package.blood	blood	done
 blood/lib/tracking/point.blood	blood	done	
 blood/lib/tracking/pose.blood	blood	done	
 blood/lib/tracking/tracking_tests.blood	blood	done	
-docs/port/bloodshot-parts.md	docs	done	
 docs/port/friction/scripts-sound.md	docs	done	
 docs/port/ledger/scripts-sound.tsv	data	done	
 packages/live-studio/src/blood-program.mjs	keep	done	live-studio JS helper that names dist/bin/<program>.exe; imported by audio-process.mjs, film.mjs, stale.mjs and tests while live-studio is JS
 packages/live-studio/src/voice-alignment.ts	keep	done	live-studio TS helper alignmentToWords; imported by voice-playground-connections.mjs while live-studio is JS/TS
 scripts/beats-fit.ts	keep	done	not ported yet: imported by scripts/beats.ts; waits for live-studio JS port
 scripts/beats.ts	keep	done	not ported yet: films run it by path and scripts/beats-fit.ts imports it; waits for live-studio JS port
-scripts/build_sound_vault.mjs	keep	done	still started by scripts/setup_vault.mjs until scripts-ops replaces it; blood/cmd/sound_vault/build.blood does the work
 scripts/built-words.ts	keep	done	not ported yet: imported by scripts/voice/assemble.ts and voice tests; waits for live-studio JS port
 scripts/earshot_bank.py	keep	done	Earshot sound-bank synth on NumPy; called by blood/cmd/sound_vault/bank.blood
-scripts/fetch_mixkit.mjs	keep	done	still started by scripts/setup_vault.mjs until scripts-ops replaces it; blood/cmd/sound_vault/mixkit.blood does the work
-scripts/fetch_sound_raw.mjs	keep	done	still imported by scripts/setup_vault.mjs until scripts-ops replaces it; blood/cmd/sound_vault/raw.blood does the work
 scripts/gaps.jsonl	data	done	
 scripts/media/audio_sdk.py	keep	done	calls audio-separator, basic-pitch, beat-this, sherpa-onnx and transformers models, all Python packages; ffmpeg, channel layout and reports go to Blood
-scripts/media/camera.py	keep	done	ported to blood/cmd/media/camera.blood; stays while scripts/review/reference.mjs starts it, until scripts-ops replaces it
-scripts/media/camera_solve.py	keep	done	ported to blood/cmd/media/solve.blood; stays while scripts/review/reference.mjs starts it, until scripts-ops replaces it
-scripts/media/home.mjs	keep	done	ported to blood/cmd/media; stays while scripts/review/reference.mjs imports mediaPython, until scripts-ops replaces it
 scripts/media/ocr.py	keep	done	calls the RapidOCR model, a Python package; frame picking, caption joining and files go to Blood
-scripts/media/shot_look.py	keep	done	ported to blood/cmd/media/look.blood; stays while scripts/review/reference.mjs starts it, until scripts-ops replaces it
 scripts/media/timeline.py	keep	done	OpenTimelineIO handoff called by blood/cmd/media/listen.blood; opentimelineio is a Python package
 scripts/media/tools.json	data	done	
 scripts/media/tracking.py	keep	done	calls TAPNet and RF-DETR on PyTorch, Python packages; frame extraction, arguments and files go to Blood
-scripts/pack_sound.mjs	keep	done	waits for scripts-ops archives library; omits mc-sound/
-scripts/render_earshot_bank.py	keep	done	still started by scripts/build_sound_vault.mjs, which scripts/setup_vault.mjs runs until scripts-ops replaces it
 scripts/requirements.txt	keep	done	shared Python packages still installed by setup and used by kept scripts and scripts-ops (scenes.py); shrinks with scripts-ops
 scripts/sfx-catalogue.json	data	done	
 scripts/sfx-picks.json	data	done	
@@ -154,15 +144,7 @@ scripts/sound-kit.ts	keep	done	not ported yet: imported by packages/live-studio/
 scripts/sound-raw.json	data	done	
 scripts/sound/beats.py	keep	done	librosa beat tracker called by blood/cmd/sound/mix/beats.blood; librosa is a Python package
 scripts/sound/ears.py	keep	done	Earshot CLAP model runs in Earshot's own Python; called by blood/cmd/sound/match/command.blood
-scripts/sound/ir.py	keep	done	ported to blood/cmd/sound/dsp/room.blood; stays while scripts/review/deliver.py starts it, until scripts-ops replaces it
-scripts/sound/listen.py	keep	done	ported to blood/cmd/sound/listen/command.blood; stays while scripts/review/deliver.py starts it, until scripts-ops replaces it
-scripts/sound/match_ref.py	keep	done	ported to blood/cmd/sound/match/command.blood; stays while scripts/review/deliver.py starts it, until scripts-ops replaces it
-scripts/sound/mix.py	keep	done	ported to blood/cmd/sound/mix/command.blood; stays while scripts/review/deliver.py starts it, until scripts-ops replaces it; omits placed objects and toon-face keys
-scripts/sound/mix_cache.py	keep	done	ported to blood/cmd/sound/mix/cache.blood; stays while scripts/review/deliver.py starts it, until scripts-ops replaces it
-scripts/sound/process.py	keep	done	ported to blood/cmd/sound/mix/process.blood; stays while scripts/review/deliver.py starts it, until scripts-ops replaces it
 scripts/sound/requirements.txt	keep	done	librosa for scripts/sound/beats.py, the kept Python beat tracker
-scripts/sound/spatial.py	keep	done	ported to blood/cmd/sound/dsp/space.blood; stays while scripts/review/deliver.py starts it, until scripts-ops replaces it; omits placed objects and toon-face keys
-scripts/sound_zip.mjs	keep	done	still imported by scripts/setup.mjs, pack_vault.mjs, pack_sound.mjs and setup_vault.mjs; waits for scripts-ops archives library
 scripts/test/beats-fit.test.ts	keep	done	tests scripts/beats-fit.ts; waits for live-studio JS port
 scripts/test/beats-fixes.test.ts	keep	done	tests scripts/beats.ts size faults; waits for live-studio JS port
 scripts/test/beats.test.ts	keep	done	tests scripts/beats.ts beat tracking; waits for live-studio JS port
@@ -174,7 +156,6 @@ scripts/test/cli-mix-voice-guard.test.mjs	keep	done	black-box test of the Blood 
 scripts/test/cli-mix.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-mix
 scripts/test/cli-setup-voices.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-setup-voices
 scripts/test/cli-sfx-get.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-sfx-get
-scripts/test/cli-sound-spawn.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-sound-spawn
 scripts/test/cli-voice-align.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-voice-align
 scripts/test/cli-voice-assemble.test.mjs	keep	done	tests scripts/voice/assemble.ts; waits for live-studio JS port
 scripts/test/cli-voice-cues.test.mjs	keep	done	tests scripts/voice/cues.ts; waits for live-studio JS port
@@ -195,8 +176,6 @@ scripts/test/mix-film.mjs	keep	done	helper for the mix black-box tests; builds a
 scripts/test/narration-bricks.test.ts	keep	done	tests packages/live-studio/src/narration-bricks.ts; waits for live-studio JS port
 scripts/test/sheet-qc-sound-fixes.test.ts	keep	done	tests scripts/review/{sheet,deliver}.py; waits for scripts-ops
 scripts/test/sound-kit-cli.test.ts	keep	done	tests scripts/sound-kit.ts; waits for live-studio JS port
-scripts/test/sound-raw.test.mjs	keep	done	tests scripts/fetch_sound_raw.mjs and build_sound_vault.mjs, kept for scripts-ops
-scripts/test/sound-zip.test.mjs	keep	done	tests scripts/sound_zip.mjs, kept for scripts-ops archives library
 scripts/test/stream5-audio-review.test.ts	keep	done	tests scripts/review/qc.ts; waits for scripts-ops
 scripts/test/test_spatial_audio.py	keep	done	black-box test of dist/bin/sound.exe mix spatial audio; kept as parity test
 scripts/test/timeline-fmt.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test timeline-fmt

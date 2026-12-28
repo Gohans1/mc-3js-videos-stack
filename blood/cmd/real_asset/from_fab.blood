@@ -1,0 +1,244 @@
+/// Fab: the free Megascans, a glTF zip for each size. The files may be used in a video and never
+/// handed on, so they go only where git does not look.
+namespace real_asset
+
+const FAB_LICENSE_URL: str = "https://www.fab.com/eula"
+
+/// A zip and the size it holds.
+pub struct FabZip { data: std.json.Value, res: str }
+
+/// The largest zip up to `want`.
+priv fn pick_fab(zips: Vec<std.json.Value>, want: str) -> FabZip fails { args.Halt } {
+    let rank = res_rank(want)
+    let i = if rank == 0 || rank > 4 { 4 } else { rank }
+    while i > 0 {
+        i -= 1
+        if fab_zip(zips, RESOLUTIONS[i]) is .Some(data) { return FabZip { data, res: RESOLUTIONS[i].clone() } }
+    }
+    let names = [js.json.str(zip, "name") ?? "" for zip in zips]
+    fail wrong("no glTF zip at $want or below; on offer: ${if names.is_empty() { "none" } else { std.text.join(names, ", ") }}")
+}
+
+priv fn megascan(uid: str) -> std.json.Value needs { web.Net } fails { args.Halt } {
+    let listing = fab_listing(uid)?
+    if !is_megascan(listing) {
+        fail wrong("fab:$uid (${js.json.str(listing, "title") ?? ""}) is by ${js.json.str(js.json.get(listing, "user"), "sellerName") ?? "an unknown seller"}, not $MEGASCANS: only free Megascans come in the glTF tiers this command reads, so download it in the browser and record it in SOURCES.json")
+    }
+    listing
+}
+
+/// What the shelf files a listing under; `names` are its files, once they are known.
+priv fn fab_categories(listing: std.json.Value, names: Vec<str>) -> Vec<str> fails { args.Halt } {
+    let all: Vec<str> = [js.json.str(js.json.get(listing, "category"), "name") ?? "", js.json.str(listing, "listingType") ?? ""]
+    if is_surface(listing) && !with_role(names, "B-O")?.is_empty() { all.push("decal") }
+    let out: Vec<str> = []
+    for one in all { if !one.is_empty() && !out.any({ held => std.text.lower(held) == std.text.lower(one) }) { out.push(one.clone()) } }
+    if out.is_empty() { out.push("fab") }
+    out
+}
+
+/// Fetches a file by a link that is a key in itself, so that no message shows it.
+priv fn fetch_signed(url: str, to: str, size: Option<u64>, title: str, timeout_ms: u64)
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    std.sys.Fs.make_dir_all(js.path.parent(to)) catch { e => fail unread(e) }
+    let part = web.beside(to, ".part") catch { e => fail unread(e) }
+    defer files.remove_quiet(part)
+    let answer = web.Net.ask(web.Ask { url: url.clone(), headers: [], timeout_ms, to: .Some(part.clone()) }) catch { web.Down { why } => fail broken("$title: ${why.replace(url, "the download")}") }
+    if !answer.ok() { fail broken("$title: download answered ${answer.status}") }
+    let bytes = if is_there(part) { size_of_file(part)? } else { 0 }
+    if bytes != (size ?? bytes) || bytes == 0 { fail broken("$title: got $bytes bytes${if size is .Some(n) { ", expected $n" } else { "" }}") }
+    files.rename(part, to) catch { e => fail unread(e) }
+}
+
+/// Takes the zip into the library of whoever is signed in and unpacks it into `folder`; its files.
+priv fn fetch_fab(mut browser: Browser, listing: std.json.Value, zip: FabZip, folder: str) -> Vec<str>
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let title = js.json.str(listing, "title") ?? ""
+    let ask = std.json.object()
+    ask.push("uid", js.json.get(listing, "uid"))
+    if free_offer(listing) is .Some(offer) { ask.push("offer", .Str(offer.clone())) }
+    ask.push("file", js.json.get(zip.data, "uid"))
+    let link = browser.ask("fab-link", ask.finish())?
+    let .Some(url) = js.json.str(link, "url") else { fail broken("$title: ${js.json.str(link, "error") ?? "undefined"}") }
+    let passing = web.beside(folder, ".zip") catch { e => fail unread(e) }
+    defer files.remove_quiet(passing)
+    fetch_signed(url, passing, js.json.whole(zip.data, "size"), title, 900000)?
+    unpack.to_folder(passing, folder, title) catch {
+        unpack.Bad { why } => fail broken(why),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+}
+
+/// The tile a scan says it covers, from the document at the top of its folder.
+priv fn fab_tile(folder: str, names: Vec<str>) -> Option<Tile> needs { std.sys.Fs } fails { args.Halt } {
+    for name in names { if !name.contains("/") && name.ends_with(".json") { return megascan_tile(read_json(js.path.join(folder, name))?) } }
+    .None
+}
+
+/// The files of an entry, seen from the folder of the listing.
+priv fn fab_names(uid: str, entry: std.json.Value) -> Vec<str> {
+    let start = "fab/$uid/"
+    [if file.starts_with(start) { file[start.len()..].clone() } else { file.clone() } for file in js.json.strs(js.json.get(entry, "files"))]
+}
+
+/// Puts a listing on the shelf, unless it is there in this size or a larger one; its entry.
+priv fn shelve_fab(d: Desk, mut browser: Browser, uid: str, listing: std.json.Value, zip: FabZip) -> std.json.Value
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let folder = js.path.join(d.shelf, "fab/$uid")
+    let held = js.json.get(catalog_of(d)?, "fab:$uid")
+    let held_res = js.json.str(held, "res")
+    let is_kept = held_res.is_some() && is_ready(d, held, .None) && !is_lower(held_res, .Some(zip.res.clone()))
+    let names = if is_kept { fab_names(uid, held) } else { fetch_fab(mut browser, listing, zip, folder)? }
+    let tile: Option<Tile> = if is_surface(listing) { fab_tile(folder, names)? } else { .None }
+    let o = std.json.object()
+    o.push("id", .Str("fab:$uid"))
+    o.push("name", js.json.get(listing, "title"))
+    o.push("type", .Str(if is_surface(listing) { "texture" } else { "model" }))
+    o.push("res", .Str(if is_kept { held_res ?? "" } else { zip.res.clone() }))
+    o.push("categories", texts(fab_categories(listing, names)?))
+    o.push("tags", texts(names_of(listing, "tags")))
+    if tile is .Some(t) { o.push("size", .Str("${t.text(" x ")} m")) }
+    o.push("license", .Str(FAB_LICENSE.clone()))
+    o.push("author", js.json.get(js.json.get(listing, "user"), "sellerName"))
+    o.push("url", .Str("$FAB/listings/$uid"))
+    o.push("files", texts(["fab/$uid/$name" for name in names]))
+    o.push("MB", number_value(megabytes(js.json.whole(zip.data, "size") ?? 0)))
+    o.finish()
+}
+
+priv fn stock_fab(d: Desk, mut browser: Browser, uid: str, want: str) -> std.json.Value
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let listing = megascan(uid)?
+    let zip = pick_fab(fab_zips(uid)?, want)?
+    shelve_fab(d, mut browser, uid, listing, zip)?
+}
+
+/// The `.gltf` a film loads: the plain one of a plant, else the one at the top.
+priv fn fab_main(names: Vec<str>) -> Option<str> {
+    let all = [name.clone() for name in names if name.ends_with(".gltf")]
+    for name in all { if name.ends_with("_nonUE.gltf") { return .Some(name.clone()) } }
+    for name in all { if !name.contains("/") { return .Some(name.clone()) } }
+    all.get_cloned(0)
+}
+
+priv fn is_picture(name: str) -> bool {
+    let low = std.text.lower(name)
+    low.ends_with(".png") || low.ends_with(".jpg") || low.ends_with(".jpeg")
+}
+
+priv fn get_fab(d: Desk, mut browser: Browser, uid: str, wish: Wish, held: std.json.Value, want: str) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let from_shelf = is_ready(d, held, .Some(want.clone()))
+    let listing = if from_shelf { std.json.Value.Null } else { megascan(uid)? }
+    let zip = if from_shelf { FabZip { data: .Null, res: js.json.str(held, "res") ?? "" } } else { pick_fab(fab_zips(uid)?, want)? }
+    let kind = if from_shelf { js.json.str(held, "type") ?? "" } else if is_surface(listing) { "texture" } else { "model" }
+    let title = if from_shelf { js.json.str(held, "name") ?? "" } else { js.json.str(listing, "title") ?? "" }
+    let folder = folder_name(wish.dir, if kind == "texture" { "textures" } else { "models" })?
+    let dir = js.path.join(js.path.join(wish.film, "assets/public"), folder)
+    let plain = slug(title)
+    let name = asset_name(wish.name, if plain.is_empty() { uid } else { plain })?
+    let at = js.path.join(dir, name)
+    need_untracked(wish.film, at, "Fab files")?
+    for license in licences_in(wish.film)? {
+        if shares_alike(license) { fail wrong("this film already uses a CC BY-SA model, and the Fab license forbids combining its content with ShareAlike material: drop one of them") }
+    }
+    let url = "$FAB/listings/$uid"
+    let row = std.json.object()
+    row.push("title", .Str("$title, ${zip.res}"))
+    let author = if from_shelf { js.json.str(held, "author") } else { js.json.str(js.json.get(listing, "user"), "sellerName") }
+    if author is .Some(who) { row.push("author", .Str(who.clone())) }
+    row.push("url", .Str(url.clone()))
+    row.push("license", .Str(FAB_LICENSE.clone()))
+    row.push("licenseUrl", .Str(FAB_LICENSE_URL.clone()))
+    let filed = if from_shelf { js.json.strs(js.json.get(held, "categories")) } else { fab_categories(listing, [])? }
+    if sources.kind_from(filed) is .Some(what) { row.push("kind", .Str(what.clone())) }
+    check_slot(dir, name, "$folder/$name", url)?
+    let entry = held.clone()
+    let by_shelf = from_shelf || (is_there(d.v.external) && !is_below_shelf(d, "fab:$uid", zip.res)?)
+    if by_shelf && !from_shelf {
+        entry = shelve_fab(d, mut browser, uid, listing, zip)?
+        save_entry(d, entry)?
+    }
+    let names: Vec<str> = []
+    let came = true
+    // Where the files are until they are whole; empty when the film has them already.
+    let part = ""
+    if by_shelf {
+        names = fab_names(uid, entry)
+        let stored = js.json.strs(js.json.get(entry, "files"))
+        let pieces: Vec<Piece> = []
+        for i in 0..names.len() { pieces.push(on_hand(d, stored[i], names[i])?) }
+        came = false
+        if !is_whole(at, pieces) || (kind == "texture" && !is_there(js.path.join(at, "surface.json"))) {
+            part = stage(at, url)?
+            for p in pieces { if copy_missing(p.held, js.path.join(part, p.rel))? { came = true } }
+        }
+    } else {
+        part = stage(at, url)?
+        names = fetch_fab(mut browser, listing, zip, part)?
+    }
+    let shown: Vec<str> = ["assets/public/$folder/$name/ (${names.len()} files)"]
+    let notes: Vec<str> = [RIGHTS_NOTE.clone()]
+    if kind == "texture" {
+        let now = if part.is_empty() { at.clone() } else { part.clone() }
+        let tile = fab_tile(now, names)?
+        let surface = write_surface(now, [file.clone() for file in names if is_picture(file)], tile, false)?
+        if !part.is_empty() { commit(part, at)? }
+        if tile is .Some(t) {
+            row.push("size", .Str("${t.text(" x ")} m"))
+            notes.push("one tile covers ${t.text(" x ")} m")
+        }
+        write_row(dir, name, row.finish())?
+        let load_path = "$folder/$name/"
+        let next = if surface.decal { decal_next(load_path, tile) } else { surface_next(load_path) }
+        return Got { id: "fab:$uid", kind, license: FAB_LICENSE.clone(), res: zip.res.clone(), files: shown, came, notes, next, load_path }
+    }
+    if !part.is_empty() { commit(part, at)? }
+    write_row(dir, name, row.finish())?
+    let .Some(main) = fab_main(names) else { fail broken("$title: the zip holds no .gltf, only ${std.text.join(names, ", ")}") }
+    let load_path = "$folder/$name/$main"
+    if load_path.contains("_nonUE") { notes.push("a plant: the standard/*_nonUE.gltf has the alpha-tested leaves three.js draws right") }
+    let layout = layout_of(gltf_doc(js.path.join(at, main))?)?
+    let parts = layout_note(layout, load_path, "loadModel keeps each one's full-detail mesh and drops its lower LODs")
+    if !parts.is_empty() { notes.push(parts) }
+    let next = if layout.versions {
+        "in src/world.ts, const pack = await loadModel(\"$load_path\", \"$title\") (film-stage/assets), then one piece with pickPart(pack, \"${layout.pieces[0]}\") or a field of them mixed with scatterModel(pack, { variants: true, count, radius }); Megascans come in real metres, so no standModel"
+    } else { "in src/world.ts, await loadModel(\"$load_path\", \"$title\") (film-stage/assets); Megascans come in real metres, so no standModel" }
+    Got { id: "fab:$uid", kind, license: FAB_LICENSE.clone(), res: zip.res.clone(), files: shown, came, load_path, notes, next }
+}
+
+test "the largest zip up to the size asked for" {
+    let zips = js.json.list(doc("[{\"name\":\"a_low.zip\"},{\"name\":\"a_high.zip\"},{\"name\":\"a_raw.zip\"}]"))
+    for (want, res) in [("1k", "1k"), ("2k", "1k"), ("4k", "4k"), ("16k", "8k")] { assert pick_fab(zips, want)?.res == res }
+    let why = match try pick_fab([], "2k") { .Ok(_) => "", .Err(h) => "${h.code} ${h.err.trim()}" }
+    assert why == "2 no glTF zip at 2k or below; on offer: none"
+}
+
+test "a listing is filed by its category, its kind and its cut-out" {
+    assert fab_categories(doc("{\"category\":{\"name\":\"Decal\"},\"listingType\":\"decal\"}"), ["a_2K_B-O.png"])? == ["Decal"]
+    assert fab_categories(doc("{\"category\":{\"name\":\"Ground\"},\"listingType\":\"material\"}"), ["a_2K_B-O.png"])? == ["Ground", "material", "decal"]
+    assert fab_categories(doc("{\"category\":{\"name\":\"Rock\"},\"listingType\":\"3d-model\"}"), ["a_B-O.png"])? == ["Rock", "3d-model"]
+    assert fab_categories(doc("{}"), [])? == ["fab"]
+}
+
+test "a film loads the plain model of a plant" {
+    assert fab_main(["ue/a.gltf", "a.gltf", "standard/a_nonUE.gltf"]) == Option.Some("standard/a_nonUE.gltf")
+    assert fab_main(["ue/a.gltf", "a.gltf"]) == Option.Some("a.gltf") && fab_main(["x/a.gltf", "b.bin"]) == Option.Some("x/a.gltf") && fab_main(["b.bin"]).is_none()
+}
+
+test "a link that is a key is in no message" {
+    for (status, body, said) in [(403u64, "", "download answered 403"), (0, "https://x/a?Signature=abc: timed out", "the download: timed out"), (200, "abc", "got 3 bytes, expected 5")] {
+        let replies: Vec<web.Reply> = [web.Reply { url: "https://x/a", status, body: body.clone() }]
+        provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live, web.Net.Recorded(replies) } {
+            let why = match try fetch_signed("https://x/a?Signature=abc", "C:\\z\\a.zip", .Some(5), "Rock", 1000) { .Ok(_) => "", .Err(h) => h.err }
+            assert why == "Rock: $said\n" && !is_there("C:\\z\\a.zip")
+        }
+    }
+}
+
+test "a zip above the size asked for is not taken" {
+    let zips = js.json.list(doc("[{\"name\":\"Mossy_Rock_tgjmbbqfa_mid.zip\"},{\"name\":\"Mossy_Rock_tgjmbbqfa_raw.zip\"}]"))
+    assert pick_fab(zips, "4k")?.res == "2k"
+    let why = match try pick_fab(zips, "1k") { .Ok(_) => "", .Err(h) => h.err }
+    assert why.starts_with("no glTF zip at 1k") && why.contains("_mid.zip")
+}

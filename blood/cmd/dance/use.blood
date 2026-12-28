@@ -1,0 +1,75 @@
+/// Points the film at a dance: which one, how long the film is, and what its one shot shows.
+namespace dance
+
+/// A dance is a TypeScript module, so Bun reads its three facts.
+const FACTS: str = """
+    const [path, slug] = process.argv.slice(1);
+    const mod = await import(path);
+    const dance = mod.default ?? Object.values(mod).find((v) => v && typeof v === "object" && "data" in v && v.id === slug);
+    console.log(JSON.stringify(dance ? { id: dance.id, name: dance.name, duration: dance.data.duration } : null));
+    """
+
+priv struct Facts { id: str, name: str, duration: f64 }
+
+/// The dances there are.
+priv fn dances(repo: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries: Vec<std.sys.DirEntry> = std.sys.Fs.list(js.path.resolve(repo, DANCES)) ?? []
+    let out: Vec<str> = []
+    for entry in entries {
+        if entry.name.ends_with(".ts") && !entry.name.ends_with("-data.ts") { out.push(entry.name[..entry.name.len() - 3].clone()) }
+    }
+    out.sort()
+    out
+}
+
+priv fn facts_of(repo: str, slug: str) -> Facts needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let file = js.path.resolve(repo, "$DANCES/$slug.ts")
+    if !files.is_file(file) { fail broken("Dance file not found: $file. Available dances: ${std.text.join(dances(repo), ", ")}") }
+    let cmd = std.sys.Command { program: "bun", args: ["-e", FACTS.clone(), file.clone(), slug.clone()], cwd: repo.clone(), stdout: .Capture, stderr: .Inherit, timeout_ns: 60000000000 }
+    let v = try { std.json.Value.parse(std.sys.Process.run(cmd)?.stdout)? } catch {
+        std.sys.IoError { kind, .. } => fail broken("bun: ${kind.message()}"),
+        std.sys.Nonzero { .. } => fail broken("$file does not load"),
+        std.json.Bad { .. } => fail broken("$file does not load"),
+    }
+    let .Some(duration) = js.json.number(v, "duration") else { fail broken("$file must export a FortniteDanceDefinition as default export") }
+    Facts { id: js.json.text(v, "id"), name: js.json.text(v, "name"), duration }
+}
+
+priv fn num(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
+
+/// `list` with `last` in the place of item `at`.
+priv fn with_item(v: std.json.Value, at: u64, item: std.json.Value) -> std.json.Value {
+    let all = js.json.list(v)
+    all[at] = item.clone()
+    js.json.array(all)
+}
+
+priv fn point_at(p: Place, slug: str, rate: f64, yaw: f64) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt }
+{
+    if rate <= 0.0 { fail args.wrong("rate must be more than 0") }
+    let dance = facts_of(p.repo, slug)?
+    let seconds = js.rounded(dance.duration / rate, 3)
+    let edit_path = js.path.resolve(p.film, "src/edit.json")
+    let cam_path = js.path.resolve(p.film, "src/timeline/cam.json")
+    let shots_path = js.path.resolve(p.film, "src/timeline/shots.json")
+    let edit = read_json(edit_path)?
+    let cam = read_json(cam_path)?
+    let shots = read_json(shots_path)?
+
+    let active = std.json.object()
+    active.push("id", .Str(dance.id.clone()))
+    active.push("rate", num(rate))
+    active.push("yaw", num(yaw))
+    write_json(js.path.resolve(p.film, "src/active-dance.json"), active.finish(), 2)?
+    let line = "export { default as ACTIVE_DANCE_DEF } from \"../../../$DANCES/$slug\";\n"
+    files.write(js.path.resolve(p.film, "src/active-dance-def.ts"), line) catch { e => fail unread(e) }
+    write_json(edit_path, js.json.set(edit, "end", num(seconds)), 1)?
+    let keys = js.json.list(cam)
+    if keys.len() >= 2 { write_json(cam_path, with_item(cam, keys.len() - 1, js.json.set(keys[keys.len() - 1], "t", num(seconds))), 1)? }
+    if js.json.list(shots).get_cloned(0) is .Some(first) {
+        let named = js.json.set(first, "name", .Str(dance.name.clone()))
+        write_json(shots_path, with_item(shots, 0, js.json.set(named, "what", .Str("Male_Adult_06 performing Fortnite ${dance.id}"))), 1)?
+    }
+    "Active preview dance set to \"${dance.id}\" (${dance.name}, ${js.number(seconds)}s @ rate=${js.number(rate)})\n"
+}

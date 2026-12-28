@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +17,6 @@ import { extractReferenceFrames } from "../review/qc.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const WORDS_PY = join(ROOT, "scripts/voice/words.py");
-const SOUND = join(ROOT, "dist/bin/sound.exe");
 const VOICE = join(ROOT, "dist/bin/voice.exe");
 const PYTHON = Bun.which("python") ?? Bun.which("python3") ?? "python";
 
@@ -249,6 +248,8 @@ describe("wave2 scripts hardening", () => {
     const lockPath = join(dir, "gpu.lock");
     const seen = join(dir, "seen.txt");
     mkdirSync(join(dir, "py"));
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src/scene.ts"), "export {};\n");
     writeFileSync(
       join(dir, "py/sitecustomize.py"),
       `import os\nopen(${JSON.stringify(seen)}, "w").write(str(os.path.exists(${JSON.stringify(lockPath)})))\nos._exit(0)\n`,
@@ -272,71 +273,6 @@ describe("wave2 scripts hardening", () => {
       expect(existsSync(lockPath)).toBe(false);
       rmSync(seen);
     }
-  }, 30_000);
-
-  test("mix sets LIVE_CHROME_SWIFTSHADER=1 in child environment", () => {
-    const dir = makeTemp("mix-swiftshader-");
-    mkdirSync(join(dir, "src/timeline"), { recursive: true });
-    mkdirSync(join(dir, "sound/sfx"), { recursive: true });
-    mkdirSync(join(dir, "renders/live"), { recursive: true });
-    writeFileSync(
-      join(dir, "package.json"),
-      JSON.stringify({ "live-studio": { soundTimeline: "src/timeline/audio.json", sfx: "sound/sfx" } }),
-    );
-    writeFileSync(join(dir, "src/scene.ts"), "export const scene = {};\n");
-    writeFileSync(
-      join(dir, "src/timeline/cam.json"),
-      JSON.stringify([{ t: 0, p: [0, 1.6, 5], l: [0, 1.6, 0] }]),
-    );
-    writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 0.4, voice: { lines: [], warp: [] } }));
-    writeFileSync(join(dir, "sound/sfx/beep.wav"), makeWav(0.3, 48000, 2));
-    writeFileSync(
-      join(dir, "src/timeline/audio.json"),
-      JSON.stringify({
-        voice: false,
-        beds: [],
-        sfx: [{ name: "beep", file: "beep.wav", at: 0, gain: -6, spatial: { target: "hero" } }],
-      }),
-    );
-
-    const binDir = join(dir, "bin");
-    mkdirSync(binDir);
-    const capturePath = join(dir, "env.json");
-    const bunCmd = join(binDir, process.platform === "win32" ? "bun.cmd" : "bun");
-    const probeJs = join(dir, "probe.mjs");
-    writeFileSync(
-      probeJs,
-      `import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-const args = process.argv.slice(2);
-if (args.includes("spatial-samples")) {
-  writeFileSync(${JSON.stringify(capturePath)}, JSON.stringify({ swift: process.env.LIVE_CHROME_SWIFTSHADER }));
-  const hero = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [String(i), [0, 1.6, 0]]));
-  console.log("SPATIAL-SAMPLES " + JSON.stringify({ positions: { hero }, cameras: {} }));
-} else {
-  const res = spawnSync(process.execPath, args, { stdio: "inherit" });
-  process.exit(res.status ?? 1);
-}`,
-    );
-    if (process.platform === "win32") {
-      writeFileSync(bunCmd, `@echo off\r\n"${process.execPath}" "${probeJs}" %*\r\n`);
-    } else {
-      writeFileSync(bunCmd, `#!/bin/sh\nexec "${process.execPath}" "${probeJs}" "$@"\n`, { mode: 0o755 });
-    }
-
-    const env = { ...process.env, PATH: `${binDir}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` };
-    delete env.LIVE_CHROME_SWIFTSHADER;
-    const pyRun = spawnSync(SOUND, ["mix", "--raw", join(dir, "out.wav")], {
-      cwd: dir,
-      env,
-      encoding: "utf8",
-      timeout: 30_000,
-    });
-    if (pyRun.status !== 0) {
-      throw new Error(`mix exited ${pyRun.status}: ${pyRun.stderr || pyRun.stdout}`);
-    }
-    expect(pyRun.status).toBe(0);
-    expect(JSON.parse(readFileSync(capturePath, "utf8"))).toEqual({ swift: "1" });
   }, 30_000);
 
   test("qc extractReferenceFrames fast pre-roll at t > 4s is bit-identical to sequential decode", () => {

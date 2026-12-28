@@ -4,7 +4,7 @@ priv struct Made { name: str, plain: str, deflated: bool }
 
 priv fn made(name: str, plain: str) -> Made { Made { name: name.clone(), plain: plain.clone(), deflated: true } }
 
-priv fn le(mut out: Vec<u8>, value: u64, width: u64) { for i in 0..width { out.push(((value >> (8 * i)) & 255).to_u8()) } }
+priv fn le(mut out: Vec<u8>, value: u64, width: u64) { for i in 0..width { out.push(if i < 8 { ((value >> (8 * i)) & 255).to_u8() } else { 0 }) } }
 
 /// An archive of `files`; `wide` writes its numbers the 64-bit way.
 priv fn zipped(files: Vec<Made>, wide: bool) -> Vec<u8> {
@@ -114,7 +114,16 @@ test "a cut or damaged archive says so and leaves no half file" {
         let damaged = whole.clone()
         damaged[45] = damaged[45] ^ 255
         let (_, bad) = unpacked(damaged, "${dir.path()}/c", "bad.zip")?
-        assert bad == "bad.zip: truncated zip archive"
+        assert bad == "bad.zip: corrupt zip entry big.bin"
         assert !std.sys.Fs.exists("${dir.path()}/c/out/big.bin")?
+        for page in ["", "<html>502 Bad Gateway</html>"] {
+            let (_, said) = unpacked(std.bytes.of_str(page).clone(), "${dir.path()}/d", "page.zip")?
+            assert said.starts_with("page.zip: invalid zip data")
+        }
+        let two = zipped([Made { name: "a.txt", plain: "alpha", deflated: false }, Made { name: "b.txt", plain: "beta", deflated: false }], false)
+        let (_, half) = unpacked(two.slice(0, 30 + 5 + 5 + 12), "${dir.path()}/e", "half.zip")?
+        assert half.starts_with("half.zip: invalid zip data") && !std.sys.Fs.exists("${dir.path()}/e/out/a.txt")?
+        let (none, fine) = unpacked(zipped([], false), "${dir.path()}/f", "none.zip")?
+        assert none.is_empty() && fine == ""
     }
 }

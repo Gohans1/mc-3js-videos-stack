@@ -1,0 +1,147 @@
+/// Over the results: where you are, how much is there, the search, and the folders one click away.
+namespace app
+
+pub const INPUT_H: f32 = 34.0
+const GAP: f32 = 8.0
+/// Below this the search takes the whole bar.
+const TITLE_MIN_W: f32 = 560.0
+
+/// The search box's place in the tree `draw` declares.
+pub fn search_field() -> ui.Id {
+    ui.key("root").child("window").child("shell").child("main").child("head").child("bar").child("search").child("inner").child("field")
+}
+
+/// A text field with a sign before it and a hint inside until something is typed. A native field
+/// draws its own hint. `enter` is what that key does there.
+pub fn input(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, box: ui.StyleId, key: str, w: ui.Sizing, sign: str, hint: str, value: str, room: f32, enter: Option<app.Msg>, send: |move str| -> app.Msg) {
+    let lead: f32 = 34.0
+    v.stack(key, ui.Box { w, h: .Fixed(INPUT_H), style: box }, |mut v| {
+        v.row("inner", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 0.0, specified: true } }, |mut v| {
+            // The field's own text starts 10 points in.
+            v.text_box("sign", sign, .Fixed(lead - 20.0), .Fixed(24.0), look.sign)
+            v.field("field", hint, value, ui.FieldSpec { w: .Fill, h: .Fixed(INPUT_H - 2.0), style: look.field }, send)
+            if enter is .Some(does) { v.on_key(.Enter, ui.Mods {}, does.clone()) }
+        })
+        if value.is_empty() && !s.native {
+            v.row("hint", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: lead, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }, |mut v| {
+                v.text_box("label", s.fonts.fitted(hint, room - lead - 10.0, app.BODY), .Fill, .Fixed(18.0), look.soft)
+            })
+        }
+    })
+}
+
+pub fn scope_title(scope: app.Scope) -> str {
+    match scope {
+        .All => "Everything"
+        .Favorites => "Favourites"
+        .Noted => "With my notes"
+        .Films => "Films"
+        .Folder { path } => {
+            let from: u64 = 0
+            for i in 0..path.len() { if path.byte(i) == '/' { from = i + 1 } }
+            path[from..].clone()
+        }
+    }
+}
+
+/// The folders above the one shown, as many as fit, each a way back up; then its own name.
+priv fn title(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, room: f32) {
+    let name = s.fonts.fitted(app.scope_title(s.scope), room, app.HEAD)
+    let name_w = s.fonts.width(name, app.HEAD)
+    let above: Vec<str> = []
+    if s.scope is .Folder { path } {
+        above = app.ancestry(path)
+        above.truncate(above.len() - 1)
+    }
+    let arrow_w = s.fonts.width("›", app.CRUMB)
+    let left = room - name_w
+    let from = above.len()
+    while from > 0 {
+        let w = s.fonts.width(app.scope_title(.Folder { path: above[from - 1].clone() }), app.CRUMB) + arrow_w + GAP * 2.0
+        if w > left { break }
+        left -= w
+        from -= 1
+    }
+    for i in from..above.len() {
+        let label = app.scope_title(.Folder { path: above[i].clone() })
+        v.row_ix(i, ui.Box { w: .Fixed(s.fonts.width(label, app.CRUMB)), h: .Fixed(28.0), align: .Center }, |mut v| {
+            v.on_click(.Pick(.Folder { path: above[i].clone() }))
+            v.describe(0u8, "Up to $label")
+            v.text_box("label", label, .Fill, .Fixed(24.0), look.crumb)
+        })
+        v.text_box("arrow $i", "›", .Fixed(arrow_w), .Fixed(24.0), look.crumb)
+    }
+    v.text_box("title", name, .Fixed(name_w), .Fixed(24.0), look.head)
+}
+
+priv fn chip(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, chip: app.Chip, ix: u64) {
+    v.row_ix(ix, ui.Box { w: .Fixed(chip.w), h: .Fixed(app.CHIP_H), gap: 6.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0), style: if chip.on { look.chip_on } else { look.chip } }, |mut v| {
+        v.on_click(.Pick(.Folder { path: chip.path.clone() }))
+        v.describe(ui.SELECTABLE | if chip.on { ui.SELECTED } else { 0u8 }, "${chip.label}, ${chip.count} ${if chip.count == "1" { "item" } else { "items" }}")
+        v.text_box("label", chip.label, .Fixed(s.fonts.width(chip.label, app.BODY)), .Fixed(18.0), look.body)
+        v.text_box("count", chip.count, .Fill, .Fixed(16.0), if chip.on { look.small_on } else { look.small })
+    })
+}
+
+/// One line on what is listed, for whoever does not know the name over it.
+priv fn about_scope(s: app.Model) -> str {
+    match s.scope {
+        .All => "One picture from every folder comes first. Choose a folder on the left, or search for a word."
+        .Favorites => "What you starred, for quick use."
+        .Noted => "What you wrote a note on. An AI reads the notes too."
+        .Films => ""
+        .Folder { path } => app.about_folder(s.folders, path)
+    }
+}
+
+priv fn found(s: app.Model) -> str {
+    if !s.rows.known { return "" }
+    let n = app.counted(s.rows.total)
+    if !s.query.is_empty() { return "$n found" }
+    if s.reading { return "$n items, more are coming" }
+    if s.rows.total == 1 { "1 item" } else { "$n items" }
+}
+
+pub fn head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app.Frame) {
+    let small = frame.main_w < TITLE_MIN_W
+    let inner = frame.main_w - app.EDGE * 2.0
+    let folders_w: f32 = if frame.side { 0.0 } else { 80.0 }
+    let clear_w: f32 = if s.query.is_empty() { 0.0 } else { 56.0 }
+    let search_w = if small { inner - folders_w - clear_w - GAP * 2.0 } else { std.num.clamp(frame.main_w * 0.3, 220.0, 360.0) }
+    v.col("head", ui.Box { h: .Fixed(frame.head_h), style: look.screen, pad: ui.Insets.xy(app.EDGE, 0.0) }, |mut v| {
+        v.row("bar", ui.Box { h: .Fixed(app.BAR_H), gap: GAP, align: .Center }, |mut v| {
+            if !frame.side { v.button_box("drawer", "Folders", .Fixed(folders_w), .Fixed(INPUT_H), look.button, .ToggleDrawer) }
+            if !small {
+                let count = found(s)
+                let count_w = s.fonts.width(count, app.BODY)
+                let room = inner - folders_w - clear_w - search_w - 40.0
+                v.col("where", ui.Box { w: .Fill, h: .Fixed(46.0), justify: .Center }, |mut v| {
+                    v.row("names", ui.Box { h: .Fixed(28.0), gap: GAP, align: .Center }, |mut v| {
+                        title(s, mut v, look, room - count_w - 20.0)
+                        v.text_box("found", count, .Fixed(count_w + 6.0), .Fixed(18.0), look.soft)
+                    })
+                    let about = about_scope(s)
+                    if !about.is_empty() { v.text_box("about", s.fonts.fitted(about, room, app.BODY), .Fill, .Fixed(18.0), look.soft) }
+                })
+            }
+            if clear_w > 0.0 { v.button_box("clear", "Clear", .Fixed(clear_w), .Fixed(INPUT_H), look.quiet, .Query("")) }
+            let hint = match s.scope {
+                .All => "Search everything"
+                .Favorites => "Search favourites"
+                .Noted => "Search my notes"
+                .Films => "Search films"
+                .Folder { .. } => "Search in ${app.scope_title(s.scope)}"
+            }
+            app.input(s, mut v, look, look.box, "search", .Fixed(search_w), "⌕", hint, s.query, search_w, .None, |move text| .Query(move text))
+        })
+        for r in 0..frame.chips.rows.len() {
+            let row: view Vec<app.Chip> = frame.chips.rows[r]
+            v.row_at("chips", r, ui.Box { h: .Fixed(app.CHIP_H + app.CHIP_GAP), gap: app.CHIP_GAP }, |mut v| {
+                for i in 0..row.len() { chip(s, mut v, look, row[i], i) }
+                if frame.chips.hidden > 0 && r + 1 == frame.chips.rows.len() {
+                    v.button_box("more", "Show ${frame.chips.hidden} more", .Fixed(app.MORE_W), .Fixed(app.CHIP_H), look.quiet, .MoreChips)
+                }
+            })
+        }
+    })
+}

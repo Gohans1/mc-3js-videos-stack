@@ -1,0 +1,217 @@
+/// `mc eval:shelf`: how well `shelf` orders the real shelf, by cases that say what fits.
+namespace real_asset
+
+const SCORE_HELP: str = """
+    Usage: bun run eval:shelf [--set dev|holdout|all] [--model <id>] [--floors 0.2,0.3] [--cases [--show <methods>]] [--json]
+    Scores bun run real-asset shelf on the real shelf (@SHELF and the vault's Mixamo clips) against
+    scripts/evals/shelf/cases/<set>.tsv: id, --type (- for none), query, accept (a case-insensitive regex over
+    "type|name|categories|tags|sun", or NONE when nothing on the shelf fits). Methods: current (words only, what
+    REAL_ASSET_MEANING=off gives), meaning (the model alone) and hybrid@<floor> (what shelf ships; the default floor is
+    the model's). Prints hit@1, hit@5, MRR@10, precision@5 and the share of NONE cases with no word-matched row, then
+    every case a method ranks worse than current; --cases prints each case's top 5 (+ fits, ~ meaning-only).
+    """
+
+/// The models of `scripts/real-asset/meaning.ts` and the least closeness that counts for each.
+const MODELS: str = "Snowflake/snowflake-arctic-embed-m-v1.5|Xenova/bge-small-en-v1.5"
+
+priv fn floor_of(model: str) -> f64 { if model.starts_with("Xenova/") { 0.55 } else { MEANING_FLOOR } }
+
+pub struct Wanted {
+    id: str
+    /// Empty when any type will do.
+    kind: str
+    query: str
+    /// `NONE` when nothing on the shelf fits.
+    accept: str
+}
+
+/// What one way of ranking made of a case; `rank` is -1 when nothing that fits was found.
+@derive(std.Json)
+pub struct Scored { id: str, rank: i64, p5: f64, worded: bool, top: Vec<str>, cos: str }
+
+@derive(std.Json)
+pub struct Mean { method: str, hit1: f64, hit5: f64, mrr10: f64, p5: f64, negNoWords: f64 }
+
+pub struct Way { name: str, rows: Vec<Scored> }
+
+priv fn wanted(text: str) -> Vec<Wanted> {
+    let out: Vec<Wanted> = []
+    for line in text.replace("\r\n", "\n").split("\n") {
+        if line.trim().is_empty() { continue }
+        let cell = [part.clone() for part in line.split("\t")]
+        while cell.len() < 4 { cell.push("") }
+        out.push(Wanted { id: cell[0].clone(), kind: if cell[1] == "-" { "" } else { cell[1].clone() }, query: cell[2].clone(), accept: cell[3].clone() })
+    }
+    out
+}
+
+/// What the pattern of a case is held against.
+priv fn shelf_line(e: Shelved) -> str {
+    let categories = std.text.join(js.json.strs(js.json.get(e.data, "categories")), "/")
+    "${e.kind}|${e.name}|$categories|${std.text.join(js.json.strs(js.json.get(e.data, "tags")), " ")}|${e.sun}"
+}
+
+/// `found` are places in `names`; `fits` and `near` go with those.
+priv fn scored(id: str, found: Vec<Hit>, names: Vec<str>, fits: Vec<bool>, near: Vec<f64>) -> Scored {
+    let first = found.find_index { hit => fits[hit.index] }
+    let five = std.num.min(found.len(), 5)
+    let good = [i for i in 0..five if fits[found[i].index]].len()
+    let (best, best_fit): (f64, f64) = (-1.0, -1.0)
+    for i in 0..near.len() {
+        best = best.max(near[i])
+        if fits[i] { best_fit = best_fit.max(near[i]) }
+    }
+    Scored {
+        id: id.clone(), rank: if first is .Some(i) { i.to_i64() } else { -1 }, p5: good.to_f64() / 5.0, worded: found.any({ hit => hit.by_words })
+        top: ["${if fits[found[i].index] { "+" } else { "-" }}${if found[i].by_words { "" } else { "~" }} ${names[found[i].index]}" for i in 0..five]
+        cos: "best ${js.fixed(best, 3)}, best fitting ${js.fixed(best_fit, 3)}"
+    }
+}
+
+/// The model alone: every row, the closest first.
+priv fn by_meaning(near: Vec<f64>) -> Vec<Hit> {
+    let all = [(i, near[i]) for i in 0..near.len()]
+    all.sort_by { (a: (u64, f64), b: (u64, f64)) -> std.Ordering => falling(a.1, b.1) }
+    [Hit { index: pair.0, by_words: false } for pair in all]
+}
+
+priv fn mean_of(way: Way, cases: Vec<Wanted>) -> Mean {
+    let m = Mean { method: way.name.clone(), hit1: 0.0, hit5: 0.0, mrr10: 0.0, p5: 0.0, negNoWords: 0.0 }
+    let (some, none): (f64, f64) = (0.0, 0.0)
+    for i in 0..cases.len() {
+        let r = way.rows[i].clone()
+        if cases[i].accept == "NONE" { none += 1.0; if !r.worded { m.negNoWords += 1.0 }; continue }
+        some += 1.0
+        if r.rank == 0 { m.hit1 += 1.0 }
+        if r.rank >= 0 && r.rank < 5 { m.hit5 += 1.0 }
+        if r.rank >= 0 && r.rank < 10 { m.mrr10 += 1.0 / (r.rank.to_f64() + 1.0) }
+        m.p5 += r.p5
+    }
+    m.hit1 = m.hit1 / some
+    m.hit5 = m.hit5 / some
+    m.mrr10 = m.mrr10 / some
+    m.p5 = m.p5 / some
+    m.negNoWords = m.negNoWords / none.max(1.0)
+    m
+}
+
+/// The cases that were in the first five by words and went down.
+priv fn worse(way: Way, words: Way, cases: Vec<Wanted>) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..cases.len() {
+        let (before, now) = (words.rows[i].rank, way.rows[i].rank)
+        if cases[i].accept == "NONE" || before < 0 || before >= 5 || (now >= 0 && now <= before) { continue }
+        out.push("${cases[i].id} \"${cases[i].query}\": rank $before -> $now")
+    }
+    out
+}
+
+priv fn score_text(set: str, model: str, entries: u64, ways: Vec<Way>, means: Vec<Mean>, cases: Vec<Wanted>, show: Option<Vec<str>>) -> str {
+    let out: Vec<str> = ["set $set: ${cases.len()} cases, $entries shelf entries, model $model", "method                 hit@1  hit@5  MRR@10  P@5   neg-no-word-rows"]
+    for m in means {
+        out.push("${js.text.pad_end(m.method, 22)} ${js.fixed(m.hit1, 2)}   ${js.fixed(m.hit5, 2)}   ${js.fixed(m.mrr10, 3)}   ${js.fixed(m.p5, 2)}  ${js.fixed(m.negNoWords, 2)}")
+    }
+    for way in ways {
+        if way.name == "current" { continue }
+        let down = worse(way, ways[0], cases)
+        if !down.is_empty() { out.push("${way.name} worse than current (was in top 5): ${std.text.join(down, "; ")}") }
+    }
+    if show is .Some(names) {
+        for i in 0..cases.len() {
+            let c = cases[i].clone()
+            out.push("\n${c.id} ${if c.kind.is_empty() { "-" } else { c.kind }} \"${c.query}\" meaning ${ways[1].rows[i].cos}")
+            for way in ways { if names.contains(way.name) { out.push("  ${way.name}: rank ${way.rows[i].rank}  ${std.text.join(way.rows[i].top, " ; ")}") } }
+        }
+    }
+    "${std.text.join(out, "\n")}\n"
+}
+
+priv fn score_command(argv: Vec<str>, d: Desk) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let options: Vec<str> = ["--set SET", "--model ID", "--floors LIST", "--show METHODS", "--cases", "--json"]
+    let given = args.read(args.Rules { help: SCORE_HELP.replace("@SHELF", d.shelf), options, words: .Some(0) }, argv)?
+    let set = given.value("--set") ?? "all"
+    let model = given.value("--model") ?? MODELS.split("|")[0].clone()
+    if !MODELS.split("|").contains(model) { fail wrong("--model takes ${MODELS.replace("|", ", ")}") }
+    let cases: Vec<Wanted> = []
+    let sets: Vec<str> = if set == "all" { ["dev", "holdout"] } else { [set.clone()] }
+    for name in sets {
+        let path = js.path.join(d.v.root, "scripts/evals/shelf/cases/$name.tsv")
+        let text = try { files.read(path)? } catch { std.sys.IoError { .. } => fail wrong("--set takes dev, holdout or all, got $name"), _ => fail broken("$path is not UTF-8 text") }
+        cases.append_move(wanted(text))
+    }
+    let all = catalogue(d)?
+    for e in clips(d)? { all.push(e.clone()) }
+    let start = std.sys.Clock.now()
+    let ask = std.json.object()
+    ask.push("model", .Str(model.clone()))
+    ask.push("queries", js.json.of([c.query.clone() for c in cases]))
+    ask.push("entries", js.json.array([e.data.clone() for e in all]))
+    let answers = js.json.list(ask_host(d.v.root, "meaning", ask.finish())?)
+    std.sys.Stdio.eprintln("meaning ready in ${(std.sys.Clock.now() - start) / 1000000} ms ($model)")
+
+    let floors: Vec<f64> = []
+    if given.value("--floors") is .Some(text) { for part in text.split(",") { floors.push(js.parse_number(part)) } } else { floors.push(floor_of(model)) }
+    let ways: Vec<Way> = [Way { name: "current", rows: [] }, Way { name: "meaning", rows: [] }]
+    for floor in floors { ways.push(Way { name: "hybrid@${js.number(floor)}", rows: [] }) }
+    let lines = [shelf_line(e) for e in all]
+    let rows = [e.ranked() for e in all]
+    for i in 0..cases.len() {
+        let c = cases[i].clone()
+        let at = [k for k in 0..all.len() if c.kind.is_empty() || all[k].kind == c.kind]
+        let scores = reals_of(answers[i])
+        let near = [scores[k] for k in at]
+        let pool = [rows[k].clone() for k in at]
+        let names = [all[k].name.clone() for k in at]
+        let fits = if c.accept == "NONE" { [false for _ in at] } else {
+            let pattern = regex.compile_pcre_with(c.accept, regex.PcreOptions { case_insensitive: true }) catch { regex.Refused { why, .. } => fail broken("${c.id}: accept is no pattern: $why") }
+            [pattern.is_match(lines[k]) for k in at]
+        }
+        ways[0].rows.push(scored(c.id, rank(pool, c.query, .None), names, fits, near))
+        ways[1].rows.push(scored(c.id, by_meaning(near), names, fits, near))
+        for k in 0..floors.len() { ways[k + 2].rows.push(scored(c.id, rank(pool, c.query, .Some(Meaning { scores: near.clone(), floor: floors[k] })), names, fits, near)) }
+    }
+    let means = [mean_of(way, cases) for way in ways]
+    if given.has("--json") {
+        let results = std.json.object()
+        for way in ways { results.push(way.name, js.json.of(way.rows)) }
+        let o = std.json.object()
+        o.push("model", .Str(model))
+        o.push("set", .Str(set))
+        o.push("summary", js.json.of(means))
+        o.push("results", results.finish())
+        return "${js.stringify(o.finish(), 1) ?? "null"}\n"
+    }
+    let show: Option<Vec<str>> = .None
+    if given.has("--cases") {
+        let names: Vec<str> = ["current", "meaning"]
+        for name in (given.value("--show") ?? "").split(",") { names.push(name.clone()) }
+        show = .Some(names)
+    }
+    score_text(set, model, all.len(), ways, means, cases, show)
+}
+
+priv fn reals_of(x: std.json.Value) -> Vec<f64> { [if value is .Number(n) { std.num.parse_f64(n.text) ?? 0.0 } else { 0.0 } for value in js.json.list(x)] }
+
+priv fn way(name: str, ranks: Vec<i64>) -> Way {
+    Way { name: name.clone(), rows: [Scored { id: "c", rank, p5: 0.2, worded: rank >= 0, top: [], cos: "" } for rank in ranks] }
+}
+
+test "a case is one line of four cells" {
+    let all = wanted("a1\t-\tred sofa\t^model\r\n\na2\tmotion\twalk\tNONE\n")
+    assert all.len() == 2 && all[0].kind == "" && all[0].query == "red sofa" && all[1].kind == "motion" && all[1].accept == "NONE"
+}
+
+test "the first row that fits gives the rank, and rows without the word are marked" {
+    let found: Vec<Hit> = [Hit { index: 2, by_words: true }, Hit { index: 0, by_words: false }]
+    let s = scored("a1", found, ["Sofa", "Tree", "Table"], [true, false, false], [0.5, 0.1, 0.25])
+    assert s.rank == 1 && s.p5 == 0.2 && s.worded && s.top == ["- Table", "+~ Sofa"] && s.cos == "best 0.500, best fitting 0.500"
+}
+
+test "the means leave the cases without an answer out, and what sank is named" {
+    let cases = wanted("a\t-\tsofa\tx\nb\t-\ttree\tx\nc\t-\tmoon\tNONE\n")
+    let words = way("current", [0, 1, -1])
+    let m = mean_of(words, cases)
+    assert m.hit1 == 0.5 && m.hit5 == 1.0 && m.mrr10 == 0.75 && m.negNoWords == 1.0
+    assert worse(way("meaning", [2, 0, 3]), words, cases) == ["a \"sofa\": rank 0 -> 2"]
+    assert worse(way("meaning", [-1, 1, 3]), words, cases) == ["a \"sofa\": rank 0 -> -1"]
+}

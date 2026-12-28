@@ -27,6 +27,8 @@ The first compile answered about 40 of these with a parse error, one per file, s
 
 Did instead: a small script over the catch arms, the rest by hand.
 
+Issue (27 December 2026): a comment on anomalyco/blood#8313, `blood-issues/typed-error-binding.md`.
+
 ## 4. The type check names one mistake per function
 
 After the names loaded, `mc blood check` listed 289 errors, about one for each function that has any; the next mistake of a function shows only in the next round, 30 to 110 seconds of checking behind a queue of up to 90 minutes. What cost most, in the order of how often it came:
@@ -51,9 +53,12 @@ Did instead: `.AllowScripts` for the earshot lookup; `.BinaryOnly` stays for ffm
 
 Did instead: compute `preview_folder()` once outside `all` and pass the folder into a `saved_in` helper that needs no `Env`.
 
+Issue (27 December 2026): anomalyco/blood#1734, open.
+
 ## 7. `BorrowedDef` lowering error on `vec[k] ?? default` and on `vec[k]` passed to `all`
 
 `got[k] ?? "no preview"` and `all { f.saved_in(links[0], ...) }` failed in lowering with `unsupported ownership: BIR ownership rule BorrowedDef: borrowed register defined by a non-borrowing op`. The index expression is a borrowed register, and `??` or a worker capture needs an owned value.
 
 Did instead: `let preview = got.get_cloned(k) ?? Option<str>.None` and `let (l0, l1, l2) = (links.get_cloned(0) ?? ..., ...)`, then pass `l0.clone()` into `all`.
 
+Issue (27 December 2026): anomalyco/blood#787, open; still so in 0.0.25. Shorter way around: `got[k].clone() ?? "none"`.

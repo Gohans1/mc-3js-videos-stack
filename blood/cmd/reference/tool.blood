@@ -1,0 +1,69 @@
+/// Running FFmpeg, the media program and the kept Bun workers on this command's console, with a deadline.
+namespace reference
+
+/// How a worker ended.
+pub struct Worked { code: u8, stopped: bool }
+
+pub fn Worked.is_done(w: Worked) -> bool { w.code == 0 && !w.stopped }
+
+/// The command ends with this message; 2 is a wrong request, 1 is work that failed.
+priv fn stop(why: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why\n" } }
+
+/// A wrong request.
+priv fn usage(why: str) -> args.Halt { stop("$why; bun run reference --help", 2) }
+
+/// Runs `program`, which prints where this command prints. After `minutes` it and all it started are ended.
+priv fn worker(program: str, words: Vec<str>, minutes: f64, env: Option<Vec<str>> = .None) -> Worked needs { std.sys.Process, std.sys.Stdio } {
+    let cmd = std.sys.command(program)
+    cmd.args = words.clone()
+    cmd.env = env.clone()
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    cmd.timeout_ns = (minutes * 6e10).to_u64()
+    let done = try { std.sys.Process.run_status(cmd)? } catch {
+        std.sys.IoError { kind, .. } => {
+            if kind is .TimedOut { return Worked { code: 1, stopped: true } }
+            std.sys.Stdio.eprintln("reference: cannot run $program: ${kind.message()}")
+            return Worked { code: 1, stopped: false }
+        },
+    }
+    Worked { code: match done.status { .Code(code) => code, .Signal(_) => 1, .Unknown => 1 }, stopped: done.timed_out }
+}
+
+/// A clock that starts when the command does.
+pub struct Deadline { began: u64, minutes: f64 }
+
+priv fn deadline(minutes: f64) -> Deadline needs { std.sys.Clock } { Deadline { began: std.sys.Clock.now(), minutes } }
+
+/// Minutes left, never quite none.
+pub fn Deadline.left(d: Deadline) -> f64 needs { std.sys.Clock } { std.num.max(0.01, d.minutes - d.gone()) }
+
+priv fn Deadline.gone(d: Deadline) -> f64 needs { std.sys.Clock } { (std.sys.Clock.now() - d.began).to_f64() / 6e10 }
+
+priv fn minutes_of(given: args.Given, fallback: f64) -> f64 fails { args.Halt } {
+    let typed = given.value("--minutes") ?? return fallback
+    args.number("--minutes", typed, args.Range { min: 0.01, max: 60.0 })?
+}
+
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } { let s = try std.sys.Fs.stat(path); if s is .Ok(stat) { stat.kind is .File } else { false } }
+priv fn is_folder(path: str) -> bool needs { std.sys.Fs } { let s = try std.sys.Fs.stat(path); if s is .Ok(stat) { stat.kind is .Dir } else { false } }
+
+/// The ending of a file name as it is written, with its dot.
+priv fn ending(path: str) -> str {
+    let name = js.path.name(path)
+    let dot = name.rfind(".") ?? return ""
+    if dot == 0 { "" } else { name[dot..].clone() }
+}
+
+priv fn stem(path: str) -> str { let name = js.path.name(path); name[..name.len() - ending(path).len()].clone() }
+
+/// The media program, which follows the camera of a video.
+priv fn media_program(root: str) -> str { js.path.resolve(root, "dist/bin/media.exe") }
+
+/// This program's environment, with the folder that a tool of the media program fills.
+priv fn into_folder(out: str) -> Option<Vec<str>> needs { std.sys.Env } {
+    try { Option.Some(proc.env_with(std.sys.EnvPatch.new().set("MC_MEDIA_RUN_DIR", out)?)?) } catch { _ => .None }
+}
+
+/// What a tool said, or `fallback` when it said nothing.
+priv fn said(text: str, fallback: str) -> str { if text.trim().is_empty() { fallback.clone() } else { text.trim().clone() } }

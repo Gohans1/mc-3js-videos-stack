@@ -81,7 +81,7 @@ fill_ratio       = est_spoken_sec / usable_slot_sec
 - **Earned `[SFX_BEAT]` Pause (`sfx_beat_before: true`):** Max 1–2 per Short,
   `0.30–0.55s` (up to `0.75s` only for a real visual shock/SFX impact). Always
   sit on continuous room tone or BGM — never digital `-inf dBFS` silence. When
-  running `aistudio-tts` `post-process.py` on an unsliced take with an
+  running `aistudio-tts` `mc takes post` on an unsliced take with an
   intentional `>260ms` `[SFX_BEAT]`, pass `--no-gap-trim`.
 - **Dead-Air Gate:** `> 0.50s` without `sfx_beat_before: true` = FAIL; `> 0.75s`
   anywhere = Hard FAIL.

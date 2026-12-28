@@ -1,0 +1,114 @@
+/// Whether this server can write where it keeps things, found out by doing it.
+///
+/// Answer `GET /api/alive` with `Pulse.ask`; run `keep_trying` in a task of its own, because a slow
+/// disk needs hundreds of milliseconds for one file, and nothing else could be answered meanwhile.
+namespace alive_server
+
+/// Many pages ask every second; the disk is tried this often, and not at all while nobody asks.
+const PAUSE_NS: i64 = 1_500_000_000
+/// A question the disk leaves open for so long is an answer too.
+const LATE_NS: i64 = 5_000_000_000
+/// Real space on the disk, not a few bytes that fit beside the name, and little enough to write all
+/// day long. A save that needs more than is left says so itself.
+const ROOM: u64 = 8192
+
+pub struct Place {
+    /// Where to try. A folder of its own inside the folder that is kept: a file that comes and goes
+    /// there does not look like a change to whoever watches.
+    dir: str
+    /// Files that are replaced on a save, and must not be held by another program.
+    files: Vec<str>
+}
+
+/// What the last try found.
+pub struct Pulse {
+    asked: Option<i64> = .None
+    why: str = ""
+}
+
+pub fn Place.of(kept: str, files: Vec<str>) -> alive_server.Place { alive_server.Place { dir: "$kept/.alive", files: files.clone() } }
+
+/// The end of a sentence that says why nothing can be written.
+pub fn words(kind: std.sys.IoKind) -> str {
+    match kind {
+        .Denied => "another program holds the file, or it may not be changed"
+        .Other { code } => if code == std.os.ENOSPC { "the disk is full" } else { "the disk answers “${kind.message()}”" }
+        _ => "the disk answers “${kind.message()}”"
+    }
+}
+
+priv fn attempt(p: alive_server.Place) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(p.dir)?
+    let path = "${p.dir}/${std.sys.Process.pid()}.tmp"
+    defer std.sys.Fs.remove(path) ?? ()
+    std.sys.Fs.write(path, Vec.filled<u8>(ROOM, 46))?
+    for file in p.files {
+        if std.sys.Fs.exists(file)? { std.sys.Fs.close(std.sys.Fs.open(file, .Append)?)? }
+    }
+}
+
+/// Why nothing can be written there now; empty while it can.
+pub fn Place.trouble(p: alive_server.Place) -> str needs { std.sys.Fs, std.sys.Process } {
+    try { attempt(p)?; "" } catch { std.sys.IoError { kind, .. } => words(kind) }
+}
+
+pub fn Pulse.ask(mut p: alive_server.Pulse, now: i64) -> alive.Beat {
+    let asked = p.asked ?? now
+    p.asked = .Some(asked)
+    if now - asked > LATE_NS { return alive.Beat { ok: false, why: "the disk does not answer" } }
+    alive.Beat { ok: p.why.is_empty(), why: p.why.clone() }
+}
+
+/// Tries the disk once, then while somebody asks, until `stopping` is set.
+pub fn keep_trying(place: alive_server.Place, pulse: std.sync.Shared<std.sync.Mutex<alive_server.Pulse>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>)
+    needs { std.sys.Fs, std.sys.Process, std.sys.Clock }
+{
+    let is_first = true
+    while std.sync.Shared.with(stopping, { flag => flag.load(.Relaxed) }) == 0 {
+        if is_first || std.sync.Shared.with_mutex(pulse, { mut p => p.asked.is_some() }) {
+            is_first = false
+            let why = place.trouble()
+            std.sync.Shared.with_mutex(pulse, { mut p => p.answer(why) })
+        }
+        std.sys.Clock.sleep(std.time.Duration { ns: PAUSE_NS })
+    }
+}
+
+priv fn Pulse.answer(mut p: alive_server.Pulse, why: str) {
+    p.why = why.clone()
+    p.asked = .None
+}
+
+test "a folder that can be written says so and keeps nothing" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("alive")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let kept = dir.path().clone()
+        std.sys.write_text("$kept/notes", "a note")?
+        assert Place.of(kept, ["$kept/notes", "$kept/not there yet"]).trouble() == ""
+        assert std.sys.Fs.list("$kept/.alive")?.is_empty()
+        assert std.sys.Fs.read_text("$kept/notes")? == "a note" && !std.sys.Fs.exists("$kept/not there yet")?
+    }
+}
+
+test "a folder that cannot be made says why" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("alive")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let kept = "${dir.path()}/taken"
+        std.sys.write_text(kept, "a file, not a folder")?
+        assert Place.of(kept, []).trouble() != ""
+    }
+}
+
+test "a full disk is called one" { assert words(.Other { code: std.os.ENOSPC }) == "the disk is full" }
+
+test "a disk that leaves a question open is late, until it answers" {
+    let p = Pulse {}
+    assert p.ask(0).ok && p.ask(LATE_NS).ok
+    assert p.ask(LATE_NS + 1).why == "the disk does not answer"
+    p.answer("the disk is full")
+    assert p.ask(LATE_NS + 2) == alive.Beat { ok: false, why: "the disk is full" }
+    p.answer("")
+    assert p.ask(2 * LATE_NS + 9).ok
+}

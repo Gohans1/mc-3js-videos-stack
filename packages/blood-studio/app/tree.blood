@@ -4,27 +4,35 @@ namespace app
 pub struct Folder {
     pub path: str
     pub title: str
+    pub about: str
     pub count: u64
     pub depth: u64
     pub parent: bool
+    /// The folder it is in, as an index into the same list.
+    pub inside: Option<u64>
+    /// The heading a top folder stands under.
+    pub section: str
 }
 
-priv fn flatten(nodes: Vec<protocol.Node>, depth: u64, mut out: Vec<app.Folder>) {
+priv fn flatten(nodes: Vec<protocol.Node>, depth: u64, inside: Option<u64>, mut out: Vec<app.Folder>) {
     for i in 0..nodes.len() {
         out.push(app.Folder {
             path: nodes[i].path.clone()
             title: nodes[i].title.clone()
+            about: nodes[i].about.clone()
             count: nodes[i].count
             depth
             parent: !nodes[i].children.is_empty()
+            inside
+            section: nodes[i].section.clone()
         })
-        flatten(nodes[i].children, depth + 1, mut out)
+        flatten(nodes[i].children, depth + 1, .Some(out.len() - 1), mut out)
     }
 }
 
 pub fn folders_of(tree: Vec<protocol.Node>) -> Vec<app.Folder> {
     let out: Vec<app.Folder> = []
-    flatten(tree, 0, mut out)
+    flatten(tree, 0, .None, mut out)
     out
 }
 
@@ -39,6 +47,30 @@ pub fn unfolded(folders: Vec<app.Folder>, open: Set<str>) -> Vec<u64> {
         }
         out.push(i)
         if folders[i].parent && !open.contains(folders[i].path) { hidden_below = .Some(folders[i].depth) }
+    }
+    out
+}
+
+pub fn folder_at(folders: Vec<app.Folder>, path: str) -> Option<u64> {
+    for i in 0..folders.len() { if folders[i].path == path { return .Some(i) } }
+    .None
+}
+
+/// What the folder at `path` holds; one without words of its own borrows those of the one it is in.
+pub fn about_folder(folders: Vec<app.Folder>, path: str) -> str {
+    loop (at: Option<u64> = app.folder_at(folders, path)) {
+        let .Some(i) = at else { return "" }
+        if !folders[i].about.is_empty() { return folders[i].about.clone() }
+        continue(folders[i].inside)
+    }
+}
+
+/// The folders directly inside `at`, in order.
+pub fn inside_of(folders: Vec<app.Folder>, at: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in at + 1..folders.len() {
+        if folders[i].depth <= folders[at].depth { break }
+        if folders[i].inside == .Some(at) { out.push(i) }
     }
     out
 }

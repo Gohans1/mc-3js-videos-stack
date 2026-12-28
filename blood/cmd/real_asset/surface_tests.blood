@@ -1,0 +1,21 @@
+namespace real_asset
+
+test "every map of a set gets its role, and words in front of the ending are part of the name" {
+    let sets: Vec<(str, bool, str)> = [
+        ("gravel_diff_2k.jpg gravel_nor_gl_2k.jpg gravel_rough_2k.jpg gravel_ao_2k.jpg gravel_disp_2k.jpg", false, "{\"map\":\"gravel_diff_2k.jpg\",\"normalMap\":\"gravel_nor_gl_2k.jpg\",\"aoMap\":\"gravel_ao_2k.jpg\",\"roughnessMap\":\"gravel_rough_2k.jpg\",\"displacementMap\":\"gravel_disp_2k.jpg\"}"),
+        ("fabric_col_1_1k.jpg fabric_col_2_1k.jpg fabric_nor_gl_1k.jpg", false, "{\"map\":\"fabric_col_1_1k.jpg\",\"colors\":[\"fabric_col_1_1k.jpg\",\"fabric_col_2_1k.jpg\"],\"normalMap\":\"fabric_nor_gl_1k.jpg\"}"),
+        ("Leaf001_Color.jpg Leaf001_NormalGL.jpg Leaf001_Roughness.jpg Leaf001_Opacity.jpg", false, "{\"map\":\"Leaf001_Color.jpg\",\"normalMap\":\"Leaf001_NormalGL.jpg\",\"roughnessMap\":\"Leaf001_Roughness.jpg\",\"alphaMap\":\"Leaf001_Opacity.jpg\"}"),
+        ("Textures/T_sfk_2K_B.png Textures/T_sfk_2K_N.png Textures/T_sfk_2K_ORM.png", false, "{\"map\":\"Textures/T_sfk_2K_B.png\",\"normalMap\":\"Textures/T_sfk_2K_N.png\",\"aoMap\":\"Textures/T_sfk_2K_ORM.png\",\"roughnessMap\":\"Textures/T_sfk_2K_ORM.png\",\"metalnessMap\":\"Textures/T_sfk_2K_ORM.png\"}"),
+        ("Textures/T_shn_2K_B-O.png Textures/T_shn_2K_N.png", false, "{\"map\":\"Textures/T_shn_2K_B-O.png\",\"normalMap\":\"Textures/T_shn_2K_N.png\",\"decal\":true}"),
+        ("RoadLines007_Color.jpg RoadLines007_Opacity.jpg", true, "{\"map\":\"RoadLines007_Color.jpg\",\"alphaMap\":\"RoadLines007_Opacity.jpg\",\"decal\":true}"),
+        ("Leaking012A_Color.jpg Leaking012A_Roughness.jpg", true, "{\"map\":\"Leaking012A_Color.jpg\",\"roughnessMap\":\"Leaking012A_Roughness.jpg\"}"),
+        ("Room_Color_Color.jpg Room_Color_NormalGL.jpg Room_Color_Roughness.jpg Room_Color_AmbientOcclusion.jpg Room_Color_Metalness.jpg Room_Color_Opacity.jpg Room_Color_Displacement.jpg", false, "{\"map\":\"Room_Color_Color.jpg\",\"normalMap\":\"Room_Color_NormalGL.jpg\",\"aoMap\":\"Room_Color_AmbientOcclusion.jpg\",\"roughnessMap\":\"Room_Color_Roughness.jpg\",\"metalnessMap\":\"Room_Color_Metalness.jpg\",\"alphaMap\":\"Room_Color_Opacity.jpg\",\"displacementMap\":\"Room_Color_Displacement.jpg\"}"),
+        ("Wall_B_N_diff_diff_2k.jpg Wall_B_N_diff_nor_gl_2k.exr Wall_B_N_diff_arm_2k.jpg Wall_B_N_diff_disp_2k.png", false, "{\"map\":\"Wall_B_N_diff_diff_2k.jpg\",\"normalMap\":\"Wall_B_N_diff_nor_gl_2k.exr\",\"aoMap\":\"Wall_B_N_diff_arm_2k.jpg\",\"roughnessMap\":\"Wall_B_N_diff_arm_2k.jpg\",\"metalnessMap\":\"Wall_B_N_diff_arm_2k.jpg\",\"displacementMap\":\"Wall_B_N_diff_disp_2k.png\"}"),
+        ("Track_B-O_Color.jpg Track_B-O_NormalGL.jpg", false, "{\"map\":\"Track_B-O_Color.jpg\",\"normalMap\":\"Track_B-O_NormalGL.jpg\"}"),
+        ("leather_coll1_2k.jpg leather_coll2_2k.jpg Textures/T_sfk_2K_N.png Textures/T_sfk_2K_D.png", false, "{\"map\":\"leather_coll1_2k.jpg\",\"colors\":[\"leather_coll1_2k.jpg\",\"leather_coll2_2k.jpg\"],\"normalMap\":\"Textures/T_sfk_2K_N.png\",\"displacementMap\":\"Textures/T_sfk_2K_D.png\"}"),
+        ("OfficeCeiling001_Color.jpg OfficeCeiling001_Emission.jpg OfficeCeiling001_Roughness.jpg", false, "{\"map\":\"OfficeCeiling001_Color.jpg\",\"roughnessMap\":\"OfficeCeiling001_Roughness.jpg\",\"emissiveMap\":\"OfficeCeiling001_Emission.jpg\"}"),
+        ("Room_Emission_Color.jpg Room_Emission_emit_2k.jpg", false, "{\"map\":\"Room_Emission_Color.jpg\",\"emissiveMap\":\"Room_Emission_emit_2k.jpg\"}")
+    ]
+    for (names, decal, want) in sets { assert js.stringify(surface_of([name.clone() for name in names.split(" ")], .None, decal)?.data, 0)? == want }
+    assert (match try surface_of(["x_NormalGL.jpg"], .None, false) { .Ok(_) => "", .Err(h) => h.err }) == "no colour map among x_NormalGL.jpg\n"
+}

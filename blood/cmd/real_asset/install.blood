@@ -1,0 +1,354 @@
+/// `pack install`: puts everything a pack lists into a film, each file with its licence.
+namespace real_asset
+
+const CLIP_DIR: str = "motion/mixamo"
+
+@derive(std.Json)
+pub struct AssetIn { id: str, @std.Json(rename: "loadPath") load_path: str, downloaded: bool }
+
+@derive(std.Json)
+pub struct CastIn { name: str, file: str, copied: bool }
+
+@derive(std.Json)
+pub struct LocalIn { @std.Json(rename: "relPath") file: str, copied: bool }
+
+@derive(std.Json)
+pub struct LeftOut { item: str, reason: str }
+
+@derive(std.Json)
+pub struct InstallReport {
+    pack: str
+    film: str
+    @std.Json(rename: "packsRoot") root: str
+    @std.Json(rename: "installedAssets") assets: Vec<AssetIn>
+    @std.Json(rename: "installedCast") cast: Vec<CastIn>
+    @std.Json(rename: "installedLocal") local: Vec<LocalIn>
+    skipped: Vec<LeftOut>
+    @std.Json(rename: "verifiedFiles") verified: u64
+}
+
+/// An install under way.
+pub struct Install {
+    d: Desk
+    at: Storage
+    /// The pack that was asked for; its folder may hold the files of the packs it includes.
+    pack: str
+    film: str
+    public: str
+    assets: Vec<AssetIn>
+    cast: Vec<CastIn>
+    local: Vec<LocalIn>
+    skipped: Vec<LeftOut>
+    /// What must be there at the end.
+    required: Vec<str>
+    licences: Set<str>
+}
+
+/// An entry of a pack, and the pack it is from.
+pub struct Item { pack: str, under: str, data: std.json.Value }
+
+/// Where the shelf holds `file` of a pack.
+priv fn find_packed(at: Storage, packs: Vec<str>, file: str) -> Option<str> needs { std.sys.Fs } {
+    for root in [at.root.clone(), at.fallback.clone()] {
+        for pack in packs {
+            let path = js.path.join(js.path.join(root, pack), file)
+            if is_there(path) { return .Some(path) }
+        }
+    }
+    .None
+}
+
+/// The way from `under` to `path`, both inside the public folder.
+priv fn inside(under: str, path: str) -> str { js.path.posix(js.path.relative(js.path.resolve("C:\\", under), js.path.resolve("C:\\", path))) }
+
+/// Whether `files` has some that start with `start`, or are it when `whole`; those count as carried.
+priv fn claim(files: Vec<str>, start: str, whole: bool, mut carried: Set<str>) -> bool {
+    let found = false
+    for file in files { if file == start || (!whole && file.starts_with(start)) { let _ = carried.insert(file.clone()); found = true } }
+    found
+}
+
+/// The packs with only what one part of a place loads, by the place's `parts.json`.
+priv fn keep_part(layers: Vec<Pack>, world: str, part: str, worlds: str) -> Vec<Pack> needs { std.sys.Fs } fails { args.Halt } {
+    let path = js.path.join(js.path.join(worlds, world), "parts.json")
+    if !is_there(path) { fail broken("pack \"$world\" has no parts: --part is for the places in film-worlds") }
+    let record = js.json.get(read_json(path)?, part)
+    if record is .Null { fail broken("\"$world\" has no part \"$part\": bun run find <word> --kind prop lists film-worlds:$world:<part>") }
+    let loads = js.json.strs(js.json.get(record, "files"))
+    let carried: Set<str> = Set.new()
+    let kept: Vec<Pack> = []
+    for layer in layers {
+        let next = layer.clone()
+        next.assets = [one.clone() for one in layer.assets if claim(loads, "${inside(layer.under, js.json.str(one, "dir") ?? "")}/${js.json.str(one, "rename") ?? "undefined"}/", false, mut carried)]
+        next.cast = [one.clone() for one in layer.cast if claim(loads, "cast/${js.json.str(one, "name") ?? ""}.glb", true, mut carried)]
+        next.clips = [one.clone() for one in layer.clips if claim(loads, inside(layer.under, "$CLIP_DIR/${js.json.str(one, "file") ?? ""}"), true, mut carried)]
+        let named: Vec<std.json.Value> = []
+        let folders: Set<str> = Set.new()
+        for one in layer.local {
+            let file = js.json.str(one, "relPath") ?? ""
+            if claim(loads, file, true, mut carried) { named.push(one.clone()); let _ = folders.insert(js.path.parent(file)) }
+        }
+        // The licence texts of a folder go with the files in it.
+        for one in layer.local {
+            let file = js.json.str(one, "relPath") ?? ""
+            if js.json.truthy(js.json.get(one, "skipLedger")) && folders.contains(js.path.parent(file)) && !loads.contains(file) { named.push(one.clone()) }
+        }
+        next.local = named
+        kept.push(next)
+    }
+    let left = ["  - $file" for file in loads if !carried.contains(file)]
+    if !left.is_empty() { fail broken("pack \"$world\" does not carry what \"$part\" loads:\n${std.text.join(left, "\n")}") }
+    kept
+}
+
+/// The assets of all packs, each once: one that is asked for twice is as light, and as needed, as
+/// the stricter of the two says.
+priv fn all_assets(layers: Vec<Pack>) -> Vec<Item> {
+    let out: Vec<Item> = []
+    let keys: Vec<str> = []
+    for layer in layers {
+        for one in layer.assets {
+            let key = "${js.json.text(one, "id")}|${js.json.text(one, "rename")}|${js.json.text(one, "dir")}"
+            let at: Option<u64> = .None
+            for i in 0..keys.len() { if keys[i] == key { at = .Some(i) } }
+            let .Some(i) = at else {
+                keys.push(key)
+                out.push(Item { pack: layer.name.clone(), under: layer.under.clone(), data: one.clone() })
+                continue
+            }
+            let was = out[i].data.clone()
+            let both = js.json.set(was, "slim", .Bool(js.json.truthy(js.json.get(was, "slim")) || js.json.truthy(js.json.get(one, "slim"))))
+            both = js.json.set(both, "optional", .Bool(!needed(was) && !needed(one)))
+            if js.json.get(was, "res") is .Null { both = js.json.set(both, "res", js.json.get(one, "res")) }
+            out[i].data = both
+        }
+    }
+    out
+}
+
+/// Writes the licence of `file` into the book of `dir`; a name that holds another source is refused.
+priv fn merge_row(d: Desk, dir: str, file: str, meta: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let book = book_of(dir)?
+    let was = js.json.get(book, file)
+    let url = js.json.str(meta, "url") ?? ""
+    let old_url = js.json.str(was, "url") ?? ""
+    if !url.is_empty() && !old_url.is_empty() && url != old_url {
+        fail wrong("${js.path.posix(js.path.relative(d.v.root, js.path.join(dir, file)))} already holds \"${js.json.str(was, "title") ?? ""}\" ($old_url) in SOURCES.json, refusing to overwrite with $url")
+    }
+    let o = std.json.object()
+    for key in ["title", "author", "url", "license", "licenseUrl", "size", "changes"] {
+        let value = js.json.get(meta, key)
+        if value is .Null || (!one_of(key, "title author license") && !js.json.truthy(value)) { continue }
+        o.push(key, value)
+    }
+    let entry = sources.declare(o.finish(), [was.clone(), meta.clone()])
+    let changes = js.json.get(was, "changes")
+    if js.json.truthy(changes) && js.json.get(entry, "changes") is .Null { entry = js.json.set(entry, "changes", changes) }
+    std.sys.Fs.make_dir_all(dir) catch { e => fail unread(e) }
+    write_book(dir, js.json.set(book, file, entry))?
+}
+
+/// The folder of the book that covers a local file, and the name in it.
+priv fn book_place(one: std.json.Value) -> (str, str) {
+    let file = js.json.str(one, "relPath") ?? ""
+    let dir = js.json.str(one, "sourceDir") ?? js.path.posix(js.path.parent(file))
+    (if dir == "." { "" } else { dir }, js.json.str(one, "sourceKey") ?? js.path.name(file))
+}
+
+priv fn install_asset(mut run: Install, mut browser: Browser, one: std.json.Value)
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let id = js.json.str(one, "id") ?? ""
+    let wish = Wish {
+        film: run.film.clone(), res: js.json.str(one, "res"), name: js.json.str(one, "rename"), dir: js.json.str(one, "dir"), slim: js.json.truthy(js.json.get(one, "slim"))
+        share_alike: js.json.truthy(js.json.get(one, "shareAlike")), skip_existing: true, quiet: true
+    }
+    match try get_asset(run.d, mut browser, id, wish) {
+        .Ok(got) => {
+            run.assets.push(AssetIn { id, load_path: got.load_path.clone(), downloaded: got.came })
+            if needed(one) { run.required.push(js.path.join(run.public, got.load_path)) }
+        },
+        .Err(h) => {
+            if needed(one) { fail h.clone() }
+            run.skipped.push(LeftOut { item: id, reason: h.err.trim().clone() })
+        },
+    }
+}
+
+/// Makes a person the shelf does not hold.
+priv fn build_person(run: Install, name: str) needs { std.sys.Process } fails { args.Halt } {
+    let cmd = std.sys.Command { program: js.path.join(run.d.v.root, "dist/bin/mc.exe"), args: ["real-cast", name.clone(), "--film", run.film.clone()], cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 600000000000 }
+    let done = std.sys.Process.run_status(cmd) catch { e => fail broken("mc did not run (${e.kind.message()})") }
+    if done.status is .Code { code: 0 } { return }
+    fail broken("real-cast $name failed (exit ${proc.exit_code(done.status)}): ${(if done.stderr.is_empty() { done.stdout } else { done.stderr }).trim()}")
+}
+
+priv fn install_person(mut run: Install, item: Item) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let one = item.data.clone()
+    let name = js.json.str(one, "name") ?? ""
+    let file = "cast/$name.glb"
+    let to = js.path.join(run.public, file)
+    let packs: Vec<str> = [item.pack.clone(), run.pack.clone()]
+    let copied = false
+    if find_packed(run.at, packs, file) is .Some(from) {
+        copied = copy_missing(from, to)?
+        let meta = js.json.get(one, "sourceMeta")
+        if js.json.truthy(meta) { merge_row(run.d, js.path.join(run.public, "cast"), "$name.glb", meta)? }
+    } else if !is_there(to) {
+        let build = js.json.str(one, "build") ?? ""
+        if build.is_empty() {
+            if needed(one) { fail wrong("missing cast GLB \"$file\" in ${run.at.root}: run bun run real-asset pack export ${item.pack} --from <filmDir>") }
+            run.skipped.push(LeftOut { item: file, reason: "missing from shelf pack" })
+            return
+        }
+        if (try build_person(run, build)) is .Err(h) {
+            if needed(one) { fail h.clone() }
+            run.skipped.push(LeftOut { item: file, reason: h.err.trim().clone() })
+            return
+        }
+        copied = true
+    }
+    let licence = js.json.str(one, "licenseFile") ?? ""
+    if !licence.is_empty() && run.licences.insert(licence.clone()) {
+        check_path(licence, item.pack)?
+        let text = js.path.join(run.public, licence)
+        if find_packed(run.at, packs, licence) is .Some(from) { let _ = copy_missing(from, text)? }
+        if needed(one) { run.required.push(text) }
+    }
+    run.cast.push(CastIn { name, file, copied })
+    if needed(one) { run.required.push(to) }
+}
+
+priv fn install_local(mut run: Install, item: Item) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let one = item.data.clone()
+    let file = js.json.str(one, "relPath") ?? ""
+    let meta = js.json.get(one, "sourceMeta")
+    let why = why_kept_out(meta, file)?
+    if !why.is_empty() { fail wrong("refusing restricted local asset \"$file\": $why") }
+    let place = if item.under.is_empty() { file.clone() } else { "${item.under}/$file" }
+    let to = js.path.join(run.public, place)
+    let copied = false
+    if find_packed(run.at, [item.pack.clone(), run.pack.clone()], file) is .Some(from) {
+        if !(is_same(from, to) catch { e => fail unread(e) }) {
+            files.copy(from, to) catch { e => fail unread(e) }
+            copied = true
+        }
+    } else if !is_there(to) {
+        if needed(one) { fail wrong("missing local asset \"$file\" in ${run.at.root}: run bun run real-asset pack export ${item.pack} --from <filmDir>") }
+        run.skipped.push(LeftOut { item: file, reason: "missing from shelf pack" })
+        return
+    }
+    if !js.json.truthy(js.json.get(one, "skipLedger")) {
+        let (dir, key) = book_place(one)
+        merge_row(run.d, js.path.join(js.path.join(run.public, item.under), dir), key, meta)?
+    }
+    run.local.push(LocalIn { file: place, copied })
+    if needed(one) { run.required.push(to) }
+}
+
+/// Whether both files are there with the same bytes.
+priv fn is_same(from: str, to: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.exists(to)? && std.sys.Fs.stat(to)?.len == std.sys.Fs.stat(from)?.len && files.sha256(std.sys.Fs.read(to)?) == files.sha256(std.sys.Fs.read(from)?)
+}
+
+priv fn install_pack(d: Desk, film: str, name: str, part: Option<str>, skip_fab: bool) -> InstallReport
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let public = js.path.join(film, "assets/public")
+    std.sys.Fs.make_dir_all(public) catch { e => fail unread(e) }
+    let layers = layers_of(packs_dir(d), name)?
+    if part is .Some(wanted) { layers = keep_part(layers, name, wanted, js.path.join(d.v.root, "packages/film-worlds/src"))? }
+    let run = Install { d: d.clone(), at: storage(d), pack: name.clone(), film: film.clone(), public, assets: [], cast: [], local: [], skipped: [], required: [], licences: Set.new() }
+    {
+        let browser = browser_of(d)
+        defer browser.close()
+        install_all(mut run, mut browser, layers, skip_fab)?
+    }
+    let seen: Set<str> = Set.new()
+    let missing: Vec<str> = []
+    for path in run.required { if seen.insert(path.clone()) && !is_there(path) { missing.push("  - ${js.path.relative(film, path)}") } }
+    if !missing.is_empty() { fail broken("pack \"$name\" verification failed, missing files:\n${std.text.join(missing, "\n")}") }
+    let shown = js.path.posix(js.path.relative(d.v.root, film))
+    InstallReport {
+        pack: name.clone(), film: if shown.is_empty() { film.clone() } else { shown }, root: run.at.root.clone()
+        assets: run.assets.clone(), cast: run.cast.clone(), local: run.local.clone(), skipped: run.skipped.clone(), verified: seen.len()
+    }
+}
+
+priv fn install_all(mut run: Install, mut browser: Browser, layers: Vec<Pack>, skip_fab: bool)
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    for item in all_assets(layers) {
+        let id = js.json.str(item.data, "id") ?? ""
+        if skip_fab && id.starts_with("fab:") { run.skipped.push(LeftOut { item: id, reason: "--skip-fab" }) } else { install_asset(mut run, mut browser, item.data)? }
+    }
+    let clips: Vec<std.json.Value> = []
+    for layer in layers {
+        for clip in layer.clips { if !clips.any({ one => js.json.str(one, "file") == js.json.str(clip, "file") }) { clips.push(clip.clone()) } }
+    }
+    for clip in clips {
+        let id = js.json.str(clip, "id") ?? ""
+        let got = get_asset(run.d, mut browser, id, Wish { film: run.film.clone(), dir: .Some(CLIP_DIR.clone()), in_place: js.json.truthy(js.json.get(clip, "inPlace")), skip_existing: true, quiet: true })?
+        run.assets.push(AssetIn { id, load_path: got.load_path.clone(), downloaded: got.came })
+        run.required.push(js.path.join(js.path.join(run.public, CLIP_DIR), js.json.str(clip, "file") ?? ""))
+    }
+    let people: Set<str> = Set.new()
+    for layer in layers {
+        for one in layer.cast { if people.insert(js.json.str(one, "name") ?? "") { install_person(mut run, Item { pack: layer.name.clone(), under: layer.under.clone(), data: one.clone() })? } }
+    }
+    let places: Set<str> = Set.new()
+    for layer in layers {
+        for one in layer.local { if places.insert("${layer.under}/${js.json.str(one, "relPath") ?? ""}") { install_local(mut run, Item { pack: layer.name.clone(), under: layer.under.clone(), data: one.clone() })? } }
+    }
+}
+
+priv fn install_command(a: Asked, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let name = a.rest.get_cloned(1) ?? ""
+    if name.is_empty() || a.rest.len() > 2 { fail wrong("pack install takes <pack> [--part <id>] [--film <dir>] [--skip-fab]") }
+    let done = install_pack(d, film_dir(a, d)?, name, a.value("--part"), a.has("--skip-fab"))?
+    if a.json { return json(done) }
+    let left = if done.skipped.is_empty() { "" } else { ", ${done.skipped.len()} skipped" }
+    let lines: Vec<str> = ["installed ${done.pack} -> ${done.film}/assets/public (${done.assets.len()} api, ${done.cast.len()} cast, ${done.local.len()} local; ${done.verified} required verified$left)"]
+    for one in done.skipped { lines.push("  skipped ${one.item}: ${one.reason}") }
+    lines.push("next: bun run real-asset credits --used")
+    "${std.text.join(lines, "\n")}\n"
+}
+
+test "a part of a place takes only what it loads, with the licence text beside it" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\w\\inn")?
+        std.sys.write_text("C:\\w\\inn\\parts.json", "{\"bar\":{\"files\":[\"models/stool/stool.glb\",\"props/cup.glb\",\"cast/ann.glb\",\"motion/mixamo/sit.fbx\"]},\"attic\":{\"files\":[\"props/none.glb\"]}}")?
+        let inn = read_pack(doc("{\"name\":\"inn\",\"installUnder\":\"places/inn\",\"assets\":[{\"id\":\"polyhaven:stool\",\"rename\":\"stool\",\"dir\":\"places/inn/models\"},{\"id\":\"polyhaven:bed\",\"rename\":\"bed\",\"dir\":\"places/inn/models\"}],\"cast\":[{\"name\":\"ann\"},{\"name\":\"bob\"}],\"local\":[{\"relPath\":\"props/cup.glb\",\"sourceMeta\":{\"license\":\"CC0\"}},{\"relPath\":\"props/LICENSE.txt\",\"skipLedger\":true,\"sourceMeta\":{\"license\":\"CC0\"}},{\"relPath\":\"other/LICENSE.txt\",\"skipLedger\":true,\"sourceMeta\":{\"license\":\"CC0\"}}],\"clips\":[{\"id\":\"mixamo:1\",\"file\":\"sit.fbx\"}]}"), "inn")?
+        let moved = inn.clone()
+        moved.under = ""
+        let why = match try keep_part([inn.clone()], "inn", "attic", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
+        assert why == "pack \"inn\" does not carry what \"attic\" loads:\n  - props/none.glb\n"
+        // The clip lies in the film's own motion folder, outside `installUnder`.
+        let outside = match try keep_part([inn.clone()], "inn", "bar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
+        assert outside == "pack \"inn\" does not carry what \"bar\" loads:\n  - motion/mixamo/sit.fbx\n"
+        std.sys.write_text("C:\\w\\inn\\parts.json", "{\"bar\":{\"files\":[\"models/stool/stool.glb\",\"props/cup.glb\",\"cast/ann.glb\",\"../../motion/mixamo/sit.fbx\"]}}")?
+        let bar = keep_part([inn.clone()], "inn", "bar", "C:\\w")?
+        assert bar[0].assets.len() == 1 && bar[0].cast.len() == 1 && bar[0].clips.len() == 1
+        assert [js.json.str(one, "relPath") ?? "" for one in bar[0].local] == ["props/cup.glb", "props/LICENSE.txt"]
+        let none = match try keep_part([inn.clone()], "inn", "cellar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
+        assert none.starts_with("\"inn\" has no part \"cellar\": ")
+    }
+}
+
+test "an asset two packs ask for comes once, as strict as the stricter" {
+    let one = read_pack(doc("{\"name\":\"a\",\"assets\":[{\"id\":\"polyhaven:x\",\"optional\":true}]}"), "a")?
+    let two = read_pack(doc("{\"name\":\"b\",\"assets\":[{\"id\":\"polyhaven:x\",\"slim\":true,\"res\":\"2k\"}]}"), "b")?
+    let all = all_assets([one, two])
+    assert all.len() == 1 && all[0].pack == "a" && needed(all[0].data)
+    assert js.json.truthy(js.json.get(all[0].data, "slim")) && js.json.str(all[0].data, "res") == Option.Some("2k")
+}
+
+test "a licence keeps what a person wrote, and another source is refused" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live } {
+        let d = desk_with([])?
+        let dir = "C:\\f\\assets\\public\\props"
+        merge_row(d, dir, "cup.glb", doc("{\"title\":\"Cup\",\"author\":\"A\",\"url\":\"u\",\"license\":\"CC0\",\"changes\":\"cut\"}"))?
+        merge_row(d, dir, "cup.glb", doc("{\"title\":\"Cup 2\",\"author\":\"A\",\"url\":\"u\",\"license\":\"CC0\",\"licenseUrl\":\"\"}"))?
+        assert js.stringify(js.json.get(book_of(dir)?, "cup.glb"), 0)? == "{\"title\":\"Cup 2\",\"author\":\"A\",\"url\":\"u\",\"license\":\"CC0\",\"changes\":\"cut\"}"
+        let why = match try merge_row(d, dir, "cup.glb", doc("{\"title\":\"Cup\",\"url\":\"other\",\"license\":\"CC0\"}")) { .Ok(_) => "", .Err(h) => "${h.code} ${h.err}" }
+        assert why.starts_with("2 ") && why.contains("already holds \"Cup 2\" (u) in SOURCES.json, refusing to overwrite with other")
+    }
+}

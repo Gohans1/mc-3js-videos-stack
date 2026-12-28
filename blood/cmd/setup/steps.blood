@@ -1,0 +1,80 @@
+/// What the setup commands share: running a step, saying a line, building JSON.
+namespace setup
+
+/// The command ends with this message; 2 is a wrong request, 1 is work that failed.
+priv fn stop(why: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why\n" } }
+
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
+
+priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } { if (try std.sys.Fs.stat(path)) is .Ok(s) { s.kind is .File } else { false } }
+priv fn is_folder(path: str) -> bool needs { std.sys.Fs } { if (try std.sys.Fs.stat(path)) is .Ok(s) { s.kind is .Dir } else { false } }
+
+/// Names in `folder`, or none when it cannot be read.
+priv fn names_in(folder: str) -> Vec<str> needs { std.sys.Fs } { let all = std.sys.Fs.list(folder) ?? []; [e.name.clone() for e in all] }
+
+/// How a step ended; `why` when it could not run or took too long.
+pub struct Ended { code: u8, why: str = "" }
+
+pub fn Ended.is_ok(e: Ended) -> bool { e.code == 0 && e.why.is_empty() }
+
+/// Runs a program in the repository on this command's console. After `minutes` it and all it started are ended.
+priv fn step(root: str, program: str, words: Vec<str>, minutes: u64) -> Ended needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    cmd.args = words.clone()
+    cmd.cwd = root.clone()
+    cmd.stdout = .Inherit
+    cmd.stderr = .Inherit
+    cmd.timeout_ns = minutes * 60_000_000_000
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => return Ended { code: 1, why: "cannot run $program: ${kind.message()}" } }
+    if done.timed_out { return Ended { code: 1, why: "it took more than $minutes minutes" } }
+    Ended { code: match done.status { .Code(c) => c, .Signal(_) => 1, .Unknown => 1 } }
+}
+
+/// Runs another command of this repository by its `bun run` name.
+priv fn command(root: str, words: Vec<str>, minutes: u64) -> Ended needs { std.sys.Process } {
+    let all: Vec<str> = ["run"]
+    all.append_cloned(words)
+    step(root, "bun", all, minutes)
+}
+
+priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let out = std.json.object()
+    for (key, value) in members { out.push(key, value.clone()) }
+    out.finish()
+}
+
+priv fn list(all: Vec<std.json.Value>) -> std.json.Value { std.json.Value.parse("[${std.text.join([std.json.encode(v) for v in all], ",")}]") ?? std.json.Value.Null }
+priv fn texts(all: Vec<str>) -> std.json.Value { list([std.json.Value.Str(t.clone()) for t in all]) }
+priv fn whole(n: u64) -> std.json.Value { std.json.Value.from_u64(n) }
+priv fn or_null(text: Option<str>) -> std.json.Value { if text is .Some(t) { .Str(t.clone()) } else { .Null } }
+
+/// The document in `path`, or null when there is none.
+priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(path) ?? ""
+    let body = if text.starts_with("\u{feff}") { text[3..].clone() } else { text }
+    std.json.Value.parse(body) ?? std.json.Value.Null
+}
+
+priv fn items_of(v: std.json.Value) -> Vec<std.json.Value> { if v is .List { items } { [items.get(i).clone() for i in 0..items.len()] } else { [] } }
+
+priv fn is_link(text: str) -> bool { let t = std.text.lower(text); t.starts_with("http://") || t.starts_with("https://") }
+
+/// The archive `value` names, brought here first when it is a link; the flag says whether it was.
+priv fn archive(v: vault.Vault, value: str, flag: str, prefix: str) -> (str, bool)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { archives.Bad, std.sys.IoError }
+{
+    if !is_link(value) { return (js.path.absolute(value)?, false) }
+    // Two links are two files, and the same link goes on where it stopped.
+    let id = files.sha256(archives.drive_url(value))[..12].clone()
+    (archives.fetch(value, v.local, "$prefix-$id.zip", flag)?, true)
+}
+
+/// Why `value` cannot be an archive, with `what` naming it.
+priv fn no_archive(value: str, what: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if is_link(value) { return .None }
+    let path = js.path.absolute(value)?
+    if !there(path) { return .Some("No $what at $path") }
+    if !is_file(path) { return .Some("${if what.starts_with("real") { "Real-film" } else { "Vault" }} archive path is not a file: $path") }
+    .None
+}

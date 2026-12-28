@@ -8,6 +8,8 @@ Read in `pkg/bsqlite/README.md`, not tried yet: a WAL writer holds an exclusive 
 
 The original's index, quota ledger and catalog all use `PRAGMA journal_mode=WAL`, so that `find` can read while an index run writes, and `backup` is `VACUUM INTO`.
 
+Issue (27 December 2026): anomalyco/blood#1423, open.
+
 ## 2. Blood's TLS says it is not for production
 
 `pkg/http/tls/README.md`: "early pre-alpha and unaudited. Do not use it in production". `fetch:openfilm` therefore keeps the original's `curl.exe`, with the same limits and retries.
@@ -19,6 +21,8 @@ The original's index, quota ledger and catalog all use `PRAGMA journal_mode=WAL`
 ## 4. A full disk looks like a compiler fault
 
 With `C:` full, `blood build` ended with `rejected emit: cc exit 1: unable to open output file`. The reason, `no space on device`, is the last words of a 300 character line. A store that is a junction to another drive is refused (`pass the target store path with --db DIR`), and `mc blood` has no way to pass `--db`.
+
+Issue (27 December 2026): none. #1866 fixed the same for `blood check`; the message of the C compiler was not reproduced.
 
 ## 5. Large lists of records are costly to filter
 

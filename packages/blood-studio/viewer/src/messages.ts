@@ -67,11 +67,19 @@ export interface Fact {
   value: string;
 }
 
+export interface CopyText {
+  id: string;
+  label: string;
+  text: string;
+}
+
 export interface ViewSnapshot extends Playback {
   angle: string;
   angles: Choice[];
   controls: Control[];
   facts: Fact[];
+  copies?: CopyText[];
+  curve?: number[];
 }
 
 export interface ViewerState extends ViewSnapshot {
@@ -92,6 +100,7 @@ export type ViewerEvent =
   | { type: "progress"; uid: string; stage: "download" | "prepare"; loaded: number; total: number }
   | { type: "state"; state: ViewerState | null }
   | { type: "time"; uid: string; time: number; playing: boolean }
+  | { type: "still"; uid: string }
   | { type: "error"; uid: string; reason: string }
   | { type: "warning"; uid: string; reason: string }
   | { type: "captured"; uid: string; dataUrl: string; width: number; height: number; request?: string }

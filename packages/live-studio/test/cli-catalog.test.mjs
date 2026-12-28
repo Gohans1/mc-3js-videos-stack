@@ -48,14 +48,14 @@ test("FFmpeg native argv preserves option boundary while rejecting hidden option
     expect(r.validationErrors).toEqual([]);
     expect(r.argvTokens).toEqual(["ffmpeg", ...invocation]);
   }
-  for (const [commandId, args, flags] of [
+  for (const [commandId, args, flags, subcommandPath] of [
     ["voice:gen", { ids: ["--yes"] }],
     ["find", { words: "door --jev" }],
     ["find", { words: ["-h"] }],
-    ["catalog:search", undefined, { "--jev": "--help" }],
-    ["catalog:review", undefined, { "--fix": ["mixamo/X", "--yes"] }],
+    ["clips", undefined, { "--jev": "--help" }, ["search"]],
+    ["clips", undefined, { "--fix": ["mixamo/X", "--yes"] }, ["review"]],
   ]) {
-    const errList = inv({ commandId, args, flags }).validationErrors;
+    const errList = inv({ commandId, args, flags, subcommandPath }).validationErrors;
     expect(errList.some((e) => e.includes("looks like an option"))).toBe(true);
   }
   expect(tok("find", { "-n": "-2" })).toEqual(["-n", "-2"]);
@@ -259,14 +259,12 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         ).toContain(`name: "${cmd.target}"`);
       } else if (
         cmd.runner === "bun-file" ||
-        cmd.runner === "python-file" ||
-        cmd.runner === "bash-file"
+        cmd.runner === "python-file"
       ) {
         expect(existsSync(join(REPO_ROOT, cmd.target))).toBe(true);
         scriptRunFiles.add(cmd.target);
       }
     }
-    expect(CLI_COMMANDS.some((c) => c.runner === "python-file" && c.target === "scripts/render_earshot_bank.py")).toBe(true);
     expect(findCliCommand("studio:init")?.args?.[0]?.choiceSource).toBe(
       "filmDirs",
     );
@@ -280,11 +278,9 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         ".mjs",
       ),
       "packages/mc-assets/vendor.mjs",
-      "packages/clip-catalog/jev.py",
-      ...pList("scripts/", "studio_tell seconds spawn"),
       ...pList(
         "scripts/",
-        "evals/load/compare evals/load/frame review/reference_video",
+        "evals/load/compare evals/load/frame",
         ".mjs",
       ),
       "packages/live-studio/perf/render-bench/job.py",
@@ -294,26 +290,23 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "packages/blood-studio/tools/pictures/run.ts",
       ...pList("packages/blood-studio/viewer/", "build fixture/server", ".ts"),
       "scripts/voice/words.py",
-      "scripts/tools/bake-spruce.py",
+      ...pList("scripts/tools/", "pose-hand rig-canine"),
       ...pList("packages/real-actor/scripts/", "lion-skin rig-canine"),
-      ...pList(
-        "scripts/review/",
-        "frame_metrics sheet_view reference_inspect reference_source reference_transcript stale",
-      ),
+      "scripts/review/frame_metrics.py",
+      "scripts/review/solve-keys.mjs",
+      "scripts/lint/python_comments.py",
       ...pList(
         "scripts/media/",
-        "ocr audio_sdk timeline tracking camera camera_solve shot_look",
+        "ocr audio_sdk timeline tracking",
       ),
-      ...pList("scripts/sound/", "beats ears ir listen match_ref mix mix_cache process spatial"),
+      ...pList("scripts/sound/", "beats ears"),
       "scripts/earshot_bank.py",
-      "scripts/build_sound_vault.mjs",
-      "scripts/fetch_mixkit.mjs",
-      "scripts/fetch_sound_raw.mjs",
       "scripts/voice/fs_utils.py",
       ...pList("scripts/real-cast/", "build rocketbox tailor"),
+      ...pList("scripts/", "real-asset/host real-cast/person tools/host", ".ts"),
       ...pList(
         "packages/real-actor/scripts/",
-        "pack-fortnite-dance render-preview-dance save-preview-catalog use-preview-dance",
+        "pack-fortnite-dance",
         ".ts",
       ),
     ]);
@@ -362,7 +355,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       expect(
         CLI_COMMANDS.some(
           (c) =>
-            ["bun-file", "python-file", "bash-file"].includes(c.runner) &&
+            ["bun-file", "python-file"].includes(c.runner) &&
             c.target === f,
         ),
       ).toBe(false);
@@ -504,25 +497,25 @@ describe("cli-catalog resolver rules", () => {
         Object.keys(BASE_CONTEXT.envStatus).map((k) => [k, false]),
       ),
     };
-    const envOf = (id, flags) =>
-      inv({ commandId: id, flags }, noKeys).missingEnvGroups;
-    const costOf = (id, flags) =>
-      inv({ commandId: id, flags }, noKeys).meta.cost;
+    const envOf = (id, flags, subcommandPath) =>
+      inv({ commandId: id, subcommandPath, flags }, noKeys).missingEnvGroups;
+    const costOf = (id, flags, subcommandPath) =>
+      inv({ commandId: id, subcommandPath, flags }, noKeys).meta.cost;
     expect(envOf("find")).toEqual([]);
     expect(envOf("find", { "--jev": true })).toEqual([
       ["OPENCODE_API_KEY", "OPENROUTER_API_KEY"],
     ]);
-    expect(costOf("catalog:search", { "--jev": "search" })).toBe("paid");
-    expect(envOf("catalog:search", { "--jev": "false" })).toEqual([]);
+    expect(costOf("clips", { "--jev": "search" }, ["search"])).toBe("paid");
+    expect(envOf("clips", { "--jev": "false" }, ["search"])).toEqual([]);
     expect(costOf("eval:find")).toBe("paid");
     expect(costOf("eval:find", { "--mode": "words" })).toBe("free");
     expect(
       inv({ commandId: "find", flags: { "-n": "abc" } }).validationErrors,
     ).toContain('Invalid number for Limit (-n): "abc"');
     expect(tok("find", { "-n": "12" })).toEqual(["-n", "12"]);
-    expect(inv({ commandId: "catalog:sheet-clip" }).displayCommand).toBe(
-      "python ../../packages/clip-catalog/sheet_clip.py",
-    );
+    expect(
+      inv({ commandId: "clips", subcommandPath: ["sheet"] }).displayCommand,
+    ).toBe("bun run clips sheet");
     expect(tok("studio", { "--detach": true, "--lan": true })).toEqual([
       "--lan",
       "--detach",

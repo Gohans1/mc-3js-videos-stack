@@ -1,0 +1,311 @@
+/// `tools:bake-spruce`: the branches of `film-props`' spruce, laid from photographed sprigs of Poly Haven's fir_tree_01 (CC0).
+/// The same input gives the same branches: the places come from Python's `random.Random(4)`.
+namespace tools
+
+const SPRUCE_HELP: str = """
+    bun run tools:bake-spruce <folder> [out]   lays photographed fir sprigs into whole branches: spruce_branch.png and spruce_branch_nor.jpg
+
+      <folder>             holds twig_diff.jpg, twig_alpha.png and twig_nor_gl.png of Poly Haven's fir_tree_01 (CC0)
+      [out]                assets/public/textures/spruce-branch without it
+    """
+
+const SIDE: u64 = 2048
+
+/// The foot of each photographed sprig, and the box around it, on a picture 700 wide.
+const SPRIGS: [[f64; 6]; 5] = [
+    [211.0, 218.0, 130.0, 30.0, 300.0, 222.0], [566.0, 258.0, 455.0, 25.0, 660.0, 262.0], [338.0, 543.0, 212.0, 278.0, 452.0, 546.0]
+    [553.0, 581.0, 440.0, 312.0, 672.0, 584.0], [391.0, 160.0, 376.0, 66.0, 412.0, 162.0]
+]
+
+/// Python's Mersenne Twister.
+pub struct Dice { state: Vec<u32>, at: u64 }
+
+pub fn Dice.of(seed: u32) -> Dice {
+    let s: Vec<u32> = [19650218]
+    for i in 1..624u64 { s.push((s[i - 1] ^ (s[i - 1] >> 30)).wrapping_mul(1812433253).wrapping_add(i.to_u32())) }
+    let i: u64 = 1
+    for _ in 0..624u64 {
+        s[i] = (s[i] ^ (s[i - 1] ^ (s[i - 1] >> 30)).wrapping_mul(1664525)).wrapping_add(seed)
+        i += 1
+        if i == 624 { s[0] = s[623]; i = 1 }
+    }
+    for _ in 0..623u64 {
+        s[i] = (s[i] ^ (s[i - 1] ^ (s[i - 1] >> 30)).wrapping_mul(1566083941)).wrapping_sub(i.to_u32())
+        i += 1
+        if i == 624 { s[0] = s[623]; i = 1 }
+    }
+    s[0] = 0x80000000
+    Dice { state: s, at: 624 }
+}
+
+pub fn Dice.next(mut d: Dice) -> u32 {
+    if d.at == 624 {
+        for k in 0..624u64 {
+            let y = (d.state[k] & 0x80000000) | (d.state[(k + 1) % 624] & 0x7fffffff)
+            d.state[k] = d.state[(k + 397) % 624] ^ (y >> 1) ^ (if y & 1 == 1 { 0x9908b0df } else { 0 })
+        }
+        d.at = 0
+    }
+    let y = d.state[d.at]
+    d.at += 1
+    y ^= y >> 11
+    y ^= (y << 7) & 0x9d2c5680
+    y ^= (y << 15) & 0xefc60000
+    y ^ (y >> 18)
+}
+
+/// `random()`.
+pub fn Dice.share(mut d: Dice) -> f64 {
+    let a = d.next() >> 5
+    let b = d.next() >> 6
+    (a.to_f64() * 67108864.0 + b.to_f64()) / 9007199254740992.0
+}
+
+/// `uniform(low, high)`.
+pub fn Dice.between(mut d: Dice, low: f64, high: f64) -> f64 { low + (high - low) * d.share() }
+
+/// `choice([a, b, c])`.
+pub fn Dice.of_three(mut d: Dice, items: [u64; 3]) -> u64 {
+    while true {
+        let n = (d.next() >> 30).to_u64()
+        if n < 3 { return items[n] }
+    }
+    items[0]
+}
+
+/// A sprig cut out of the photograph: red, green, blue, cover and the three parts of its normal.
+pub struct Sprig { width: u64, height: u64, foot: (f64, f64), tall: f64, data: Vec<f32> }
+
+pub struct Canvas { colour: Vec<f32>, cover: Vec<f32>, bumps: Vec<f32>, sprigs: Vec<Sprig>, dice: Dice }
+
+/// The rows it may paint on.
+@derive(Copy)
+pub struct Band { top: i64, end: i64 }
+
+/// The one connected part of `cover` with the most pixels, after growing it by five steps up, down and sideways.
+priv fn largest_part(cover: Vec<f32>, w: u64, h: u64) -> Vec<bool> {
+    let on: Vec<bool> = [a.to_f64() > 0.2 for a in cover]
+    for _ in 0..5u64 {
+        let was = on.clone()
+        for i in 0..w * h {
+            if !was[i] { on[i] = (i % w > 0 && was[i - 1]) || (i % w + 1 < w && was[i + 1]) || (i >= w && was[i - w]) || (i + w < w * h && was[i + w]) }
+        }
+    }
+    let part: Vec<u32> = [0 for _ in 0..w * h]
+    let (best, most, label) = (0u32, 0u64, 0u32)
+    for start in 0..w * h {
+        if !on[start] || part[start] != 0 { continue }
+        label += 1
+        part[start] = label
+        let open: Vec<u64> = [start]
+        let at: u64 = 0
+        while at < open.len() {
+            let i = open[at]
+            at += 1
+            for (is_there, next) in [(i % w > 0, i.wrapping_sub(1)), (i % w + 1 < w, i + 1), (i >= w, i.wrapping_sub(w)), (i + w < w * h, i + w)] {
+                if is_there { if on[next] && part[next] == 0 { part[next] = label; open.push(next) } }
+            }
+        }
+        if open.len() > most { most = open.len(); best = label }
+    }
+    [p == best && p != 0 for p in part]
+}
+
+priv fn cut(diff: Raw, alpha: Vec<f32>, normal: Raw, spot: [f64; 6]) -> Sprig {
+    let k = SIDE.to_f64() / 700.0
+    let edge: fn(f64) -> u64 = { (v: f64) -> u64 => py.whole(v * (2048.0 / 700.0)).to_u64() }
+    let (x0, y0, x1, y1) = (edge(spot[2]), edge(spot[3]), edge(spot[4]), edge(spot[5]))
+    let (w, h) = (x1 - x0, y1 - y0)
+    let cover: Vec<f32> = Vec.with_capacity(w * h)
+    for y in y0..y1 { for x in x0..x1 { cover.push(alpha[y * SIDE + x]) } }
+    let mine = largest_part(cover, w, h)
+    let data: Vec<f32> = Vec.with_capacity(w * h * 7)
+    for i in 0..w * h {
+        let from = ((y0 + i / w) * SIDE + x0 + i % w) * 3
+        let a: f32 = if mine[i] { cover[i] } else { 0.0 }
+        for c in 0..3u64 { data.push(diff.data[from + c].to_f32() / 255.0 * a) }
+        data.push(a)
+        for c in 0..3u64 { data.push(normal.data[from + c].to_f32() / 255.0 * 2.0 - 1.0) }
+    }
+    Sprig { width: w, height: h, foot: (spot[0] * k - x0.to_f64(), spot[1] * k - y0.to_f64()), tall: (spot[1] - spot[3]) * k, data }
+}
+
+/// How a sprig is laid: its foot, its direction (0 right, pi/2 down), its length and its light.
+@derive(Copy)
+pub struct Lay { x: f64, y: f64, way: f64, long: f64, light: f64, flip: bool }
+
+pub fn Canvas.stamp(mut c: Canvas, which: u64, l: Lay, band: Band) {
+    let s = c.sprigs[which].clone()
+    let scale = l.long / s.tall
+    let reach = ((l.long * 1.15).to_i64() + 4).to_f64()
+    let side = SIDE.to_i64()
+    let (x0, x1) = (std.num.max(0, (l.x - reach).to_i64()), std.num.min(side, (l.x + reach).to_i64()))
+    let (y0, y1) = (std.num.max(band.top, (l.y - reach).to_i64()), std.num.min(band.end, (l.y + reach).to_i64()))
+    let (cos, sin) = (l.way.cos(), l.way.sin())
+    let turn = if l.flip { -1.0 } else { 1.0 }
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let (gx, gy) = (x.to_f64() - l.x, y.to_f64() - l.y)
+            let u = s.foot.0 + (-gx * sin + gy * cos) / scale * turn
+            let v = s.foot.1 - (gx * cos + gy * sin) / scale
+            // Outside of the cut nothing is painted: there its cover is 0.
+            if !(u >= 0.0 && u < (s.width - 1).to_f64() && v >= 0.0 && v < (s.height - 1).to_f64()) { continue }
+            let (i, j) = (u.to_u64(), v.to_u64())
+            let (a, b) = (u - i.to_f64(), v - j.to_f64())
+            let px: [f64; 7] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            let (here, below) = ((j * s.width + i) * 7, ((j + 1) * s.width + i) * 7)
+            for n in 0..7u64 {
+                px[n] = (s.data[here + n].to_f64() * (1.0 - a) + s.data[here + 7 + n].to_f64() * a) * (1.0 - b) + (s.data[below + n].to_f64() * (1.0 - a) + s.data[below + 7 + n].to_f64() * a) * b
+            }
+            let k = std.num.max(0.0, std.num.min(1.0, px[3] * 1.25))
+            let at = (y * side + x).to_u64()
+            c.cover[at] = (c.cover[at].to_f64() * (1.0 - k) + k).to_f32()
+            let (nx, ny) = (px[4] * turn, px[5])
+            let turned: [f64; 3] = [ny * cos - nx * sin, -ny * sin - nx * cos, std.num.max(px[6], 0.2)]
+            for n in 0..3u64 {
+                c.colour[at * 3 + n] = (c.colour[at * 3 + n].to_f64() * (1.0 - k) + px[n] * l.light).to_f32()
+                c.bumps[at * 3 + n] = (c.bumps[at * 3 + n].to_f64() * (1.0 - k) + turned[n] * k).to_f32()
+            }
+        }
+    }
+}
+
+/// A stem that gets thinner.
+pub fn Canvas.wood(mut c: Canvas, x: f64, y: f64, way: f64, long: f64, thick: f64, band: Band) {
+    let bark: [f64; 3] = [0.23, 0.17, 0.115]
+    let side = SIDE.to_i64()
+    for i in 0..long.to_i64() {
+        let r = thick * (1.0 - 0.8 * (i.to_f64() / long))
+        let (px, py) = (x + way.cos() * i.to_f64(), y + way.sin() * i.to_f64())
+        for k in -(r.to_i64())..r.to_i64() + 1 {
+            let (qx, qy) = ((px - way.sin() * k.to_f64()).to_i64(), (py + way.cos() * k.to_f64()).to_i64())
+            if qx < 0 || qx >= side || qy < band.top || qy >= band.end { continue }
+            let shade = 0.55 + 0.45 * (1.0 - k.to_f64().abs() / (r + 1.0))
+            let at = (qy * side + qx).to_u64()
+            for n in 0..3u64 { c.colour[at * 3 + n] = (bark[n] * shade).to_f32() }
+            c.cover[at] = 1.0
+        }
+    }
+}
+
+pub fn Canvas.shoot(mut c: Canvas, x: f64, y: f64, way: f64, long: f64, light: f64, band: Band) {
+    let n = std.num.max(1, py.whole(long / 88.0))
+    c.wood(x, y, way, long * 0.9, 3.2, band)
+    for i in 0..n {
+        let d = long * i.to_f64() / n.to_f64()
+        let (px, py) = (x + way.cos() * d, y + way.sin() * d)
+        for side in [-1.0f64, 1.0f64] {
+            if i == 0 { continue }
+            let which = c.dice.of_three([0, 1, 4])
+            let own = way + side * c.dice.between(0.5, 0.85)
+            let size = c.dice.between(95.0, 150.0) * (1.0 - 0.35 * i.to_f64() / n.to_f64())
+            let lit = light * c.dice.between(0.8, 1.0)
+            c.stamp(which, Lay { x: px, y: py, way: own, long: size, light: lit, flip: c.dice.share() < 0.5 }, band)
+        }
+        let which = c.dice.of_three([0, 1, 3])
+        let own = way + c.dice.between(-0.08, 0.08)
+        let size = c.dice.between(150.0, 190.0)
+        let lit = light * c.dice.between(0.88, 1.05)
+        c.stamp(which, Lay { x: px, y: py, way: own, long: size, light: lit, flip: c.dice.share() < 0.5 }, band)
+    }
+}
+
+pub fn Canvas.branch(mut c: Canvas, top: f64, tall: f64) {
+    let band = Band { top: top.to_i64(), end: (top + tall).to_i64() }
+    let mid = top + tall / 2.0
+    for (late, light) in [(0.5f64, 0.55f64), (0.0f64, 1.0f64)] {
+        for i in 0..11u64 {
+            let u = (i.to_f64() + late) / 11.0
+            let long = tall * 0.5 * (0.5 + 0.5 * (std.f64.PI * std.num.min(1.0, 0.2 + u * 0.75)).sin()) * c.dice.between(0.82, 1.05) * (1.0 - 0.35 * u)
+            for side in [-1.0f64, 1.0f64] {
+                let way = side * c.dice.between(0.82, 1.02)
+                let lit = light * c.dice.between(0.85, 1.0)
+                c.shoot(40.0 + u * 1600.0, mid, way, long, lit, band)
+            }
+        }
+    }
+    c.wood(0.0, mid, 0.0, 1800.0, 9.0, band)
+    for i in 0..13u64 {
+        let which = c.dice.of_three([1, 3, 2])
+        let way = c.dice.between(-0.16, 0.16)
+        let long = c.dice.between(200.0, 260.0)
+        let light = c.dice.between(0.9, 1.08)
+        c.stamp(which, Lay { x: (120 + i * 130).to_f64(), y: mid, way, long, light, flip: c.dice.share() < 0.5 }, band)
+    }
+}
+
+/// Four single tips along the lower edge.
+pub fn Canvas.tips(mut c: Canvas) {
+    for i in 0..4u64 {
+        for (d, long) in [(0.0f64, 190.0f64), (90.0f64, 190.0f64), (190.0f64, 230.0f64)] {
+            let which = c.dice.of_three([1, 2, 3])
+            let x = (256 + i * 512).to_f64() + c.dice.between(-4.0, 4.0)
+            let way = std.f64.PI / 2.0 + c.dice.between(-0.1, 0.1)
+            let light = c.dice.between(0.85, 1.05)
+            c.stamp(which, Lay { x, y: 1606.0 + d, way, long, light, flip: c.dice.share() < 0.5 }, Band { top: 1600, end: SIDE.to_i64() })
+        }
+    }
+}
+
+/// The colour with its cover, and the normals.
+pub fn Canvas.shown(c: Canvas) -> (Raw, Raw) {
+    let fill: [f32; 3] = [0.16, 0.2, 0.1]
+    let colour: Vec<u8> = Vec.with_capacity(SIDE * SIDE * 4)
+    let normal: Vec<u8> = Vec.with_capacity(SIDE * SIDE * 3)
+    for i in 0..SIDE * SIDE {
+        let cover = c.cover[i]
+        let sum: f32 = 0.0
+        for n in 0..3u64 {
+            let v: f32 = if cover > 0.02 { c.colour[i * 3 + n] / std.num.max(cover, 0.02) } else { fill[n] }
+            colour.push((std.num.max(0.0, std.num.min(1.0, v)) * 255.0).to_u8())
+            sum += c.bumps[i * 3 + n] * c.bumps[i * 3 + n]
+        }
+        colour.push((std.num.max(0.0, std.num.min(1.0, cover)) * 255.0).to_u8())
+        let long = sum.sqrt()
+        for n in 0..3u64 { normal.push(((c.bumps[i * 3 + n] / long * 0.5 + 0.5) * 255.0).to_u8()) }
+    }
+    (Raw { width: SIDE, height: SIDE, channels: 4, data: colour }, Raw { width: SIDE, height: SIDE, channels: 3, data: normal })
+}
+
+priv fn spruce(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError } {
+    let .Some(source) = g.words.get_cloned(0) else { fail wrong("tools:bake-spruce takes the folder of the photographs (--help for everything)") }
+    let out = js.path.absolute(g.words.get_cloned(1) ?? "assets/public/textures/spruce-branch")?
+    let temp = temp_folder()?
+    defer { std.sys.Fs.remove_tree(temp) ?? () }
+    let paths: Vec<str> = [js.path.join(source, "twig_diff.jpg"), js.path.join(source, "twig_alpha.png"), js.path.join(source, "twig_nor_gl.png")]
+    for path in paths { if !std.sys.Fs.exists(path)? { fail broken("$path is not there") } }
+    let seen: Vec<Raw> = [Raw { width: p.width, height: p.height, channels: 3, data: p.rgb.clone() } for p in pictures(paths, temp)?]
+    // Pillow makes the cover grey before it changes the size.
+    let grey: Vec<u8> = []
+    for i in 0..seen[1].width * seen[1].height {
+        let (r, gr, b) = (seen[1].data[i * 3].to_u32(), seen[1].data[i * 3 + 1].to_u32(), seen[1].data[i * 3 + 2].to_u32())
+        grey.push(((r * 19595 + gr * 38470 + b * 7471 + 32768) >> 16).to_u8())
+    }
+    let alpha: Vec<f32> = [a.to_f32() / 255.0 for a in Raw { width: seen[1].width, height: seen[1].height, channels: 1, data: grey }.resized(SIDE, SIDE).data]
+    let diff = seen[0].resized(SIDE, SIDE)
+    let normal = seen[2].resized(SIDE, SIDE)
+    let sprigs: Vec<Sprig> = [cut(diff, alpha, normal, spot) for spot in SPRIGS]
+    let bumps: Vec<f32> = [if i % 3 == 2 { 1.0 } else { 0.0 } for i in 0..SIDE * SIDE * 3]
+    let c = Canvas { colour: [0.0 for _ in 0..SIDE * SIDE * 3], cover: [0.0 for _ in 0..SIDE * SIDE], bumps, sprigs, dice: Dice.of(4) }
+    c.branch(0.0, 800.0)
+    c.branch(800.0, 800.0)
+    c.tips()
+    let (colour, bent) = c.shown()
+    let _ = save(colour, js.path.join(out, "spruce_branch.png"), 100, temp)?
+    let _ = save(bent, js.path.join(out, "spruce_branch_nor.jpg"), 90, temp)?
+    ""
+}
+
+test "the dice fall as Python's random.Random(4) lets them" {
+    // import random; r = random.Random(4); [r.random(), r.uniform(2, 5), r.choice([7, 8, 9]), r.choice([7, 8, 9]), r.random()]
+    let d = Dice.of(4)
+    assert d.share() == 0.23604808973743452 && d.between(2.0, 5.0) == 2.3094981026921473 && d.of_three([7, 8, 9]) == 8 && d.of_three([7, 8, 9]) == 8 && d.share() == 0.15497227080241027
+}
+
+test "only the largest part of a cover stays" {
+    let cover: Vec<f32> = [0.0f32 for _ in 0..40 * 20u64]
+    cover[2 * 40 + 2] = 1.0
+    for x in 25..35u64 { cover[10 * 40 + x] = 1.0 }
+    let mine = largest_part(cover, 40, 20)
+    assert mine[10 * 40 + 30] && mine[10 * 40 + 20] && !mine[10 * 40 + 19] && !mine[2 * 40 + 2]
+}

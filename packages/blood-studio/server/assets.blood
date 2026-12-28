@@ -21,6 +21,9 @@ priv fn content_type(name: str) -> Option<str> {
     if name.ends_with(".wasm") { return .Some("application/wasm") }
     if name.ends_with(".wgsl") { return .Some("text/plain; charset=utf-8") }
     if name.ends_with(".jpg") { return .Some("image/jpeg") }
+    if name.ends_with(".svg") { return .Some("image/svg+xml") }
+    if name.ends_with(".webmanifest") { return .Some("application/manifest+json") }
+    if name.ends_with(".txt") { return .Some("text/plain; charset=utf-8") }
     .None
 }
 
@@ -28,8 +31,8 @@ pub fn etag_of(bytes: [u8]) -> str {
     let digest = std.hash.blake3(bytes)
     let tag = "\""
     for i in 0..8 {
-        tag.push_byte(std.enc.hex_digit_lower((digest[i] >> 4).to_u64()))
-        tag.push_byte(std.enc.hex_digit_lower((digest[i] & 15).to_u64()))
+        tag.push_byte(std.enc.hex_digit_lower((digest[i] >> 4).to_u64()) & 127)
+        tag.push_byte(std.enc.hex_digit_lower((digest[i] & 15).to_u64()) & 127)
     }
     tag.push("\"")
     tag

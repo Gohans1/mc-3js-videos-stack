@@ -3,6 +3,19 @@ namespace samples
 
 /// The file Python's `wave` writes: `s` cut to -1..1, times 32767, without the fraction.
 pub fn encode_wav16(s: Sound) -> Vec<u8> {
+    wav16(s, { x =>
+        let inside: f32 = if x > 1.0 { 1.0 } else if x < -1.0 { -1.0 } else { x }
+        (inside * 32767.0).to_i32()
+    })
+}
+
+/// The file libsndfile writes, as Python's `soundfile` asks for it: times 32768, down to the whole number below, cut to
+/// what 16 bits hold. A 16-bit file read as `x / 32768` comes back unchanged.
+pub fn encode_wav16_floor(s: Sound) -> Vec<u8> {
+    wav16(s, { x => std.num.max(-32768.0, std.num.min(32767.0, (x.to_f64() * 32768.0).floor())).to_i32() })
+}
+
+priv fn wav16(s: Sound, whole: |f32| -> i32) -> Vec<u8> {
     let bytes = s.data.len() * 2
     let out = std.bytes.Bytes.with_capacity(44 + bytes)
     let channels = s.channels.to_u16()
@@ -19,9 +32,8 @@ pub fn encode_wav16(s: Sound) -> Vec<u8> {
     out.push_str("data")
     out.push_u32_le(bytes.to_u32())
     for x in s.data {
-        let inside: f32 = if x > 1.0 { 1.0 } else if x < -1.0 { -1.0 } else { x }
-        let whole = (inside * 32767.0).to_i32()
-        out.push_u16_le((if whole < 0 { whole + 65536 } else { whole }).to_u16())
+        let n = whole(x)
+        out.push_u16_le((if n < 0 { n + 65536 } else { n }).to_u16())
     }
     out.into_vec()
 }
@@ -90,6 +102,12 @@ test "a take is written as Python's wave writes it" {
     let file = encode_wav16(Sound { rate: 48000, channels: 1, data: [0.0, 1.5, -1.5, 0.5, -0.5, 0.00004] })
     assert file.len() == 56 && std.bytes.load_u32_le(file, 4) == 48 && std.bytes.load_u32_le(file, 40) == 12
     let samples: Vec<u8> = [0, 0, 255, 127, 1, 128, 255, 63, 1, 192, 1, 0]
+    assert file[44..].to_vec() == samples
+}
+
+test "a sound is written as libsndfile writes it" {
+    let file = encode_wav16_floor(Sound { rate: 24000, channels: 1, data: [0.0, 1.5, -1.5, 0.5, -0.00001, 0.00004] })
+    let samples: Vec<u8> = [0, 0, 255, 127, 0, 128, 0, 64, 255, 255, 1, 0]
     assert file[44..].to_vec() == samples
 }
 

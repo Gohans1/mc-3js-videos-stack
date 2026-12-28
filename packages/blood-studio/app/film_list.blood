@@ -1,0 +1,101 @@
+/// The films there are, each a click away from its videos and notes.
+namespace app
+
+const FILM_H: f32 = 56.0
+/// Beyond this a line is hard to follow from the name to its numbers.
+const FILMS_W: f32 = 860.0
+
+priv fn found_films(s: app.Model) -> Vec<u64> {
+    let words = std.text.ascii_lower_str(s.films.query.trim())
+    [i for i in 0..s.films.list.len() if words.is_empty() || std.text.ascii_lower_str("${s.films.list[i].place} ${s.films.list[i].name}").contains(words)]
+}
+
+priv fn film_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, i: u64, w: f32) {
+    let film: view protocol.FilmRow = s.films.list[i]
+    let counts: Vec<(app.Tone, str)> = []
+    if film.check > 0 { counts.push((.Check, "${film.check} to check")) }
+    if film.asking > 0 { counts.push((.Ask, "${film.asking} AI asks")) }
+    if film.open > 0 { counts.push((.Open, "${film.open} to fix")) }
+    let counts_w: f32 = 0.0
+    for c in counts { counts_w += s.fonts.width(c.1, app.LABEL) + 20.0 }
+    let below = w < 520.0
+    v.row_ix(i, ui.Box { h: .Fixed(FILM_H), align: .Center, gap: 6.0, pad: insets(14.0, 0.0, 14.0, 0.0), style: look.row }, |mut v| {
+        v.on_click(.OpenFilm(film.id.clone()))
+        v.describe(0u8, "Open ${film.name}")
+        v.col("words", ui.Box { w: .Fill, h: .Fill, justify: .Center, gap: 2.0 }, |mut v| {
+            v.row("name", ui.Box { h: .Fixed(18.0) }, |mut v| { v.text_box("text", s.fonts.fitted(film.name, w - 28.0 - (if below { 0.0 } else { counts_w }), app.STRONG), .Fill, .Fixed(18.0), look.strong) })
+            let when = if film.changed_ms == 0 { "Nothing rendered yet" } else { ago(s.room.now_ms(), film.changed_ms.to_i64()) }
+            let line = if film.name == film.place { when } else { "${film.place} · $when" }
+            let line = if below && !counts.is_empty() { "${std.text.join([c.1.clone() for c in counts], " · ")} · $line" } else { line }
+            v.row("line", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", s.fonts.fitted(line, w - 28.0 - (if below { 0.0 } else { counts_w }), app.SMALL), .Fill, .Fixed(16.0), look.small) })
+        })
+        if below { return }
+        for c in counts {
+            let (ground, words) = chip_of(s, mut v, c.0)
+            v.col(c.1, ui.Box { w: .Fixed(s.fonts.width(c.1, app.LABEL) + 14.0), h: .Fixed(22.0), justify: .Center, style: ground }, |mut v| { v.text_box("label", c.1, .Fill, .Fixed(16.0), words) })
+        }
+    })
+}
+
+priv fn folder_line(s: app.Model, mut v: ui.View<app.Msg>, key: str, text: str, room: f32, style: ui.StyleId) {
+    v.row(key, ui.Box { h: .Fixed(20.0), align: .Center }, |mut v| { v.text_box("text", s.fonts.fitted(text, room, app.SMALL), .Fill, .Fixed(16.0), style) })
+}
+
+/// Where films are looked for besides `films`. Only at the computer itself can that be changed.
+priv fn film_folders(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32) {
+    if s.films.folders.is_empty() && !s.films.at_home { return }
+    let room = w - 28.0
+    v.col("folders", ui.Box { gap: 6.0, pad: insets(14.0, 24.0, 14.0, 14.0) }, |mut v| {
+        v.row("folders head", ui.Box { h: .Fixed(22.0), align: .Center }, |mut v| { v.text_box("text", "More folders", .Fill, .Fixed(18.0), look.strong) })
+        folder_line(s, mut v, "about", "Every film below these folders is in the list too.", room, look.small)
+        let remove_w = s.fonts.width("Remove", app.STRONG) + 24.0
+        for i in 0..s.films.folders.len() {
+            let folder: view protocol.Folder = s.films.folders[i]
+            v.row_ix(i, ui.Box { h: .Fixed(app.INPUT_H), align: .Center, gap: 8.0 }, |mut v| {
+                let text = if folder.found { folder.path.clone() } else { "${folder.path} · not there now" }
+                v.text_box("path", s.fonts.fitted(text, room - (if s.films.at_home { remove_w + 8.0 } else { 0.0 }), app.BODY), .Fill, .Fixed(18.0), if folder.found { look.body } else { look.soft })
+                if s.films.at_home {
+                    v.col("remove", ui.Box { w: .Fixed(remove_w), h: .Fill, justify: .Center, align: .Center, style: look.button }, |mut v| {
+                        v.on_click(.RemoveFolder(folder.path.clone()))
+                        v.describe(0u8, "No longer look for films in ${folder.path}")
+                        v.text_box("label", "Remove", .Fixed(remove_w - 24.0), .Fixed(18.0), look.strong)
+                    })
+                }
+            })
+        }
+        if !s.films.at_home { return }
+        let add_w = s.fonts.width("Add", app.STRONG) + 28.0
+        v.row("add", ui.Box { h: .Fixed(app.INPUT_H), align: .Center, gap: 8.0 }, |mut v| {
+            app.input(s, mut v, look, look.box, "folder", .Fill, "+", "The path of a folder with films, or of a film", s.films.folder, room - add_w - 8.0, .Some(.AddFolder), |move text| .WriteFolder(move text))
+            v.button_box("add folder", "Add", .Fixed(add_w), .Fixed(app.INPUT_H), look.button, .AddFolder)
+        })
+        if !s.films.refused.is_empty() { folder_line(s, mut v, "refused", s.films.refused, room, look.warning) }
+    })
+}
+
+pub fn film_list(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app.Frame) {
+    let found = found_films(s)
+    let w = std.num.min(frame.main_w, FILMS_W) - app.EDGE * 2.0
+    let small = frame.main_w < 560.0
+    let folders_w: f32 = if frame.side { 0.0 } else { 80.0 }
+    v.row("film bar", ui.Box { h: .Fixed(app.BAR_H), align: .Center, gap: 8.0, pad: ui.Insets.xy(app.EDGE, 0.0) }, |mut v| {
+        if !frame.side { v.button_box("drawer", "Folders", .Fixed(folders_w), .Fixed(app.INPUT_H), look.button, .ToggleDrawer) }
+        if !small {
+            v.col("where", ui.Box { w: .Fill, h: .Fixed(46.0), justify: .Center }, |mut v| {
+                v.row("name", ui.Box { h: .Fixed(28.0), align: .Center }, |mut v| { v.text_box("title", "Films", .Fill, .Fixed(24.0), look.head) })
+                v.row("about", ui.Box { h: .Fixed(18.0) }, |mut v| { v.text_box("text", "Watch what was rendered and write notes on it. An AI reads them.", .Fill, .Fixed(18.0), look.soft) })
+            })
+        }
+        let search_w = if small { frame.main_w - app.EDGE * 2.0 - (if folders_w > 0.0 { folders_w + 8.0 } else { 0.0 }) } else { std.num.clamp(frame.main_w * 0.3, 200.0, 320.0) }
+        app.input(s, mut v, look, look.box, "search", .Fixed(search_w), "⌕", "Search films", s.films.query, search_w, .None, |move text| .FindFilm(move text))
+    })
+    v.scroll("films", ui.Box { h: .Fill, pad: insets(app.EDGE - 14.0, 4.0, app.EDGE - 14.0, 24.0) }, |mut v| {
+        if found.is_empty() {
+            let away = s.desk.line.state == .Lost && !s.films.known
+            let words = if away { "Blood Studio's server does not answer. This page goes on by itself as soon as it does." } else if !s.films.trouble.is_empty() { s.films.trouble.clone() } else if !s.films.known { "Looking for films…" } else if s.films.query.is_empty() { "There is no film in the folder `films` yet." } else { "No film is called “${s.films.query}”." }
+            v.col("none", ui.Box { pad: ui.Insets.all(14.0) }, |mut v| { text_lines(mut v, "words", s.fonts.wrapped(words, w - 28.0, app.BODY, 3), look.soft) })
+        }
+        for i in found { film_row(s, mut v, look, i, w + 28.0) }
+        if s.films.known && s.films.query.is_empty() { film_folders(s, mut v, look, w) }
+    })
+}

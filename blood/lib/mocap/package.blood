@@ -1,0 +1,15 @@
+/// The motion clips of the vault as they were measured and as people described them: read, filtered, ranked.
+Package {
+    name: "mocap"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../args" } },
+        Dep { name: "bm25", source: .Path { path: "../bm25" } },
+        Dep { name: "entries", source: .Path { path: "../entries" } },
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "jev", source: .Path { path: "../jev" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "py", source: .Path { path: "../py" } },
+        Dep { name: "vault", source: .Path { path: "../vault" } },
+        Dep { name: "web", source: .Path { path: "../web" } },
+    ]
+}

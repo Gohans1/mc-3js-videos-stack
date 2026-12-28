@@ -1,0 +1,9 @@
+/// Baku (`ba`, a headless Blender) on this machine: where it is, and whether its settings are safe
+/// for a card with 6 GB.
+Package {
+    name: "ba"
+    deps: [
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "vault", source: .Path { path: "../vault" } },
+    ]
+}

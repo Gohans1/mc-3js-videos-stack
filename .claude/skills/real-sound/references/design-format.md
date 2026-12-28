@@ -182,7 +182,7 @@ sample and 480 zero samples at the end. The gate passes at |LUFS - target| <= 0.
 - `--stems` (default `out/audio/stems`): `sfx.wav`, `amb.wav`, `music.wav` (pre-master, they sum to the premaster).
 - `--report` (default `out/qa/mix_report.json`): `placements` (t, event, kind, rule, sample, gain_db, pitch, pan,
   align), `unsounded_events`, `buses` (peak / RMS), `ambience` (looped, body level), `music_segments`, `files_used`
-  (every recording that is audible: the input of `credits.py` and `audit.py --report`), `premaster_peak_dbfs`;
+  (every recording that is audible: the input of `mc soundtrack credits` and `mc soundtrack audit --report`), `premaster_peak_dbfs`;
   `master.json` (loudness gate) next to it.
 - `--cues-out` (default `out/qa/cues_sounded.json`): the cue events that received an sfx-bus sound (for an A/V audit).
 - `--trace FILE`: every `Mix.add()` (bus, start sample, length, gain, pan, sample / name / label, rule, kind): qa.py

@@ -15,7 +15,7 @@ the film is allowed, verified on its own page, credited correctly and intact. Re
 ## Steps
 1. Run the audit to get the list and the file checks:
    ```
-   {{PY}} -I {{SKILL}}/scripts/audit.py --root . [--report out/qa/mix_report.json]
+   {{SKILL}}/../../../dist/bin/mc.exe soundtrack audit [--report out/qa/mix_report.json]
    ```
    Without a report every entry is in scope; with it, the recordings audible in the film are.
 2. For every in-scope entry, open its `page_url` (Freesound item page; for Mixkit the licence text
@@ -27,10 +27,10 @@ the film is allowed, verified on its own page, credited correctly and intact. Re
    `licence_confirmed`: true only if the licence is allowed AND you read it on the page in this session,
    `agent_notes`: requested credit forms, restrictions, doubts.
    If the page shows a different or forbidden licence, set `licence_confirmed: false`, fix the manifest, and list it.
-4. Re-run audit.py (with `--fetch` once the film's recordings are final: it compares the local bytes with
+4. Re-run the audit (with `--fetch` once the film's recordings are final: it compares the local bytes with
    `download_url`, sequentially and politely) until it exits 0 for the in-scope set. Then:
    ```
-   {{PY}} -I {{SKILL}}/scripts/credits.py --root . --audit audio/assets/manifests/audit.json --design audio/sounddesign.json
+   {{SKILL}}/../../../dist/bin/mc.exe soundtrack credits --audit audio/assets/manifests/audit.json --design audio/sounddesign.json
    ```
 
 ## Rules

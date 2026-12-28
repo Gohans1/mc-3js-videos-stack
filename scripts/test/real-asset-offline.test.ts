@@ -12,16 +12,16 @@ import {
   setupOfflineShelf,
   tempDir,
 } from "./fixtures/offline-shelf";
+import { MC } from "./mc";
 
 afterEach(removeDirs);
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const runCli = (args: string[], env: Record<string, string | undefined> = {}, cwd?: string) => {
   const merged: Record<string, string> = {};
   for (const [k, v] of Object.entries({ ...process.env, ...env })) {
     if (v !== undefined) merged[k] = v;
   }
-  return Bun.spawnSync(["bun", CLI, ...args], { env: merged, ...(cwd ? { cwd } : {}) });
+  return Bun.spawnSync([MC, "real-asset", ...args], { env: merged, ...(cwd ? { cwd } : {}) });
 };
 
 describe("real-asset get serves shelved assets offline", () => {
@@ -305,7 +305,7 @@ describe("real-asset facts counts actual measurements and search isolates Poly H
     });
     const env = { ...process.env, POLYHAVEN_API_BASE: server.url.toString().replace(/\/$/, "") };
     const run = async (args: string[]) => {
-      const p = Bun.spawn(["bun", CLI, ...args], { env, stdout: "pipe", stderr: "pipe" });
+      const p = Bun.spawn([MC, "real-asset", ...args], { env, stdout: "pipe", stderr: "pipe" });
       const [out, err, code] = await Promise.all([
         new Response(p.stdout).text(),
         new Response(p.stderr).text(),

@@ -1,0 +1,11 @@
+/// The hook of `.claude/settings.json`: refuses shell commands that would lose what a film command says.
+Package {
+    name: "guard"
+    entry: "guard.main"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "re", source: .Path { path: "../../lib/re" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+    ]
+}

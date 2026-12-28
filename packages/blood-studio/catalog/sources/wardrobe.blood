@@ -1,0 +1,108 @@
+/// Clothes, hair and skins of MakeHuman's add-on. `mc real-cast` knows its folder and its licences.
+namespace catalog
+
+const WARDROBE: str = "wardrobe"
+const ASK_TIMEOUT_NS: u64 = 120_000_000_000
+
+/// What `mc real-cast --assets <kind> --json` prints; `.None` when it ends with a fault.
+priv fn ask_wardrobe(repo: str, more: Vec<str>) -> Option<str> needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("$repo/dist/bin/mc.exe")
+    for a in ["real-cast", "--assets"] { std.sys.arg(mut cmd, a) }
+    for a in more { std.sys.arg(mut cmd, a) }
+    std.sys.arg(mut cmd, "--json")
+    cmd.cwd = repo.clone()
+    std.sys.timeout(mut cmd, ASK_TIMEOUT_NS)
+    try { .Some(std.sys.Process.run(cmd)?.stdout) } catch {
+        std.sys.Nonzero { .. } => .None,
+        std.sys.IoError { kind, path, .. } => fail std.sys.IoError { kind, path },
+    }
+}
+
+pub fn read_wardrobe(repo: str) -> catalog.Snapshot needs { std.sys.Fs, std.sys.Process } {
+    let set = catalog.new_set(WARDROBE)
+    let out = catalog.Out { source: set.name.clone() }
+    let program = "$repo/dist/bin/mc.exe"
+    set.stamps.push(catalog.stamp_of(program))
+    try {
+        if catalog.ask_wardrobe(repo, [])? is .Some(kinds) {
+            if out.json(catalog.Doc { path: program.clone(), text: kinds }) is .Some(root) { set.stamps.append_move(catalog.wardrobe_folders(root)) }
+            let items = (catalog.ask_wardrobe(repo, ["all"])?) ?? ""
+            if out.json(catalog.Doc { path: program.clone(), text: items }) is .Some(root) { catalog.wardrobe_records(root, mut out) }
+        } else {
+            out.warn("no MPFB data folder found; set MPFB_DATA or run bun run setup:real", "")
+        }
+    } catch {
+        std.sys.IoError { kind, path, .. } => out.error("cannot run $path: $kind", program),
+    }
+    set.records = std.mem.take(mut out.records)
+    set.problems = std.mem.take(mut out.problems)
+    set
+}
+
+/// The data folder and the folder of each kind: a change in one asks again.
+priv fn wardrobe_folders(root: std.json.Value) -> Vec<catalog.Stamp> needs { std.sys.Fs } {
+    let data = catalog.text(root, "dataDir").replace("\\", "/")
+    let out = [catalog.stamp_of(data)]
+    if root.get_view("kinds") is .Some(kinds) {
+        for i in 0..kinds.len() { if kinds.at_view(i) is .Some(one) { out.push(catalog.stamp_of("$data/${catalog.text(one, "kind")}")) } }
+    }
+    out
+}
+
+priv fn wardrobe_records(root: std.json.Value, mut out: catalog.Out) {
+    let .Some(items) = root.get_view("items") else { return }
+    for i in 0..items.len() {
+        let .Some(one) = items.at_view(i) else { continue }
+        let kind = catalog.text(one, "kind")
+        let name = catalog.text(one, "name")
+        out.add(protocol.Record {
+            uid: "wardrobe:$kind/$name"
+            kind: "wardrobe"
+            path: "People/Wardrobe/${catalog.sentence(kind)}"
+            title: catalog.sentence(name)
+            tags: catalog.strings(one, "tags")
+            aliases: [name.clone()]
+            origin: "downloaded"
+            author: catalog.text(one, "author")
+            license: catalog.text(one, "license")
+            cli: "bun run real-cast assets $name"
+            preview: protocol.Preview { thumb: catalog.text(one, "thumb").replace("\\", "/") }
+        })
+    }
+}
+
+/// `fluffyBob_02` -> `Fluffy bob 02`.
+pub fn sentence(slug: str) -> str {
+    let spaced = ""
+    for i in 0..slug.len() {
+        let c = slug.byte(i)
+        let before: u8 = if i > 0 { slug.byte(i - 1) } else { 0 }
+        let is_small = std.text.is_ascii_digit(before) || (before >= 'a' && before <= 'z')
+        if c >= 'A' && c <= 'Z' && is_small { spaced.push(" ") }
+        if c < 128 { spaced.push_byte(if c == '_' || c == '-' { ' ' } else { c }) } else if slug.is_char_boundary(i) {
+            let end = i + 1
+            while !slug.is_char_boundary(end) { end += 1 }
+            spaced.push(slug[i..end])
+        }
+    }
+    let words = std.text.join([word.clone() for word in spaced.split(" ") if !word.is_empty()], " ")
+    if words.is_empty() { return words }
+    let first: u64 = 1
+    while !words.is_char_boundary(first) { first += 1 }
+    "${std.text.upper(words[..first])}${std.text.lower(words[first..])}"
+}
+
+test "names of clothes read as words" {
+    assert sentence("fluffyBob_02") == "Fluffy bob 02"
+    assert sentence("long-RED__dress") == "Long red dress" && sentence("") == ""
+}
+
+test "one thing to wear becomes one record" {
+    let out = catalog.Out { source: "wardrobe" }
+    let root = std.json.Value.parse("{\"items\":[{\"kind\":\"hair\",\"name\":\"bob_02\",\"author\":\"Elv\",\"license\":\"CC0\",\"tags\":[\"short\"],\"thumb\":\"C:\\\\mpfb\\\\bob.thumb\"}]}")?
+    wardrobe_records(root, mut out)
+    assert out.records.len() == 1
+    let bob = out.records[0].clone()
+    assert bob.uid == "wardrobe:hair/bob_02" && bob.path == "People/Wardrobe/Hair" && bob.title == "Bob 02" && bob.license == "CC0"
+    assert bob.preview.thumb == "C:/mpfb/bob.thumb" && bob.cli == "bun run real-cast assets bob_02"
+}

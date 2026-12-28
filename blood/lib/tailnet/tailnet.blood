@@ -1,0 +1,82 @@
+namespace tailnet
+
+/// Where addresses for local ports are opened.
+const FIRST: u64 = 8443
+const LAST: u64 = 8999
+const ANSWER_NS: u64 = 10_000_000_000
+
+/// Tailscale's own word on why it did not do it: `Tailscale is stopped.`
+pub struct Refused { why: str }
+
+/// What `tailscale` prints.
+priv fn said(words: Vec<str>) -> str needs { std.sys.Process } fails { Refused } {
+    let command = std.sys.command("tailscale")
+    command.args = words.clone()
+    std.sys.timeout(mut command, ANSWER_NS)
+    let out = try { std.sys.Process.run_status(command)? } catch {
+        std.sys.IoError { kind, .. } => fail Refused { why: if kind is .NotFound { "Tailscale is not installed." } else { "Tailscale does not answer." } }
+    }
+    if out.status == .Code(0) { return out.stdout.clone() }
+    let first = "${out.stderr}\n${out.stdout}".trim().lines().get_cloned(0) ?? "Tailscale does not answer."
+    fail Refused { why: first.trim().clone() }
+}
+
+/// This computer's name in `tailscale status --json`.
+pub fn name_in(status: str) -> Option<str> {
+    let name = std.text.lower(js.json.text(js.json.get(std.json.Value.parse(status) ?? .Null, "Self"), "DNSName"))
+    let bare = if name.ends_with(".") { name[..name.len() - 1].clone() } else { name }
+    if bare.is_empty() { .None } else { .Some(bare) }
+}
+
+/// The addresses that lead to `port`, from `tailscale serve status --json`.
+pub fn links_in(status: str, port: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for (name, site) in js.json.entries(js.json.get(std.json.Value.parse(status) ?? .Null, "Web")) {
+        let target = js.json.text(js.json.get(js.json.get(site, "Handlers"), "/"), "Proxy")
+        for host in ["127.0.0.1", "localhost"] {
+            if target == "http://$host:$port" || target == "http://$host:$port/" { out.push("https://${if name.ends_with(":443") { name[..name.len() - 4].clone() } else { name.clone() }}") }
+        }
+    }
+    out
+}
+
+/// The first HTTPS port that serves nothing yet.
+pub fn free_port(status: str) -> Option<u64> {
+    let all = std.json.Value.parse(status) ?? .Null
+    let taken: Set<str> = Set.new()
+    for part in ["TCP", "Web"] {
+        let rows = js.json.entries(js.json.get(all, part))
+        for (name, _) in rows {
+            let parts = name.split(":")
+            let _ = taken.insert(parts[parts.len() - 1].clone())
+        }
+    }
+    for port in FIRST..LAST + 1 { if !taken.contains("$port") { return .Some(port) } }
+    .None
+}
+
+/// The addresses of a local port.
+pub fn links(port: u64) -> Vec<str> needs { std.sys.Process } fails { Refused } { links_in(said(["serve", "status", "--json"])?, port) }
+
+/// The addresses of a local port; opens one, which stays after this computer starts again, when there is none.
+pub fn open(port: u64) -> Vec<str> needs { std.sys.Process } fails { Refused } {
+    let status = said(["serve", "status", "--json"])?
+    let known = links_in(status, port)
+    if !known.is_empty() { return known }
+    let https = free_port(status) ?? fail Refused { why: "Every port from $FIRST to $LAST is taken in Tailscale." }
+    let _ = said(["serve", "--bg", "--https=$https", "http://127.0.0.1:$port"])?
+    links(port)?
+}
+
+test "the address of a port comes from the root of its site" {
+    let status = r#"{"TCP":{"443":{"HTTPS":true},"8443":{"HTTPS":true}},"Web":{"pc.tail1.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:8787"}}},"pc.tail1.ts.net:8443":{"Handlers":{"/":{"Proxy":"http://localhost:5321/"},"/x":{"Proxy":"http://127.0.0.1:9000"}}}}}"#
+    assert links_in(status, 8787) == ["https://pc.tail1.ts.net"]
+    assert links_in(status, 5321) == ["https://pc.tail1.ts.net:8443"]
+    assert links_in(status, 9000).is_empty() && links_in("{}", 8787).is_empty() && links_in("", 8787).is_empty()
+    assert free_port(status) == .Some(8444) && free_port("{}") == .Some(8443)
+}
+
+test "this computer's name has no dot at its end" {
+    assert name_in(r#"{"Self":{"DNSName":"PC.tail1.ts.net."}}"#) == .Some("pc.tail1.ts.net")
+    assert name_in(r#"{"Self":{}}"#) is .None && name_in("no tailscale") is .None
+}

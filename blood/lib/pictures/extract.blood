@@ -31,7 +31,7 @@ pub fn compact_filter(box: Size, pad: bool) -> str {
 
 /// Writes the picture at `seek` to `to` and answers the second of the picture that was decoded.
 priv fn one(video: str, to: str, seek: f64, how: How, from: From) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Trouble } {
-    let filters = if how.compact { "${compact_filter(how.canvas ?? Size { width: 320, height: 320 }, how.canvas.is_some())}," } else { "" }
+    let filters = if how.compact { "${compact_filter(how.canvas.clone() ?? Size { width: 320, height: 320 }, how.canvas.is_some())}," } else { "" }
     if how.aspect is .Some(shape) { filters = "setsar=${shape.text()}:max=1000000,$filters" }
     let start: Vec<str> = []
     let most: u64 = 60

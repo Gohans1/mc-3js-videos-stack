@@ -1,0 +1,135 @@
+/// Which licences a film may use, and the manifests that name each recording's own. The policy is in
+/// `references/licences.md`.
+namespace soundtrack
+
+pub struct Licence {
+    key: str
+    /// `allowed`, `forbidden`, or `unknown`: read the item's own page and record the exact licence.
+    status: str
+    name: Option<str> = .None
+    url: Option<str> = .None
+    attribution: bool = false
+    reason: str = ""
+}
+
+/// What forbids a licence, looked for in its lower-case text, and why.
+const FORBIDDEN: [(str, str); 8] = [
+    ("disputed", "disputed: the sources disagree about the licence"),
+    (r"\bnc\b|non-?commercial", "NonCommercial: a launch video is commercial use"),
+    (r"\bnd\b|no-?deriv", "NoDerivatives: syncing to picture, trimming and editing are derivatives"),
+    (r"\bsa\b|share-?alike", "ShareAlike: the whole film would have to be released under CC BY-SA"),
+    ("sampling", "Sampling+ / Sampling licences are retired and restrict use"),
+    ("personal", "personal use only"),
+    ("custom|free with credit|social media", "a custom licence: not a standard licence the audit can trust"),
+    ("editorial", "editorial use only"),
+]
+
+priv fn free(key: str, name: str, url: str) -> Licence { Licence { key: key.clone(), status: "allowed", name: .Some(name.clone()), url: .Some(url.clone()) } }
+
+/// The free licences that ask for no credit.
+priv fn no_credit(s: str) -> Option<Licence> {
+    if re.of(r"\bcc0\b|cc-0|creative commons 0|publicdomain/zero|\bzero\b|public domain dedication").has(s) {
+        .Some(free("cc0", "CC0 1.0 (public domain dedication)", "https://creativecommons.org/publicdomain/zero/1.0/"))
+    } else if s.contains("public domain") || s.contains("publicdomain/mark") {
+        .Some(free("pd", "Public Domain Mark 1.0", "https://creativecommons.org/publicdomain/mark/1.0/"))
+    } else if s.contains("mixkit") {
+        .Some(if s.contains("music") { free("mixkit-music", "Mixkit Stock Music Free License", "https://mixkit.co/license/#musicFree") }
+            else { free("mixkit-sfx", "Mixkit Sound Effects Free License", "https://mixkit.co/license/#sfxFree") })
+    } else if s.contains("pixabay") {
+        .Some(free("pixabay", "Pixabay Content License", "https://pixabay.com/service/license-summary/"))
+    } else { .None }
+}
+
+/// What a licence text, as a manifest or an item's page has it, allows.
+pub fn classify(text: str) -> Licence {
+    let s = std.text.lower(text.trim())
+    let named = Option.Some(text.clone())
+    if s.is_empty() { return Licence { key: "none", status: "unknown", reason: "no licence recorded" } }
+    for (pattern, why) in FORBIDDEN {
+        if re.of(pattern).has(s.replace("_", " ")) { return Licence { key: "forbidden", status: "forbidden", name: named, reason: why.clone() } }
+    }
+    if s.contains("restricted") {
+        return Licence { key: "restricted", status: "unknown", name: named, reason: "a restricted licence (e.g. Mixkit Restricted): read its terms for this use" }
+    }
+    let found = no_credit(s)
+    if found.is_none() && re.of(r"(?:\bby\b|attribution)[^0-9]{0,24}([1-4](?:\.[05])?)").group(s, 1) is .Some(typed) {
+        let version = if typed.contains(".") { typed } else { "$typed.0" }
+        let name = "CC BY $version"
+        if version.starts_with("1") {
+            return Licence { key: "by1", status: "unknown", name: .Some(name), attribution: true, reason: "CC BY 1.0 is rare: confirm it on the item page" }
+        }
+        let by = free("by${version.replace(".0", "").replace(".", "")}", name, "https://creativecommons.org/licenses/by/$version/")
+        by.attribution = true
+        found = .Some(by)
+    }
+    let reserved = s.contains("all rights reserved")
+    let .Some(free_one) = found else {
+        if reserved || re.of(r"\bcopyrighted\b").has(s) { return Licence { key: "forbidden", status: "forbidden", name: named, reason: "all rights reserved" } }
+        return Licence { key: "unknown", status: "unknown", name: named, reason: "not a licence this skill recognises: read the item page and record the exact licence" }
+    }
+    if !reserved { return free_one }
+    let name = free_one.name ?? ""
+    Licence { key: "unknown", status: "unknown", name: named, attribution: free_one.attribution, reason: "names $name and \"all rights reserved\": read the item page" }
+}
+
+/// One recording of a manifest.
+pub struct Entry {
+    v: std.json.Value
+    file: str
+    licence: Licence
+    manifest: str
+}
+
+pub struct Manifests { entries: Vec<Entry>, notes: Vec<str> }
+
+/// Every entry with a `file` of the manifests in `folder`, and a note for each file that is none. A manifest is a list of
+/// entries, or an object with one under `entries` or `items`.
+pub fn manifests(folder: str) -> Manifests needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    if !files.is_folder(folder) { fail args.Halt { code: 2, err: "manifest folder not found: $folder (pass --manifests)\n" } }
+    let names: Vec<str> = []
+    for entry in files.list(folder)? {
+        // `audit.json` and its backups are what the audit writes here.
+        if std.text.lower(entry.name).ends_with(".json") && !entry.name.starts_with("audit.") && !entry.name.starts_with(".") { names.push(entry.name.clone()) }
+    }
+    names.sort()
+    let out = Manifests { entries: [], notes: [] }
+    for name in names {
+        let path = at(folder, name)
+        let doc = try { py.loads(files.read(path)?)? } catch {
+            py.BadJson { why, line, column } => { out.notes.push("$name: not valid JSON ($why: line $line column $column)"); continue },
+            std.Malformed { .. } => { out.notes.push("$name: not valid JSON (not UTF-8)"); continue },
+            _ => ?,
+        }
+        if doc is .Object { .. } { doc = if is_set(js.json.get(doc, "entries")) { js.json.get(doc, "entries") } else { js.json.get(doc, "items") } }
+        if !(doc is .List { .. }) { out.notes.push("$name: not a list of entries (a decision record?), skipped"); continue }
+        for v in js.json.list(doc) {
+            let file = js.json.str(v, "file") ?? ""
+            if !file.is_empty() { out.entries.push(Entry { v: v.clone(), file, licence: classify(js.json.str(v, "license") ?? ""), manifest: path.clone() }) }
+        }
+    }
+    out
+}
+
+const SOURCES: [(str, str); 6] = [
+    ("freesound.org", "Freesound.org"), ("mixkit.co", "Mixkit"), ("pixabay.com", "Pixabay")
+    ("archive.org", "the Internet Archive"), ("commons.wikimedia.org", "Wikimedia Commons"), ("github.com", "GitHub")
+]
+
+/// The host of an address, in lower case.
+pub fn host(url: str) -> str {
+    let s = std.text.lower(url)
+    let from: u64 = if re.of("^[a-z]+://").find(s) is .Some(scheme) { scheme.hi } else { 0 }
+    let rest = s[from..].clone()
+    rest[..(rest.find("/") ?? rest.len())].clone()
+}
+
+/// Where a recording comes from, as credits name it.
+pub fn source_name(v: std.json.Value) -> str {
+    let page = js.json.str(v, "page_url") ?? ""
+    let from = host(if page.is_empty() { js.json.str(v, "download_url") ?? "" } else { page })
+    if from.starts_with("www.") { from = from[4..].clone() }
+    for (site, name) in SOURCES { if from.ends_with(site) { return name.clone() } }
+    if !from.is_empty() { return from }
+    let source = js.json.str(v, "source") ?? ""
+    (if source.is_empty() { "unknown source" } else { source }).split(" (")[0].clone()
+}

@@ -2,13 +2,6 @@ namespace sources
 
 priv fn json(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
 
-/// `scripts/real-asset/ledger.ts` still writes the same books for scripts not moved yet.
-priv fn js_side(code: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
-    let cmd = std.sys.command("bun")
-    cmd.args = ["-e", "const l = await import('./scripts/real-asset/ledger.ts'); $code"]
-    std.sys.Process.run_status(cmd)?
-}
-
 test "a model the source files under Animals is declared one, a character is not" {
     assert kind_from(["Animals & Pets"]) == Option.Some("animal")
     assert kind_from(["Props", "animals"]) == Option.Some("animal")
@@ -27,15 +20,8 @@ test "downloading a file again keeps what a person declared, byte for byte as Ja
             ("deer.glb", "{\"kind\":\"prop\",\"title\":\"Deer\",\"url\":\"$url\",\"changes\":\"none\"}")
         ]
         let ours = "${dir.path()}/ours"
-        let theirs = js.path.posix("${dir.path()}/theirs")
-        let code = ""
-        for (file, entry) in steps {
-            write_entry(ours, file, json(entry))?
-            code.push("l.writeLedgerEntry('$theirs', '$file', $entry);")
-        }
-        assert js_side(code)?.status == .Code(0)
+        for (file, entry) in steps { write_entry(ours, file, json(entry))? }
         let text = std.sys.Fs.read_text("$ours/SOURCES.json")?
-        assert text == std.sys.Fs.read_text("$theirs/SOURCES.json")?
         assert text == "{\n  \"10\": {\n    \"url\": \"$url\"\n  },\n  \"deer.glb\": {\n    \"kind\": \"animal\",\n    \"title\": \"Deer\",\n    \"url\": \"$url\",\n    \"changes\": \"cut\",\n    \"origin\": \"edited\"\n  }\n}\n"
         assert std.sys.Fs.list(ours)?.len() == 1
     }

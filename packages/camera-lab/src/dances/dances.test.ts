@@ -5,7 +5,6 @@ import { resolve } from "node:path";
 import * as THREE from "three";
 
 import dancesManifest from "../../public/dances.json";
-import { ACTIVE_DOMAINS, DOMAINS, DOMAIN_BY_ID, isActiveDomainId } from "../domains/registry";
 import { DanceMannequin } from "./DanceMannequin";
 import { DancesStageController } from "./DancesStageController";
 import { DANCE_BY_ID, DANCE_CATALOG, DEFAULT_DANCE_ID } from "./catalog.generated";
@@ -13,25 +12,6 @@ import { ClipLruCache, decodeDnc1Clip, decodeDnc1Header } from "./clipLoader";
 import { DANCE_BONE_NAMES, createDanceSkeleton } from "./skeletonSpec";
 
 const PUBLIC_DANCES_DIR = resolve(import.meta.dir, "../../public/dances");
-
-describe("Camera Lab Domain Registry", () => {
-  test("exposes active camera, dances, and assets domains plus planned lighting and characters", () => {
-    expect(ACTIVE_DOMAINS.map((d) => d.id)).toEqual(["camera", "dances", "assets"]);
-    expect(DOMAINS.map((d) => d.id)).toEqual([
-      "camera",
-      "dances",
-      "assets",
-      "lighting",
-      "characters",
-    ]);
-    expect(DOMAIN_BY_ID.lighting.status).toBe("planned");
-    expect(DOMAIN_BY_ID.characters.status).toBe("planned");
-    expect(isActiveDomainId("camera")).toBe(true);
-    expect(isActiveDomainId("dances")).toBe(true);
-    expect(isActiveDomainId("assets")).toBe(true);
-    expect(isActiveDomainId("lighting")).toBe(false);
-  });
-});
 
 describe("Dances Catalog & Binary DNC1 Pipeline", () => {
   test("matches public/dances.json 1:1 with all 17 dances and valid metadata", () => {

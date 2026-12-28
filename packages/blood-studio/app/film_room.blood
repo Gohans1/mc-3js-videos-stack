@@ -1,0 +1,170 @@
+/// A film open in the whole window: its video, its notes, and what lies over them.
+namespace app
+
+priv fn letter_key(mut v: ui.View<app.Msg>, letter: str, act: room.Act) {
+    v.key(.Char { ch: letter.byte(0).to_u32() }, ui.Mods {}, .Film(act.clone()))
+}
+
+/// The keys of the room. While words are written they go into the words.
+priv fn film_keys(s: app.Model, mut v: ui.View<app.Msg>) {
+    v.key(.Escape, ui.Mods {}, .Dismiss)
+    v.key(.Char { ch: 122 }, ui.Mods { cmd: true }, .Film(.Back))
+
+    v.key(.Space, ui.Mods {}, .Film(.TogglePlay))
+    v.key(.Left, ui.Mods {}, .Film(.SeekBy { by: -3.0 }))
+    v.key(.Right, ui.Mods {}, .Film(.SeekBy { by: 3.0 }))
+    v.key(.Left, ui.Mods { shift: true }, .Film(.Step { by: -1.0 }))
+    v.key(.Right, ui.Mods { shift: true }, .Film(.Step { by: 1.0 }))
+    v.key(.Home, ui.Mods {}, .Film(.ToStart))
+    v.key(.End, ui.Mods {}, .Film(.ToEnd))
+    letter_key(mut v, ",", .Step { by: -1.0 / 30.0 })
+    letter_key(mut v, ".", .Step { by: 1.0 / 30.0 })
+    if s.room.writer.mode == .New {
+        for t in notes.topics() { letter_key(mut v, t.letter, .Key { key: t.letter.clone() }) }
+        letter_key(mut v, "g", .Key { key: "g" })
+        for d in 0u64..10 { letter_key(mut v, "$d", .Key { key: "$d" }) }
+        v.key(.Enter, ui.Mods {}, .Film(.Save))
+        return
+    }
+    letter_key(mut v, "k", .TogglePlay)
+    letter_key(mut v, "j", .SeekBy { by: -2.0 })
+    letter_key(mut v, "l", .SeekBy { by: 2.0 })
+    letter_key(mut v, "m", .Mute)
+    letter_key(mut v, "n", .NewNote)
+    letter_key(mut v, "d", .Draw)
+    letter_key(mut v, "r", .Refresh)
+    letter_key(mut v, "[", .Next { forward: false })
+    letter_key(mut v, "]", .Next { forward: true })
+}
+
+
+/// The pictures of a note over the whole window.
+priv fn pictures_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
+    let .Pictures { id, at: wanted } = s.room.look else { return }
+    let .Some(i) = s.room.book.find(id) else { return }
+    let n: view notes.Note = s.room.book.notes[i]
+    let all = pictures_of(s.room.media(n))
+    if all.is_empty() { return }
+    let at = std.num.min(wanted, all.len() - 1)
+    let list: Vec<app.Choice> = []
+    for k in 0..all.len() { list.push(app.Choice { label: all[k].0.clone(), on: k == at, act: .Look { look: .Pictures { id: id.clone(), at: k } } }) }
+    let bar_h = choices_h(s, list, width - 100.0) + 20.0
+    let ratio = picture_ratio(s, n)
+    let name = all[at].0.clone()
+    v.stack("pictures", ui.Box { w: .Fill, h: .Fill, style: own.scrim }, |mut v| {
+        outside(mut v, .Film(.Look { look: .Nothing }))
+        let area = rect(16.0, bar_h, width - 32.0, height - bar_h - 16.0)
+        let shown: view Vec<str> = all[at].1
+        // Two tall pictures stand beside each other, two wide ones one over the other.
+        let across = (area.w - 12.0) / 2.0 / ratio >= (area.h - 12.0) / 2.0
+        let (half_w, half_h) = ((area.w - 12.0) / 2.0, (area.h - 12.0) / 2.0)
+        for k in 0..shown.len() {
+            let second: f32 = if k > 0 { 1.0 } else { 0.0 }
+            let part = if shown.len() < 2 { area } else if across { rect(area.x + second * (half_w + 12.0), area.y, half_w, area.h) } else { rect(area.x, area.y + second * (half_h + 12.0), area.w, half_h) }
+            let place = if name == "Detail" { fitted_in(part, 1.0, 1.0) } else if name.starts_with("Picture") { part } else { fitted_in(part, ratio.to_f64(), 1.0) }
+            if s.room.slot(shown[k]) is .Some(slot) { put_at(mut v, "large $at $k", place, own.clear, |mut v| { app.shot(s, mut v, own.clear, slot, .Fill) }) }
+        }
+        put_at(mut v, "choose", rect(16.0, 10.0, width - 100.0, bar_h - 10.0), own.clear, |mut v| {
+            v.describe_dialog()
+            v.key(.Escape, ui.Mods {}, .Dismiss)
+            v.key(.Left, ui.Mods {}, .Film(.Look { look: .Pictures { id: id.clone(), at: if at > 0 { at - 1 } else { all.len() - 1 } } }))
+            v.key(.Right, ui.Mods {}, .Film(.Look { look: .Pictures { id: id.clone(), at: if at + 1 < all.len() { at + 1 } else { 0 } } }))
+            choices(s, mut v, look, "list", list, width - 100.0)
+        })
+        put_at(mut v, "close", rect(width - 52.0, 6.0, 40.0, 40.0), own.clear, |mut v| { sign_button(mut v, "x", .Close, "Close the pictures", 40.0, look.button, own.ink, .Film(.Look { look: .Nothing })) })
+    })
+}
+
+/// A note with everything that can be done with it, where its card is not on the screen.
+priv fn review_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
+    let .Review { id } = s.room.look else { return }
+    let .Some(i) = s.room.book.find(id) else { return }
+    let w = std.num.min(width - 16.0, 440.0)
+    let row = app.note_row(s, i, w, true)
+    let h = std.num.min(row.h + 32.0, height - 24.0)
+    v.stack("review", ui.Box { w: .Fill, h: .Fill, style: own.scrim }, |mut v| {
+        outside(mut v, .Film(.Look { look: .Nothing }))
+        put_at(mut v, "card", rect((width - w) / 2.0, std.num.max((height - h) / 2.0, 12.0), w, h), own.sheet, |mut v| {
+            v.describe_dialog()
+            v.key(.Escape, ui.Mods {}, .Dismiss)
+            v.col("whole", ui.Box { h: .Fill }, |mut v| {
+                v.row("bar", ui.Box { h: .Fixed(36.0), align: .Center, pad: insets(CARD_IN, 0.0, 4.0, 0.0) }, |mut v| {
+                    v.text_box("title", "Note", .Fill, .Fixed(18.0), look.label)
+                    sign_button(mut v, "close", .Close, "Close", 32.0, look.quiet, own.soft, .Film(.Look { look: .Nothing }))
+                })
+                v.scroll("body", ui.Box { h: .Fill }, |mut v| { card_steps(s, mut v, look, own, row, w - CARD_IN * 2.0) })
+            })
+        })
+    })
+}
+
+/// What was just done, for a moment.
+priv fn pill(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, stage: ui.Rect) -> f32 {
+    if s.room.pill.is_empty() { return 0.0 }
+    let text = s.fonts.fitted(s.room.pill, stage.w - 60.0, app.BODY)
+    let w = s.fonts.width(text, app.BODY) + 28.0
+    put_at(mut v, "pill", rect(stage.x + (stage.w - w) / 2.0, stage.y + 8.0, w, 32.0), look.toast, |mut v| {
+        v.row("inside", ui.Box { h: .Fill, align: .Center }, |mut v| { v.text_box("text", text, .Fill, .Fixed(18.0), own.center) })
+    })
+    40.0
+}
+
+/// What can be taken back, and what went wrong.
+priv fn notices(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, stage: ui.Rect, from: f32) {
+    let y = stage.y + 8.0 + from
+    let w = std.num.min(stage.w - 16.0, 440.0)
+    for n in s.room.notices {
+        let undo: f32 = if n.undo.is_some() { 60.0 } else { 0.0 }
+        let copy: f32 = if n.tone == .Bad && !n.detail.is_empty() { 60.0 } else { 0.0 }
+        let wide = w - 60.0 - undo - copy
+        let title = s.fonts.wrapped(n.title, wide, app.STRONG, 3)
+        let detail = s.fonts.wrapped(n.detail, wide, app.BODY, 6)
+        let h = (title.len() + detail.len()).to_f32() * 19.0 + 20.0
+        put_at(mut v, "notice ${n.id}", rect(stage.x + (stage.w - w) / 2.0, y, w, h), look.toast_solid, |mut v| {
+            v.row("inside", ui.Box { h: .Fill, align: .Center, gap: 4.0, pad: insets(14.0, 0.0, 6.0, 0.0) }, |mut v| {
+                v.col("words", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| {
+                    text_lines(mut v, "title", title, if n.tone == .Bad { look.warning_body } else { look.strong })
+                    text_lines(mut v, "detail", detail, look.soft)
+                })
+                if undo > 0.0 { v.button_box("undo", "Undo", .Fixed(56.0), .Fixed(28.0), look.quiet, .Film(.TakeBack { notice: n.id })) }
+                if copy > 0.0 { v.button_box("copy", "Copy", .Fixed(56.0), .Fixed(28.0), look.quiet, .Copy { of: "notice", text: n.detail.clone() }) }
+                sign_button(mut v, "close", .Close, "Close", 28.0, look.quiet, own.soft, .Film(.CloseNotice { notice: n.id }))
+            })
+        })
+        y += h + 8.0
+    }
+}
+
+/// Between the notes and the video: drags the one wider and the other narrower.
+priv fn splitter(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, frame: app.FilmFrame) {
+    let now = s.room.settings.notes_w
+    put_at(mut v, "split", rect(frame.notes.w, frame.notes.y, SPLIT_W, frame.notes.h), own.clear, |mut v| {
+        v.row("line place", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.rect("line", ui.Box { w: .Fixed(3.0), h: .Fill, style: own.split }) })
+        v.on_drag(|ev| if ev.kind == .Move { .Some(.Film(.NotesWidth { width: ev.x.to_f64() })) } else { .None })
+        v.on_key(.Left, ui.Mods {}, .Film(.NotesWidth { width: now - 20.0 }))
+        v.on_key(.Right, ui.Mods {}, .Film(.NotesWidth { width: now + 20.0 }))
+        v.describe(0u8, "Width of the notes")
+    })
+}
+
+pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width: f32, height: f32) {
+    let own = app.room_look(s, mut v)
+    let frame = app.film_frame(s, width, height)
+    film_keys(s, mut v)
+    v.stack("film", ui.Box.fill(), |mut v| {
+        app.stage(s, mut v, own, frame)
+        put_at(mut v, "bar", frame.bar, own.clear, |mut v| { app.film_bar(s, mut v, look, own, frame) })
+        put_at(mut v, "scrub", frame.scrub, own.clear, |mut v| { app.scrub_bar(s, mut v, look, own, frame) })
+        if frame.notes.w > 0.0 { put_at(mut v, "notes", frame.notes, own.clear, |mut v| { app.note_list(s, mut v, look, own, frame) }) }
+        if frame.wide { splitter(s, mut v, own, frame) }
+        v.stack("over", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+            app.on_stage(s, mut v, look, own, frame)
+            app.composer(s, mut v, look, own, frame, width, height)
+            app.film_menu(s, mut v, look, own, frame, width, height)
+            pictures_over(s, mut v, look, own, width, height)
+            review_over(s, mut v, look, own, width, height)
+            let taken = pill(s, mut v, look, own, frame.stage)
+            notices(s, mut v, look, own, frame.stage, taken)
+        })
+    })
+}

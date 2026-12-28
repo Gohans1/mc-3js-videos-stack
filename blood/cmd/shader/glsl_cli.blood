@@ -1,0 +1,248 @@
+namespace shader
+
+fn count_newlines(s: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..s.len() { if s.byte(i) == '\n' { n += 1 } }
+    n
+}
+
+fn cmd_search(lib: glsl.Library, positionals: Vec<str>) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let terms: Vec<str> = []
+    for term in positionals {
+        for word in term.split_whitespace() {
+            let w = std.text.lower(word)
+            if !w.is_empty() { terms.push(w) }
+        }
+    }
+    let scored: Vec<(i64, u64, str, Vec<u64>, u64)> = []
+    let order: u64 = 0
+    for name in lib.by_name.keys() {
+        let group = lib.by_name.lookup(name) ?? []
+        let fns: Vec<u64> = []
+        for idx in group { if lib.items[idx].kind == "fn" { fns.push(idx) } }
+        if fns.is_empty() { continue }
+        let doc_idx = fns[0]
+        for idx in fns { if !lib.items[idx].doc.is_empty() { doc_idx = idx; break } }
+        let doc_item = lib.items[doc_idx]
+        let use = std.text.lower(glsl.tags(doc_item).lookup("use") ?? "")
+        let summary = std.text.lower(glsl.summary(doc_item))
+        let score: i64 = 0
+        let lname = std.text.lower(name)
+        for t in terms {
+            if lname.contains(t) { score += 3 }
+            score += (2 * std.text.count(use, t)).to_i64()
+            score += std.text.count(summary, t).to_i64()
+        }
+        if terms.contains(lname) { score += 100 }
+        if score != 0 { scored.push((score, order, name.clone(), fns, doc_idx)) }
+        order += 1
+    }
+    scored.sort_by { a, b => if a.0 != b.0 { b.0.cmp(a.0) } else { a.1.cmp(b.1) } }
+    let lines: Vec<str> = []
+    let limit = std.num.min(15, scored.len())
+    for k in 0..limit {
+        let fns = scored[k].3
+        let doc_item = lib.items[scored[k].4]
+        let sigs: Vec<str> = []
+        for idx in fns { sigs.push(lib.items[idx].signature.clone()) }
+        lines.push("${lib.items[fns[0]].module}: ${std.text.join(sigs, " / ")}")
+        let sum = glsl.summary(doc_item)
+        if !sum.is_empty() { lines.push("    $sum") }
+        if glsl.tags(doc_item).lookup("use") is .Some(use) {
+            if !use.is_empty() { lines.push("    use: $use") }
+        }
+    }
+    if scored.is_empty() { lines.push("no matches; try broader words or read references/library-index.md") }
+    glsl.py_stdout("${std.text.join(lines, "\n")}\n")?
+    0
+}
+
+fn sorted_glsl_files(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return out }
+    for e in entries {
+        if e.kind is .Dir { continue }
+        if e.name.ends_with(".glsl") { out.push(e.name.clone()) }
+    }
+    out.sort()
+    out
+}
+
+fn sorted_dirs(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return out }
+    for e in entries { if e.kind is .Dir { out.push(e.name.clone()) } }
+    out.sort()
+    out
+}
+
+fn cmd_examples(lib: glsl.Library, skill_dir: str, name: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let fns: Vec<u64> = []
+    if lib.by_name.lookup(name) is .Some(group) {
+        for idx in group { if lib.items[idx].kind == "fn" { fns.push(idx) } }
+    }
+    if fns.is_empty() {
+        glsl.py_stderr("Unknown library function '${name}'. Use search to find its exact name.\n")?
+        return 1
+    }
+    let sigs: Vec<str> = []
+    for idx in fns { sigs.push(lib.items[idx].signature.clone()) }
+    let lines: Vec<str> = ["glsl/${lib.items[fns[0]].module}.glsl: ${std.text.join(sigs, " / ")}"]
+    let call_re = glsl.matcher("\\b${name}\\s*\\(")
+    let paths: Vec<str> = []
+    let tpl_dir = js.path.join(skill_dir, "templates")
+    for f in sorted_glsl_files(tpl_dir) { paths.push(js.path.join(tpl_dir, f)) }
+    let mp_dir = js.path.join(skill_dir, "multipass")
+    for d in sorted_dirs(mp_dir) {
+        let sub = js.path.join(mp_dir, d)
+        for f in sorted_glsl_files(sub) { paths.push(js.path.join(sub, f)) }
+    }
+    let legend_re = glsl.matcher("(?m)^\\s*#define\\s+DEBUG_MODE\\s+\\d+[^\\n]*?//([^\\n]+)")
+    let modes_re = glsl.matcher("#(?:el)?if\\s+DEBUG_MODE\\s*==\\s*(\\d+)")
+    let matches: u64 = 0
+    for path in paths {
+        let source = glsl.read_or_fail(path)?
+        let code = glsl.strip_comments(source)
+        let first = regex.find(call_re, code)
+        if first is .None { continue }
+        let mut_def = false
+        for it in glsl.parse(source, "") { if it.kind == "fn" && it.name == name { mut_def = true } }
+        if mut_def { continue }
+        let sp = first ?? regex.Span { lo: 0, hi: 0 }
+        let line = count_newlines(code[..sp.lo]) + 1
+        lines.push("${js.path.relative(skill_dir, path)}:$line")
+        let legend = legend_re.captures(source)
+        if legend is .Some(cap) {
+            lines.push("    DEBUG_MODE: ${(cap.text(source, 1) ?? "").trim()}")
+        } else {
+            let modes: Vec<i64> = []
+            for cap in modes_re.captures_all(code) {
+                let n = std.num.parse_i64(cap.text(code, 1) ?? "0") ?? 0
+                if !modes.contains(n) { modes.push(n) }
+            }
+            if !modes.is_empty() {
+                modes.sort()
+                let shown: Vec<str> = ["$m" for m in modes]
+                lines.push("    DEBUG_MODE: ${std.text.join(shown, ", ")}")
+            }
+        }
+        matches += 1
+    }
+    if matches == 0 { lines.push("No direct calls in the shipped template or multipass sources.") }
+    glsl.py_stdout("${std.text.join(lines, "\n")}\n")?
+    0
+}
+
+fn cmd_bundle(lib: glsl.Library, shader: str, output: Option<str>, no_docs: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let src = glsl.read_or_fail(shader)?
+    let out = glsl.bundle_source(lib, src, !no_docs)
+    if output is .Some(path) {
+        glsl.py_write(path, out)?
+    } else {
+        glsl.py_stdout(out)?
+    }
+    0
+}
+
+fn cmd_index(lib: glsl.Library, skill_dir: str, check: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let text = glsl.render_index(lib)
+    let index_path = js.path.join(skill_dir, "references/library-index.md")
+    if check {
+        if glsl.current(index_path) != .Some(text) {
+            glsl.py_stdout("references/library-index.md is stale: run bun run shader index\n")?
+            return 1
+        }
+        glsl.py_stdout("library index is up to date\n")?
+        return 0
+    }
+    glsl.py_write(index_path, text)?
+    glsl.py_stdout("wrote ${js.path.relative(skill_dir, index_path)}\n")?
+    0
+}
+
+fn cmd_check(lib: glsl.Library, skill_dir: str, root: str, given: args.Given) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.sys.Env } fails { args.Halt, std.sys.IoError } {
+    let defs = given.has("--defs")
+    let variants = given.has("--variants")
+    let standalone = given.has("--standalone")
+    let require_compiler = given.has("--require-compiler")
+    let shaders = given.words.clone()
+    if (standalone || variants) && shaders.is_empty() {
+        fail args.wrong("--standalone and --variants need a shader file")
+    }
+    let findings: Vec<glsl.Finding> = []
+    let units: Map<str, str> = Map.new()
+    if !shaders.is_empty() {
+        for path in shaders {
+            let src = glsl.read_or_fail(path)?
+            for f in glsl.lint_shader(src, path, !defs) { findings.push(f.clone()) }
+            let sources: Vec<(str, str)> = [(path.clone(), src.clone())]
+            if variants {
+                try {
+                    for pair in glsl.preset_combinations(src)? { sources.push(("$path [${pair.0}]", pair.1)) }
+                } catch {
+                    glsl.PresetError { message } => findings.push(glsl.Finding { level: "error", where: path.clone(), message })
+                }
+            }
+            for pair in sources {
+                if standalone {
+                    let main = if defs { glsl.MAIN_DEFS } else { glsl.MAIN_COMPLETE }
+                    units.insert(pair.0.clone(), "${glsl.SHADERTOY_PRELUDE}${pair.1}$main")
+                } else {
+                    units.insert(pair.0.clone(), glsl.shader_unit(lib, pair.1, !defs))
+                }
+            }
+        }
+    } else {
+        for f in glsl.lint_library(lib) { findings.push(f.clone()) }
+        for f in glsl.lint_skill(skill_dir)? { findings.push(f.clone()) }
+        let (more_units, more) = glsl.all_units(lib, skill_dir, root)?
+        for k in more_units.keys() { units.insert(k.clone(), more_units.lookup(k) ?? "") }
+        for f in more { findings.push(f.clone()) }
+        let index_path = js.path.join(skill_dir, "references/library-index.md")
+        if glsl.current(index_path) != .Some(glsl.render_index(lib)) {
+            findings.push(glsl.Finding { level: "error", where: "references/library-index.md", message: "stale; run bun run shader index" })
+        }
+    }
+    let compiled = glsl.glslang_compile(units)?
+    let lines: Vec<str> = []
+    if compiled is .None {
+        if require_compiler {
+            findings.push(glsl.Finding { level: "error", where: "check", message: "--require-compiler needs glslangValidator" })
+        }
+        lines.push("note: glslangValidator not found, so ${units.len()} unit(s) were linted but not compiled. Install: scoop install glslang")
+    } else {
+        for f in compiled ?? [] { findings.push(f.clone()) }
+        lines.push("compiled ${units.len()} unit(s) with glslangValidator")
+    }
+    let errors: u64 = 0
+    for f in findings { if f.level == "error" { errors += 1 } }
+    for f in findings { lines.push(glsl.finding_text(f)) }
+    lines.push("${errors} error(s), ${findings.len() - errors} warning(s)")
+    glsl.py_stdout("${std.text.join(lines, "\n")}\n")?
+    if errors > 0 { 1 } else { 0 }
+}
+
+/// `search`, `examples`, `bundle`, `check` and `index`.
+pub fn run_glsl(sub: str, words: Vec<str>, skill_dir: str, root: str) -> u8
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { args.Halt, std.sys.IoError }
+{
+    let (options, most, missing): (Vec<str>, Option<u64>, str) = match sub {
+        "search" => ([], .None, "search requires at least one keyword: bun run shader search water"),
+        "examples" => ([], .Some(1), "examples requires one exact function name: bun run shader examples waterWaveD"),
+        "bundle" => (["-o FILE", "--output FILE", "--no-docs"], .Some(1), "bundle requires a shader file: bun run shader bundle pass.glsl"),
+        "check" => (["--standalone", "--variants", "--defs", "--require-compiler"], .None, ""),
+        _ => (["--check"], .Some(0), ""),
+    }
+    let given = args.read(args.Rules { help: HELP, options, words: most, help_word: false }, words)?
+    if given.words.is_empty() && !missing.is_empty() { fail fail2(missing) }
+    let output = if given.has("-o") { given.value("-o") } else { given.value("--output") }
+    let lib = glsl.library_new(js.path.join(skill_dir, "glsl"))?
+    match sub {
+        "search" => cmd_search(lib, given.words)?,
+        "examples" => cmd_examples(lib, skill_dir, given.words[0])?,
+        "bundle" => cmd_bundle(lib, given.words[0], output, given.has("--no-docs"))?,
+        "check" => cmd_check(lib, skill_dir, root, given)?,
+        _ => cmd_index(lib, skill_dir, given.has("--check"))?,
+    }
+}

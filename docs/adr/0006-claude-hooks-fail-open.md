@@ -8,8 +8,8 @@ Các lệnh CLI làm phim in ra chẩn đoán lỗi và gợi ý bước tiếp 
 
 | Hook | Quy tắc |
 | --- | --- |
-| cli-guard | Hook PreToolUse tại .claude/hooks/cli-guard.ts xóa chuỗi trong ngoặc và heredoc trước khi phân tích để chặn pipe, chuyển hướng hoặc gán biến trên các lệnh CLI làm phim có hướng dẫn. |
-| Xử lý lỗi đọc sự kiện | Hook cho lệnh chạy tiếp nếu không đọc được dữ liệu sự kiện. |
+| cli-guard | Hook PreToolUse dist/bin/guard.exe (blood/cmd/guard) xóa chuỗi trong ngoặc và heredoc trước khi phân tích để chặn pipe, chuyển hướng hoặc gán biến trên các lệnh CLI làm phim có hướng dẫn. |
+| Xử lý lỗi đọc sự kiện | Hook cho lệnh chạy tiếp nếu không đọc được dữ liệu sự kiện hoặc chưa build guard.exe. |
 
 ## Hệ quả
 

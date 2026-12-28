@@ -7,26 +7,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { mediaFixture } from "./media-fixture.mjs";
+import { MC } from "./mc.ts";
 
-const SCRIPT = fileURLToPath(new URL("../review/scenes.py", import.meta.url));
-const python = (args, options = {}) =>
-  spawnSync("python", args, { encoding: "utf8", timeout: 10_000, ...options });
-const load = "import runpy,sys; m=runpy.run_path(sys.argv[1]); ";
-
-test("read_scenes parses zero-based half-open frames and drops zero-frame start boundaries", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "scenes-csv-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const csv = join(dir, "scenes.csv");
-  writeFileSync(
-    csv,
-    "Scene Number,Start Frame,End Frame,Start Time (seconds),End Time (seconds)\n1,1,0,0,0\n2,31,60,1.0,2.0\n",
-  );
-  const r = python(["-c", load + "import json; print(json.dumps(m['read_scenes'](sys.argv[2])))", SCRIPT, csv]);
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), [
-    { scene: 2, startFrame: 30, endFrame: 60, startSeconds: 1, endSeconds: 2 },
-  ]);
-});
+const scenes = (args, options = {}) =>
+  spawnSync(MC, ["scenes", ...args], { encoding: "utf8", timeout: 10_000, ...options });
 
 test(
   "a bounded VFR gallery uses actual frame indices and keeps each image on its side of a cut",
@@ -71,8 +55,7 @@ test(
     ]);
     assert.equal(render.status, 0, render.stderr.toString());
     const output = join(dir, "t\u1ea3i l\u00ean \ud83c\udfac");
-    const inspect = python(
-      [SCRIPT, video, "--method", "content", "--threshold", "5", "--min-scene", "0.05", "--from", "1.1", "--to", "2.641", "--out", output],
+    const inspect = scenes([video, "--method", "content", "--threshold", "5", "--min-scene", "0.05", "--from", "1.1", "--to", "2.641", "--out", output],
       { env: { ...process.env, PYTHONUTF8: "0", PYTHONIOENCODING: "cp1252" } },
     );
     assert.equal(inspect.status, 0, inspect.stdout + inspect.stderr);
@@ -98,7 +81,7 @@ test(
     render(broken, ["-i", original, "-c", "copy", "-bsf:v", "noise=amount='if(eq(n,40),1000,0)'"]);
 
     const outCorrupt = join(dir, "out-corrupt");
-    const corrupt = python([SCRIPT, broken, "--out", outCorrupt, "--no-images"]);
+    const corrupt = scenes([broken, "--out", outCorrupt, "--no-images"]);
     assert.equal(corrupt.status, 1);
     const report = JSON.parse(readFileSync(join(outCorrupt, readdirSync(outCorrupt)[0], "result.json"), "utf8"));
     assert.equal(report.status, "failed");
@@ -108,7 +91,7 @@ test(
     const full = readFileSync(original);
     writeFileSync(truncated, full.subarray(0, Math.floor(full.length * 0.6)));
     const outTrunc = join(dir, "out-trunc");
-    const trunc = python([SCRIPT, truncated, "--out", outTrunc, "--no-images"]);
+    const trunc = scenes([truncated, "--out", outTrunc, "--no-images"]);
     assert.equal(trunc.status, 1);
     assert.match(
       JSON.parse(readFileSync(join(outTrunc, readdirSync(outTrunc)[0], "result.json"), "utf8")).error,

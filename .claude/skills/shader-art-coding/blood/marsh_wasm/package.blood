@@ -1,0 +1,10 @@
+/// The salt-marsh solver as a WebAssembly module for the offline viewer.
+Package {
+    name: "marsh_wasm"
+    src: "."
+    entry: "marsh_wasm.root"
+    deps: [Dep { name: "marsh", source: .Path { path: "../marsh" } }]
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["marsh_*"] }
+}

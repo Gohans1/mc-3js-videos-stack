@@ -1,0 +1,47 @@
+/// `reference timecode`: a copy with the time under its picture.
+namespace reference
+
+/// The sound of a copy: AAC as it is, anything else as AAC.
+priv fn sound_words(audio: Option<std.json.Value>) -> Vec<str> {
+    let track = audio ?? return []
+    if js.json.str(track, "codec_name") == Option.Some("aac") { ["-c:a", "copy"] } else { ["-c:a", "aac", "-b:a", "256k"] }
+}
+
+/// The H.264 every command here writes.
+priv fn picture_words(crf: u64, every: Option<u64>) -> Vec<str> {
+    let out: Vec<str> = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "$crf"]
+    if every is .Some(n) { out.append_move(["-g", "$n"]) }
+    out.append_move(["-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+    out
+}
+
+priv fn timecode(argv: Vec<str>, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: TIMECODE_HELP, options: ["--out file", "--label text", "--short-edge px", "--full", "--crf N", "--minutes N"], words: .Some(1) }, argv)?
+    if given.words.is_empty() { fail usage("Choose timecode <video>") }
+    let short = short_edge(given)?
+    let crf = quality(given)?
+    let minutes = minutes_of(given, 10.0)?
+    let video = source(given.words[0], here)?
+    let out = mp4_out(given.value("--out"), "renders/reference/${stem(video)}_timecode.mp4", [video.clone()], "--out must differ from <video>: keep the clean source untouched", here)?
+    let m = media(video) catch { args.Halt { code, err, .. } => fail args.Halt { code, err: "reference timecode: $err" } }
+    let f = fit(m.width, m.height, short)
+    let height = bar_height(f.height)
+    let frames = std.num.max(1.0, ((if m.duration == 0.0 { 60.0 } else { m.duration }) * 60.0).ceil())
+    let b = bar(f.width, height, 15 + js.number(frames).len(), label_of(given))
+    let folder = files.fresh_folder(std.sys.temp_dir(), "ref-tc-")?
+    defer { std.sys.Fs.remove_tree(folder) ?? () }
+    let letters = font()
+    let filters: Vec<str> = []
+    if f.is_smaller { filters.push("scale=${f.width}:${f.height}:flags=lanczos") }
+    filters.push("pad=${f.width}:${f.height + height}:0:0:black")
+    filters.push(b.clock(letters, if m.origin.abs() > 1e-6 { .Some(-m.origin) } else { .None }, 0))
+    if b.tag(letters, folder)? is .Some(tag) { filters.push(tag) }
+    let words: Vec<str> = ["-v", "error", "-nostdin", "-y", "-i", video.clone(), "-map", "0:V:0", "-map", "0:a:0?", "-vf", std.text.join(filters, ","), "-fps_mode", "passthrough"]
+    words.append_move(picture_words(crf, .None))
+    words.append_move(sound_words(m.audio))
+    make(Making { command: "reference timecode", start: "Burning timecode bar on ${js.path.name(video)}", done: "Timecode bar", out: out.clone(), words, minutes }, .None, here)?
+    let shown = shown_path(out, here)
+    std.sys.Stdio.write_out("wrote $shown (${f.width}x${f.height + height}, +${height}px black timecode bar; source untouched)\nnext: extract single-source stills from $shown for analyze-ref-video; keep references/ clean\n")?
+}

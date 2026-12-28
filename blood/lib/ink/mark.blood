@@ -1,0 +1,164 @@
+namespace ink
+
+/// A place on the picture, from 0 to 1 across and down.
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: f64
+    pub y: f64
+}
+
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    Pen
+    Arrow
+    Box
+    Path
+}
+
+pub fn Kind.name(k: ink.Kind) -> str {
+    match k { .Pen => "pen", .Arrow => "arrow", .Box => "box", .Path => "path" }
+}
+
+/// One stroke. A `Path` has a time for each of its points in `ts`; the others stand at `t`.
+@derive(Eq, Show)
+pub struct Mark {
+    pub kind: ink.Kind
+    pub t: f64
+    pub pts: Vec<ink.Point>
+    pub ts: Vec<f64> = []
+    /// What lies under it: at the ends of an arrow, the middle and corners of a box, each point of
+    /// a path, and the points that tell the shape of a pen stroke.
+    pub hits: Vec<str> = []
+}
+
+/// What the picture shows: a film beside or above its reference, one of them alone, or a render.
+@derive(Eq)
+pub struct Sides {
+    /// `compare`, `render` or `reference`
+    pub category: str
+    /// `hstack`, `vstack` or `single`
+    pub layout: str
+}
+
+/// What somebody points at.
+pub fn Sides.at(s: ink.Sides, p: ink.Point) -> str {
+    if s.category == "reference" { return "Reference video" }
+    if s.category != "compare" { return "Render video" }
+    if s.layout == "hstack" { return if p.x < 0.5 { "REF · left" } else { "OURS · right" } }
+    if s.layout == "vstack" { return if p.y < 0.5 { "REF · top" } else { "OURS · bottom" } }
+    "Compare video"
+}
+
+/// Width and height of `9:16`; of what is no ratio, those of a wide film.
+pub fn sides_of(ratio: str) -> (f64, f64) {
+    let sides = [std.num.parse_f64(part) ?? 0.0 for part in ratio.split(":")]
+    if sides.len() == 2 && sides[0] > 0.0 && sides[1] > 0.0 { (sides[0], sides[1]) } else { (16.0, 9.0) }
+}
+
+/// Which way two pictures are put side by side when nothing says so: tall ones beside each other.
+pub fn usual_layout(category: str, ratio: str) -> str {
+    let (w, h) = sides_of(ratio)
+    if category != "compare" { "single" } else if h >= w { "hstack" } else { "vstack" }
+}
+
+/// The layout two pictures of the film's ratio must have to fill `width` by `height`.
+pub fn layout_of(category: str, ratio: str, width: f64, height: f64) -> str {
+    if category != "compare" { return "single" }
+    let (w, h) = sides_of(ratio)
+    if width / height / (w / h) >= 1.0 { "hstack" } else { "vstack" }
+}
+
+priv fn point(v: std.json.Value) -> Option<ink.Point> {
+    let at = numbers(v)
+    if at.len() < 2 { .None } else { .Some(Point { x: at[0], y: at[1] }) }
+}
+
+priv fn numbers(v: std.json.Value) -> Vec<f64> {
+    [std.num.parse_f64(n.text) ?? 0.0 for item in js.json.list(v) if item is .Number(n)]
+}
+
+/// A mark of a note; `.None` for what is none.
+pub fn Mark.read(v: std.json.Value) -> Option<ink.Mark> {
+    let kind: ink.Kind = match js.json.text(v, "kind") {
+        "pen" => .Pen, "arrow" => .Arrow, "box" => .Box, "path" => .Path, _ => return .None
+    }
+    let pts: Vec<ink.Point> = []
+    for item in js.json.list(js.json.get(v, "pts")) { if point(item) is .Some(p) { pts.push(p) } }
+    .Some(Mark {
+        kind, pts,
+        t: js.json.number(v, "t") ?? 0.0
+        ts: numbers(js.json.get(v, "ts"))
+        hits: [js.json.text(hit, "what") for hit in js.json.list(js.json.get(v, "hits"))]
+    })
+}
+
+priv fn pairs(pts: Vec<ink.Point>) -> std.json.Value {
+    js.json.array([js.json.array([js.json.of(p.x), js.json.of(p.y)]) for p in pts])
+}
+
+/// As a note keeps it.
+pub fn Mark.json(m: ink.Mark) -> std.json.Value {
+    let out = std.json.object()
+    out.push("kind", .Str(m.kind.name()))
+    out.push("t", js.json.of(m.t))
+    out.push("pts", pairs(m.pts))
+    if m.kind == .Path { out.push("ts", js.json.of(m.ts)) }
+    if m.kind == .Pen { out.push("keyPts", pairs(ink.simplify(m.pts))) }
+    out.push("hits", js.json.array([js.json.of(Hit { what: what.clone() }) for what in m.hits]))
+    out.finish()
+}
+
+@derive(std.Json)
+priv struct Hit { what: str }
+
+/// The mark with what lies under it.
+pub fn Mark.on(m: ink.Mark, sides: ink.Sides) -> ink.Mark {
+    let out = m.clone()
+    if m.pts.is_empty() { return out }
+    let (p, q) = (m.pts[0], m.pts[m.pts.len() - 1])
+    let looked: Vec<ink.Point> = match m.kind {
+        .Path => m.pts.clone()
+        .Pen => ink.simplify(m.pts)
+        .Arrow => [p, q]
+        .Box => {
+            let (left, right) = (std.num.min(p.x, q.x), std.num.max(p.x, q.x))
+            let (top, bottom) = (std.num.min(p.y, q.y), std.num.max(p.y, q.y))
+            [Point { x: (left + right) / 2.0, y: (top + bottom) / 2.0 }, Point { x: left, y: top }, Point { x: right, y: top }, Point { x: right, y: bottom }, Point { x: left, y: bottom }]
+        }
+    }
+    out.hits = [sides.at(at) for at in looked]
+    out
+}
+
+/// The moments drawn on, rising.
+pub fn times(marks: Vec<ink.Mark>) -> Vec<f64> {
+    let all: Vec<f64> = []
+    for m in marks {
+        if m.kind == .Path && !m.ts.is_empty() { for t in m.ts { all.push(t) } } else { all.push(m.t) }
+    }
+    all.sort()
+    let out: Vec<f64> = []
+    for i in 0..all.len() { if i == 0 || all[i] - all[i - 1] > SAME { out.push(all[i]) } }
+    out
+}
+
+/// The first and the last of them.
+pub fn span(marks: Vec<ink.Mark>) -> Option<(f64, f64)> {
+    let all = times(marks)
+    if all.is_empty() { .None } else { .Some((all[0], all[all.len() - 1])) }
+}
+
+/// `2 strokes across 2 moments: 00:06.250 → 00:07.500`
+pub fn summary(marks: Vec<ink.Mark>) -> str {
+    if marks.is_empty() { return "" }
+    let all = times(marks)
+    let strokes = "${marks.len()} ${if marks.len() == 1 { "stroke" } else { "strokes" }}"
+    if all.len() < 2 { return strokes }
+    "$strokes across ${all.len()} moments: ${stamp(all[0])} → ${stamp(all[all.len() - 1])}"
+}
+
+/// At most `most` of them, spread evenly, with the first and the last.
+pub fn spread(all: Vec<f64>, most: u64) -> Vec<f64> {
+    if all.len() <= most || most < 2 { return all.clone() }
+    [all[js.round(i.to_f64() * (all.len() - 1).to_f64() / (most - 1).to_f64()).to_u64()] for i in 0..most]
+}

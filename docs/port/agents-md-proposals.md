@@ -25,3 +25,12 @@ A line for "Skills for AI making vids":
 A line for "Skills for AI making vids":
 
 - Trước khi bày bối cảnh hay đạo cụ cho phim real-film (phim mới lẫn phim cũ), đọc mục "Why a photoreal frame still looks rendered" trong `bun run skills get core --ref film`; soi lại từng dòng trên still ở 1:1 trước khi báo dev.
+
+## From blood-studio
+
+The row of `packages/camera-lab` in "Bản đồ" becomes two rows:
+
+| Đường dẫn | Nội dung |
+| --- | --- |
+| packages/blood-studio | Blood Studio, app duy nhất để xem, chỉnh và copy mọi thứ dùng lại được của repo: người, vật, bối cảnh, camera, ánh sáng, âm thanh, phim (`bun run blood-studio`; dòng lệnh `dist/blood-studio.exe`). |
+| packages/camera-lab | Phần vẽ và dữ liệu của 50 preset camera, 17 điệu nhảy và kho `film-props` mà Blood Studio hiển thị. |

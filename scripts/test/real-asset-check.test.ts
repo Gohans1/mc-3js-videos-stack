@@ -11,7 +11,8 @@ import {
 } from "@gltf-transform/extensions";
 import sharp from "sharp";
 
-import { checkModel, checkText, inspectModel } from "../real-asset/check";
+import { checkModel, inspectModel } from "../real-asset/check";
+import { MC } from "./mc";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const temps: string[] = [];
@@ -116,6 +117,9 @@ function addBoxMesh(
   return doc.createNode(name).setMesh(mesh);
 }
 
+const checkText = (model: string) =>
+  Bun.spawnSync([MC, "real-asset", "check", model, "--no-render"]).stdout.toString();
+
 async function writeGlb(doc: Document, path: string) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   await io.write(path, doc);
@@ -142,7 +146,7 @@ describe("inspectModel structural checks", () => {
     expect(report.triangles).toBe(6);
     expect(report.maxTexPx).toBe(256);
     expect(report.layout).toBe("single");
-    expect(checkText(report)).toContain("0.6 x 0.9 x 0.6 m");
+    expect(checkText(path)).toContain("0.6 x 0.9 x 0.6 m");
   });
 
   test("flags floating off-center pivot, untextured white clay, and absurd chair height", async () => {
@@ -164,7 +168,7 @@ describe("inspectModel structural checks", () => {
     expect(codes).toContain("untextured-white");
     expect(codes).toContain("name-scale-mismatch");
     expect(codes).toContain("huge-scale");
-    expect(checkText(report)).toContain("standModel");
+    expect(checkText(path)).toContain("standModel");
   });
 
   test.each([
@@ -310,9 +314,7 @@ describe("real-asset check CLI end-to-end", () => {
     const dir = makeTemp();
     const outSheet = join(dir, "barrel-check.jpg");
     const run = Bun.spawnSync(
-      [
-        "bun",
-        join(ROOT, "scripts/real-asset.ts"),
+      [MC, "real-asset",
         "check",
         "demo/barrel.glb",
         "--film",
@@ -344,7 +346,7 @@ describe("real-asset check CLI end-to-end", () => {
     mkdirSync(join(filmDir, "assets/public/demo"), { recursive: true });
     const barrelSrc = join(ROOT, "templates/real-film/assets/public/demo/barrel.glb");
     const run = Bun.spawnSync(
-      ["bun", join(ROOT, "scripts/real-asset.ts"), "check", barrelSrc, "--no-render", "--json"],
+      [MC, "real-asset", "check", barrelSrc, "--no-render", "--json"],
       { cwd: ROOT, stdout: "pipe", stderr: "pipe" },
     );
     expect(run.exitCode).toBe(0);

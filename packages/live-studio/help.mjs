@@ -22,9 +22,9 @@ const GROUPS = [
       studio:
         "the live studio: preview, timeline, notes, Compare mode (press V; auto-loads renders/reference/*_vs_*.mp4) (bun run studio --detach; --status, --stop, --lan)",
       "studio:lite":
-        "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
-      "camera-lab":
-        "launch the Camera Lab framing, lighting & dance preview workbench (repo root; bun run camera-lab)",
+        "watch the rendered videos and write notes in Blood Studio, on the computer or the phone (zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
+      "blood-studio":
+        "Blood Studio: every asset, person, motion, camera move, sound, look and film of the repo in one window, each to look at, adjust and copy (repo root; bun run blood-studio)",
       beats:
         "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime [--from-dt], show; script prints the narration to paste into a voice generator)",
       film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, domain shortcuts; narration: voice cut/removePauses, captions: text fromVoice (--help)",
@@ -46,11 +46,11 @@ const GROUPS = [
         "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list, --assets/--wardrobe (clothes|hair|skins|eyebrows|teeth|all), --look, --all, --texture, --setup",
       baku: "optional headless Blender 5.3 (ba) bridge, for modelling detailed objects the shelves lack: setup, status/doctor, RTX 2060 6GB init-config, clean-room Psychoscript recipes (hero-prop, lightmap-bake, delight-pbr, lint-glb), and daemon shutdown",
       "tools:trees":
-        "bake foliage/tree LODs, ground-roots locking, WebP textures & voxel AO into a GLB (scripts/tools/bake-trees.ts)",
+        "bake foliage/tree LODs, ground-roots locking, WebP textures & voxel AO into a GLB",
       "tools:map":
-        "bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB (scripts/tools/bake-map.py)",
+        "bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB",
       "tools:physics":
-        "bake a Rapier 3D physics config JSON into a keyframed PhysicsTrack JSON (scripts/tools/bake-physics.ts)",
+        "bake a Rapier 3D physics config JSON into a keyframed PhysicsTrack JSON",
       shader:
         "query, extract, bundle and validate GLSL helpers + 547 MIT studies in vault/glsl-studies (modules, search, examples, snippet, bundle, check, studies); prefer film-stage/{shaders,sky,surfaces,water-fft,volumetric-fx,grass,pbr-presets} built-ins first",
     },
@@ -167,10 +167,8 @@ const GROUPS = [
       ci: "lint, typecheck and the full parallel test suite together; includes Studio build tests",
       doctor:
         "React Doctor source diagnostics (advisory, 120s budget); --json for structured results",
-      "camera-lab:build":
-        "build the Camera Lab web app into packages/camera-lab/dist (repo root)",
       verify: "lint and typecheck together",
-      lint: "oxlint, comments.mjs ratchet --check, and test-guard.mjs ratchet --check",
+      lint: "oxlint, comments ratchet --check, and test:guard ratchet --check",
       "test:guard":
         "audit and ratchet test file quality and <= 500 LOC ceiling (repo root)",
       comments:
@@ -276,18 +274,11 @@ if (argv.includes("--json")) {
   process.exit(0);
 }
 const describe = (command) => {
-  const helpId =
-    process.platform === "win32" &&
-    ["catalog:tag-sh", "catalog:review-sh", "catalog:sweep-sh"].includes(
-      command.id,
-    )
-      ? "catalog:batch"
-      : command.id;
   const invocation =
     command.meta.helpMode === "none"
       ? null
       : buildCliInvocation(
-          { commandId: helpId, mode: "help" },
+          { commandId: command.id, mode: "help" },
           {
             activeFilm: film ? "." : null,
             repoRoot: fileURLToPath(new URL("../..", import.meta.url))

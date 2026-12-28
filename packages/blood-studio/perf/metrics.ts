@@ -13,6 +13,18 @@ export const METRIC_DEFS: MetricDef[] = [
     text: "Navigation start to first-contentful-paint (Paint Timing). cold = brand new browser profile (empty HTTP, code and shader caches); warm = second visit in that profile.",
   },
   {
+    match: /^load\.(cold|warm)\.screenMs$/,
+    unit: "ms",
+    better: "lower",
+    text: "Navigation start to the first paint after the target's `screen` holds: the first screen can be read and pressed, its pictures may still be on their way.",
+  },
+  {
+    match: /^load\.(cold|warm)\.longestTaskMs$/,
+    unit: "ms",
+    better: "lower",
+    text: "The longest main-thread task of the load. 0 = none reached 50 ms, which is where Long Tasks begin.",
+  },
+  {
     match: /^load\.(cold|warm)\.usableMs$/,
     unit: "ms",
     better: "lower",
@@ -62,6 +74,12 @@ export const METRIC_DEFS: MetricDef[] = [
     text: "First input event (for typing: the last keystroke) to the end of the first main-thread frame where the target's result condition holds, async work included. Excludes GPU/compositor presentation after that frame.",
   },
   {
+    match: /^input\..*\.heardMs$/,
+    unit: "ms",
+    better: "lower",
+    text: "The press to the first frame after the audio element said it plays: the sound is on its way to the speaker.",
+  },
+  {
     match: /^input\..*\.firstResultMs$/,
     unit: "ms",
     better: "lower",
@@ -90,6 +108,24 @@ export const METRIC_DEFS: MetricDef[] = [
     unit: "ms",
     better: "lower",
     text: "Main-thread long-task blocking time (duration - 50 ms) during the interaction.",
+  },
+  {
+    match: /^input\..*\.longestTaskMs$/,
+    unit: "ms",
+    better: "lower",
+    text: "The longest main-thread task during the interaction. 0 = none reached 50 ms.",
+  },
+  {
+    match: /^input\..*\.(webglContexts|webglContextsLeft)$/,
+    unit: "count",
+    better: "lower",
+    text: "WebGL contexts alive after the scenario; Left = 12 s after going back to the start, when what a 3D item held has to be gone.",
+  },
+  {
+    match: /^input\..*\.fetchedKB$/,
+    unit: "KB",
+    better: "lower",
+    text: "Bodies of every script and wasm module the page has loaded by the end of the scenario, uncompressed: what doing just this costs.",
   },
   {
     match: /^scroll\..*\.frameMsP(50|95|99)$/,
@@ -180,6 +216,12 @@ export const METRIC_DEFS: MetricDef[] = [
     unit: "ms",
     better: "lower",
     text: "Injected click or key (SendInput) to the first presented frame in which the named region differs from before (Desktop Duplication LastPresentTime, one refresh of granularity).",
+  },
+  {
+    match: /^screen\.input\..*\.heardMs$/,
+    unit: "ms",
+    better: "lower",
+    text: "Injected click (SendInput) to the moment the meter of the loudspeaker leaves zero, asked every millisecond; Windows moves the meter every 10 ms.",
   },
   {
     match: /^screen\.input\..*\.resultMs$/,

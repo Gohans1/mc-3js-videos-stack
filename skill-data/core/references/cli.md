@@ -77,7 +77,7 @@ Keep AI-facing CLI guidance in concise English and match each file's structure. 
 
 blood/cmd/skills/skills_tests.blood checks how `bun run skills` finds guides and references. It cannot prove every example or workflow; compare the implementation and run the relevant command.
 
-## Command guard hook (`.claude/hooks/cli-guard.ts`)
+## Command guard hook (`dist/bin/guard.exe`, source `blood/cmd/guard`)
 
 PreToolUse blocks guided film commands (`find`, `gap`, `at`, `check`, `render`, `framecheck`, `qc`, `notes`, `note`, `sheet`, `pace`, `deliver`, `mix`, `listen`, `sfx:get`, `voice:gen|align|lips|assemble|cues` and their underlying script paths) whenever stdout/stderr is redirected (`>`, `>>`, `2>`, etc.), captured in `$var = ...` / `$(...)` / backticks, or piped to anything other than a single `tee` / `Tee-Object` stage. When rejected, nothing in the shell line runs; pass `--json` or `--help`/`-h`/`help` to bypass the guard, or narrow output using the command's own flags (`-n`, `--kind`, `--at`, `--check`, `--quiet`, `--no-warn`).
 

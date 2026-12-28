@@ -43,3 +43,9 @@ test "a GLB is written and read back, and its numbers come out as stored" {
     let cut = try { let _ = parse(file.slice(0, 60))?; "" } catch { Bad { why } => why }
     assert cut == "the GLB file is cut short"
 }
+
+test "bounds stored as normalized whole numbers are read as the numbers they stand for" {
+    let doc = r#"{"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"componentType":5122,"type":"VEC3","normalized":true,"min":[-32767,0,-16383],"max":[32767,32767,16383]}]}"#
+    let .Some(b) = bounds_of(parsed(doc)) else { fail NotFound {} }
+    assert (b.min[0] + 1.0).abs() < 0.001 && (b.size[0] - 2.0).abs() < 0.001 && (b.size[1] - 1.0).abs() < 0.001
+}

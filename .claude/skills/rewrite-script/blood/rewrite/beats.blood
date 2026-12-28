@@ -1,0 +1,157 @@
+/// `beats.json`, the script beat by beat, and `words.json`, when each word of the take is heard.
+namespace rewrite
+
+pub struct Anchor {
+    phrase: str
+    /// When the picture shows it.
+    at: f64
+    tolerance: f64
+}
+
+pub struct Beat {
+    id: str
+    from: Option<f64>
+    to: Option<f64>
+    /// The slot as the file wrote it, for one without times.
+    time: str
+    scene: str
+    before: str
+    after: str
+    spoken: str
+    /// A sound effect plays in the pause before it.
+    after_effect: bool
+    anchors: Vec<Anchor>
+}
+
+pub struct Script {
+    film: str
+    seconds: Option<f64>
+    risk: str
+    risk_known: bool
+    /// Syllables a second the voice speaks.
+    pace: f64
+    allowed: Vec<str>
+    beats: Vec<Beat>
+}
+
+pub struct Word {
+    w: str
+    s: f64
+    e: f64
+}
+
+pub struct Take { seconds: f64, words: Vec<Word> }
+
+priv fn text_of(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    files.read(path) catch { _ => fail args.wrong("$path cannot be read as text") }
+}
+
+priv fn document(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let text = text_of(path)?
+    std.json.Value.parse(text) catch { std.json.Bad { .. } => fail args.wrong("$path is not valid JSON") }
+}
+
+/// A number, also one written as text.
+priv fn number_in(v: std.json.Value, key: str) -> Option<f64> {
+    match js.json.get(v, key) { .Str(text) => py.float(text), _ => js.json.number(v, key) }
+}
+
+priv fn trimmed(v: std.json.Value, key: str) -> str { js.json.text(v, key).trim().clone() }
+
+/// `0.05-3.52s`.
+priv fn written_slot(time: str) -> Option<(f64, f64)> {
+    let .Some(found) = re.of(r"(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)").groups(time) else { return .None }
+    let .Some(a) = found[1] else { return .None }
+    let .Some(b) = found[2] else { return .None }
+    .Some((py.float(time[a.lo..a.hi]) ?? 0.0, py.float(time[b.lo..b.hi]) ?? 0.0))
+}
+
+priv fn beat_of(v: std.json.Value, place: u64) -> Beat fails { args.Halt } {
+    let time = trimmed(v, "time")
+    let after = trimmed(v, "after")
+    let id = trimmed(v, "id")
+    let b = Beat {
+        id: if id.is_empty() { "b${place + 1}" } else { id }
+        from: number_in(v, "slot_start"), to: number_in(v, "slot_end"), time, scene: trimmed(v, "scene"), before: trimmed(v, "before")
+        after: after.clone(), spoken: after, after_effect: js.json.truthy(js.json.get(v, "sfx_beat_before")), anchors: []
+    }
+    if b.from.is_none() || b.to.is_none() { let slot = written_slot(b.time); b.from = if slot is .Some(s) { .Some(s.0) } else { .None }; b.to = if slot is .Some(s) { .Some(s.1) } else { .None } }
+    let spoken = trimmed(v, "tts_text")
+    if !spoken.is_empty() { b.spoken = spoken }
+    for a in js.json.list(js.json.get(v, "anchors")) {
+        let phrase = trimmed(a, "phrase")
+        if phrase.is_empty() { continue }
+        let .Some(at) = number_in(a, "at") else { fail args.wrong("beat ${b.id}: the anchor $phrase has no second in \"at\"") }
+        b.anchors.push(Anchor { phrase, at, tolerance: number_in(a, "tolerance_sec") ?? 0.25 })
+    }
+    b
+}
+
+/// Reads `beats.json`; a bare list of beats is one too.
+pub fn script(path: str) -> Script needs { std.sys.Fs } fails { args.Halt } {
+    let v = document(path)?
+    let rows = if v is .List { .. } { js.json.list(v) } else { js.json.list(js.json.get(v, "beats")) }
+    if rows.is_empty() { fail args.wrong("$path has no beats") }
+    let film = js.json.text(v, "film")
+    let risk = std.text.lower(js.json.text(v, "content_risk"))
+    let s = Script {
+        film: if film.is_empty() { re.of(r"\.[^.]+\z").rewrite(js.path.name(path), { _ => "" }) } else { film }
+        seconds: number_in(v, "total_dur"), risk: if risk.is_empty() { "green" } else { risk }
+        risk_known: js.json.truthy(js.json.get(v, "risk_acknowledged")), pace: number_in(v, "target_sps") ?? 3.6
+        allowed: js.json.strs(js.json.get(v, "allow_words")), beats: []
+    }
+    if !(s.pace > 0.0) { fail args.wrong("$path: target_sps must be above 0") }
+    for i in 0..rows.len() { s.beats.push(beat_of(rows[i], i)?) }
+    s
+}
+
+/// Reads what `scripts/voice/words.py` or `mc rewrite assemble` wrote.
+pub fn take(path: str) -> Take needs { std.sys.Fs } fails { args.Halt } {
+    let v = document(path)?
+    let words: Vec<Word> = []
+    for w in js.json.list(if v is .List { .. } { v } else { js.json.get(v, "words") }) {
+        let said = js.json.text(w, "w")
+        let .Some(s) = number_in(w, "s") else { fail args.wrong("$path: the word $said has no start in \"s\"") }
+        let .Some(e) = number_in(w, "e") else { fail args.wrong("$path: the word $said has no end in \"e\"") }
+        words.push(Word { w: said, s, e })
+    }
+    let last = if words.is_empty() { 0.0 } else { words[words.len() - 1].e }
+    let stated = number_in(v, "dur") ?? 0.0
+    Take { seconds: if stated > 0.0 { stated } else { last }, words }
+}
+
+/// A phrase's tokens, with `'` left out: `dont` and `don't` are the same sound.
+priv fn sounds(phrase: str) -> Vec<str> { [t.replace("'", "") for t in tokens(phrase)] }
+
+/// The first and last word that say `phrase`, from word `from` up to `before`. The whole row of words counts, so a word that
+/// comes twice does not end it early; the take may have parted or joined `mid air`.
+pub fn span(words: Vec<Word>, phrase: str, from: u64 = 0, before: u64 = 18446744073709551615) -> Option<(u64, u64)> {
+    let want = sounds(phrase)
+    let n = want.len()
+    if n == 0 { return .None }
+    let end = std.num.min(words.len(), before)
+    let heard = [token(w.w).replace("'", "") for w in words]
+    for start in from..end {
+        let at = start
+        let done: u64 = 0
+        while done < n && at < end {
+            if heard[at] == want[done] { at += 1; done += 1 }
+            else if done + 1 < n && heard[at] == "${want[done]}${want[done + 1]}" { at += 1; done += 2 }
+            else if at + 1 < end && "${heard[at]}${heard[at + 1]}" == want[done] { at += 2; done += 1 }
+            else { break }
+        }
+        if done == n { return .Some((start, at - 1)) }
+    }
+    if n < 2 { return .None }
+    let need = std.num.max(2, (n.to_f64() * 0.65).to_u64())
+    for start in from..end {
+        if heard[start] != want[0] { continue }
+        for last in start + std.num.max(1, n - 2) - 1..std.num.min(end, start + n + 3) {
+            if heard[last] != want[n - 1] { continue }
+            let hits: u64 = 0
+            for t in want { if heard[start..last + 1].any({ h => h == t }) { hits += 1 } }
+            if hits >= need { return .Some((start, last)) }
+        }
+    }
+    .None
+}

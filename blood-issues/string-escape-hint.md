@@ -1,5 +1,6 @@
 # [compiler] "unknown literal escape" for `"C:\Projects"` and `"\d+"` does not mention `\\` or raw strings
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7754, 26 December 2026 22:26
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

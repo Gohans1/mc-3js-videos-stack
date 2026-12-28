@@ -27,7 +27,7 @@ priv fn port_in(line: str) -> Option<u64> {
     let tail = line[at + "live.mjs ".len()..].clone()
     let digits: u64 = 0
     while digits < tail.len() && std.text.is_ascii_digit(tail.byte(digits)) { digits += 1 }
-    (try std.num.parse_u64(tail[..digits])).ok()
+    .Some(std.num.parse_u64(tail[..digits]) ?? return .None)
 }
 
 /// The asked port or one above the films' highest; refused when a film has it or the name is a package's.

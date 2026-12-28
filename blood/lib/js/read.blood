@@ -21,6 +21,9 @@ pub fn whole(v: std.json.Value, key: str) -> Option<u64> {
     if x >= 1.0 && x <= 9007199254740991.0 && x.floor() == x { .Some(x.to_u64()) } else { .None }
 }
 
+/// A place in a list, or another number that counts from 0.
+pub fn index(v: std.json.Value, key: str) -> Option<u64> { if number(v, key) == Option.Some(0.0) { .Some(0) } else { whole(v, key) } }
+
 test "a missing member or one of another type reads as nothing" {
     let v = std.json.Value.parse("{\"pid\":12,\"film\":\"a\",\"half\":1.5,\"zero\":0}")?
     assert whole(v, "pid") == Option.Some(12)

@@ -1,0 +1,44 @@
+/// The JSON files of a project: manifests, audits, reports and designs, as people and agents wrote them.
+namespace soundtrack
+
+/// Whether Python would take `v` for true: something is there and it is not empty.
+pub fn is_set(v: std.json.Value) -> bool {
+    match v {
+        .Null => false,
+        .Bool(on) => on,
+        .Str(text) => !text.is_empty(),
+        .Number(n) => (std.num.parse_f64(n.text) ?? 0.0) != 0.0,
+        .List(items) => items.len() > 0,
+        .Object { keys, .. } => keys.len() > 0,
+    }
+}
+
+/// `v[key]` as a sentence shows it, `None` when it is missing.
+pub fn said(v: std.json.Value, key: str) -> str {
+    match js.json.get(v, key) { .Str(text) => text.clone(), other => py.repr(other) }
+}
+
+/// The JSON in `path`. A fault names the file and the place in it.
+pub fn document(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let text = files.read(path) catch { std.Malformed { .. } => fail stop("$path is not UTF-8"), _ => ? }
+    try { py.loads(text)? } catch { py.BadJson { why, line, column } => fail stop("$path is not valid JSON ($why: line $line column $column)") }
+}
+
+pub fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+/// `path` in the project `root`, or `path` itself when it is absolute; with forward slashes.
+pub fn at(root: str, path: str) -> str { js.path.posix(js.path.resolve(root, path)) }
+
+/// `path` as the project names it: without the root in front, whatever its case, and with forward slashes.
+pub fn rel(path: str, root: str) -> str {
+    let p = js.path.posix(path)
+    let head = "${re.of(r"/+\z").rewrite(js.path.posix(root), { _ => "" })}/"
+    if std.text.lower(p).starts_with(std.text.lower(head)) { p[head.len()..].clone() } else { p }
+}
+
+/// `a, b and c`.
+pub fn and_join(words: Vec<str>) -> str {
+    let n = words.len()
+    if n < 2 { return std.text.join(words, "") }
+    "${std.text.join(words[..n - 1].to_vec(), ", ")} and ${words[n - 1]}"
+}

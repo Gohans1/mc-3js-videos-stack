@@ -1,5 +1,6 @@
 # [cli] `blood new`: the `.gitignore` misses some build output, such as `*.profraw` and `*.wasm`
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7818, 26 December 2026 23:07
 - **Labels:** enhancement
 - **Template:** feature_request.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

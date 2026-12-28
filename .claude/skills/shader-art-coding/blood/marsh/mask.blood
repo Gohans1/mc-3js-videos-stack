@@ -1,0 +1,70 @@
+namespace marsh
+
+/// A set of hex states. The table holds 183 states, so three words cover every bit.
+@derive(Copy)
+pub struct Mask {
+    pub a: u64
+    pub b: u64
+    pub c: u64
+}
+
+pub fn mask_none() -> Mask { Mask { a: 0, b: 0, c: 0 } }
+
+pub fn mask_bit(i: u64) -> Mask {
+    if i < 64 { Mask { a: 1u64 << i, b: 0, c: 0 } }
+    else if i < 128 { Mask { a: 0, b: 1u64 << (i - 64), c: 0 } }
+    else { Mask { a: 0, b: 0, c: 1u64 << (i - 128) } }
+}
+
+pub fn mask_or(x: Mask, y: Mask) -> Mask { Mask { a: x.a | y.a, b: x.b | y.b, c: x.c | y.c } }
+
+pub fn mask_and(x: Mask, y: Mask) -> Mask { Mask { a: x.a & y.a, b: x.b & y.b, c: x.c & y.c } }
+
+pub fn mask_andnot(x: Mask, y: Mask) -> Mask { Mask { a: x.a & ~y.a, b: x.b & ~y.b, c: x.c & ~y.c } }
+
+pub fn mask_is_empty(m: Mask) -> bool { m.a == 0 && m.b == 0 && m.c == 0 }
+
+pub fn mask_contains(m: Mask, i: u64) -> bool {
+    if i < 64 { (m.a & (1u64 << i)) != 0 }
+    else if i < 128 { (m.b & (1u64 << (i - 64))) != 0 }
+    else { (m.c & (1u64 << (i - 128))) != 0 }
+}
+
+pub fn mask_eq(x: Mask, y: Mask) -> bool { x.a == y.a && x.b == y.b && x.c == y.c }
+
+pub fn mask_count(m: Mask) -> u64 {
+    std.u64.popcount(m.a) + std.u64.popcount(m.b) + std.u64.popcount(m.c)
+}
+
+pub fn mask_iter(m: Mask) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let w: u64 = 0
+    while w < 3 {
+        let bits = if w == 0 { m.a } else if w == 1 { m.b } else { m.c }
+        let base = w * 64
+        let rest = bits
+        while rest != 0 {
+            let tz = rest.trailing_zeros()
+            out.push(base + tz)
+            rest = rest & (rest - 1u64)
+        }
+        w += 1
+    }
+    out
+}
+
+/// `d.bit_length() - 1` when exactly one bit is set, else -1.
+pub fn mask_single(m: Mask) -> i32 {
+    if mask_count(m) != 1 { return -1 }
+    if m.a != 0 { return (63u64 - m.a.leading_zeros()).to_i32() }
+    if m.b != 0 { return (64u64 + 63u64 - m.b.leading_zeros()).to_i32() }
+    (128u64 + 63u64 - m.c.leading_zeros()).to_i32()
+}
+
+/// The lowest set bit index, or -1.
+pub fn mask_lowest(m: Mask) -> i32 {
+    if m.a != 0 { return m.a.trailing_zeros().to_i32() }
+    if m.b != 0 { return (64u64 + m.b.trailing_zeros()).to_i32() }
+    if m.c != 0 { return (128u64 + m.c.trailing_zeros()).to_i32() }
+    -1
+}

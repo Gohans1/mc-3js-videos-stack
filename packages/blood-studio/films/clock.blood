@@ -1,0 +1,223 @@
+/// The clock of a film whose timing was edited: how long it is, and when a moment of the scene is
+/// seen. `packages/live-studio/src/timing.mjs` cuts, freezes and changes speed; this follows it.
+namespace films
+
+/// A speed change between two moments of the scene, straight between its points of `(place 0–1, rate)`.
+priv struct Speed {
+    from: f64
+    to: f64
+    points: Vec<(f64, f64)>
+}
+
+@derive(Copy)
+priv struct Freeze {
+    at: f64
+    before: f64
+    lasting: f64
+    after: f64
+}
+
+/// A piece of the film: the scene running from one rate to another, or standing still.
+@derive(Copy)
+priv struct Piece {
+    still: bool
+    scene_from: f64
+    scene_to: f64
+    from: f64
+    to: f64
+    rate_from: f64 = 1.0
+    rate_to: f64 = 1.0
+}
+
+pub struct Clock {
+    pub duration: f64
+    scene_end: f64
+    pieces: Vec<Piece>
+    /// With a main track: its clips by where they end in the scene, and the pieces of the scene's own clock.
+    clips: Option<(Vec<Piece>, Vec<Piece>)>
+}
+
+priv fn mix(a: f64, b: f64, u: f64) -> f64 { a + (b - a) * u }
+
+priv fn num(v: std.json.Value, key: str, other: f64) -> f64 { js.json.number(v, key) ?? other }
+
+/// The seconds `distance` of the scene takes at the start of a piece: the rate changes evenly over the scene.
+priv fn Piece.elapsed(p: Piece, distance: f64) -> f64 {
+    let k = (p.rate_to - p.rate_from) / (p.scene_to - p.scene_from)
+    if k.abs() < 1e-10 { distance / p.rate_from } else { std.f64.log1p(k * distance / p.rate_from) / k }
+}
+
+pub fn pair(v: std.json.Value) -> Option<(f64, f64)> {
+    let items = js.json.list(v)
+    if items.len() != 2 { return .None }
+    let .Number(a) = items[0] else { return .None }
+    let .Number(b) = items[1] else { return .None }
+    .Some((std.num.parse_f64(a.text) ?? 0.0, std.num.parse_f64(b.text) ?? 0.0))
+}
+
+/// Straight pieces for a bend from `a` to `b` whose four controls are `p`.
+priv fn bend(a: f64, b: f64, p: (f64, f64, f64, f64), depth: u64, mut out: Vec<(f64, f64)>) {
+    let error = std.num.max((p.1 - mix(p.0, p.3, 1.0 / 3.0)).abs(), (p.2 - mix(p.0, p.3, 2.0 / 3.0)).abs())
+    let least = std.num.min(std.num.min(p.0, p.1), std.num.min(p.2, p.3))
+    if depth >= 18 || error <= least * 1e-6 { out.push((b, p.3)); return }
+    let (ab, bc, cd) = ((p.0 + p.1) / 2.0, (p.1 + p.2) / 2.0, (p.2 + p.3) / 2.0)
+    let (abc, bcd) = ((ab + bc) / 2.0, (bc + cd) / 2.0)
+    let (middle, x) = ((abc + bcd) / 2.0, (a + b) / 2.0)
+    bend(a, x, (p.0, ab, abc, middle), depth + 1, mut out)
+    bend(x, b, (middle, bcd, cd, p.3), depth + 1, mut out)
+}
+
+/// The points of a speed's curve, with a jump where it has two rates at one place.
+priv fn points_of(speed: std.json.Value) -> Vec<(f64, f64)> {
+    let curve: Vec<(f64, f64)> = []
+    for item in js.json.list(js.json.get(speed, "curve")) { if pair(item) is .Some(p) { curve.push(p) } }
+    let cuts = js.json.get(speed, "cuts")
+    let handles = js.json.list(js.json.get(speed, "handles"))
+    if curve.is_empty() || !js.json.has(speed, "handles") && js.json.entries(cuts).is_empty() { return curve }
+    let rates = [pair(js.json.get(cuts, "$i")) ?? (curve[i].1, curve[i].1) for i in 0..curve.len()]
+    let out: Vec<(f64, f64)> = [(curve[0].0, rates[0].1)]
+    for i in 0..curve.len() - 1 {
+        let (start, end) = (rates[i].1, rates[i + 1].0)
+        let last = out[out.len() - 1]
+        if last.0 != curve[i].0 || last.1 != start { out.push((curve[i].0, start)) }
+        let inner = pair(if i < handles.len() { handles[i].clone() } else { .Null }) ?? (mix(start, end, 1.0 / 3.0), mix(start, end, 2.0 / 3.0))
+        bend(curve[i].0, curve[i + 1].0, (start, inner.0, inner.1, end), 0, mut out)
+    }
+    out
+}
+
+priv fn speed_of(v: std.json.Value) -> Speed {
+    let points = points_of(v)
+    if points.is_empty() { let rate = num(v, "rate", 1.0); points = [(0.0, rate)] }
+    Speed { from: num(v, "from", 0.0), to: num(v, "to", 0.0), points }
+}
+
+/// The rate at a moment of the scene, just before it or just after it where the curve jumps.
+priv fn Speed.at(s: Speed, moment: f64, before: bool) -> f64 {
+    let u = (moment - s.from) / (s.to - s.from)
+    let p: view Vec<(f64, f64)> = s.points
+    if p.len() == 1 { return p[0].1 }
+    if before {
+        let k: u64 = 0
+        while k < p.len() && p[k].0 < u - 1e-12 { k += 1 }
+        if k < p.len() && (p[k].0 - u).abs() < 1e-12 { return p[k].1 }
+        let i = if k == 0 { 0 } else { k - 1 }
+        return if i + 1 < p.len() && p[i + 1].0 > p[i].0 { mix(p[i].1, p[i + 1].1, (u - p[i].0) / (p[i + 1].0 - p[i].0)) } else { p[i].1 }
+    }
+    let past: u64 = 0
+    while past < p.len() && p[past].0 <= u + 1e-12 { past += 1 }
+    let i = if past == 0 { 0 } else { past - 1 }
+    if (p[i].0 - u).abs() < 1e-12 || i + 1 >= p.len() || p[i + 1].0 <= p[i].0 { return p[i].1 }
+    mix(p[i].1, p[i + 1].1, (u - p[i].0) / (p[i + 1].0 - p[i].0))
+}
+
+/// Pieces of time as `(from, to)`.
+priv fn ranges(timing: std.json.Value, key: str) -> Vec<(f64, f64)> { [(num(v, "from", 0.0), num(v, "to", 0.0)) for v in js.json.list(js.json.get(timing, key))] }
+
+/// The scene's clock with its speeds, freezes and cuts; a gap takes its time all the same.
+priv fn cut_clock(timing: std.json.Value, scene_end: f64) -> Clock {
+    let speeds = [speed_of(v) for v in js.json.list(js.json.get(timing, "speeds"))]
+    let freezes = [Freeze { at: num(v, "at", 0.0), before: num(v, "padBefore", 0.0), lasting: num(v, "duration", 0.0), after: num(v, "padAfter", 0.0) } for v in js.json.list(js.json.get(timing, "freezes"))]
+    let cuts = ranges(timing, "cuts")
+    let edges: Vec<f64> = [0.0, scene_end]
+    for s in speeds {
+        edges.append_move([s.from, s.to])
+        if s.points.len() > 1 { for p in s.points { edges.push(mix(s.from, s.to, p.0)) } }
+    }
+    for f in freezes { edges.push(f.at) }
+    for r in cuts { edges.append_move([r.0, r.1]) }
+    for r in ranges(timing, "gaps") { edges.append_move([r.0, r.1]) }
+    edges.retain { t => t >= 0.0 && t <= scene_end }
+    edges.sort()
+    edges.dedup()
+
+    let pieces: Vec<Piece> = []
+    let now = 0.0
+    for i in 0..edges.len() {
+        let a = edges[i]
+        if !cuts.any({ c => a >= c.0 && a < c.1 }) {
+            for f in freezes {
+                if f.at != a { continue }
+                for span in [f.before, f.lasting, f.after] {
+                    if span <= 0.0 { continue }
+                    pieces.push(Piece { still: true, scene_from: a, scene_to: a, from: now, to: now + span })
+                    now += span
+                }
+            }
+        }
+        if i + 1 == edges.len() { break }
+        let b = edges[i + 1]
+        let middle = (a + b) / 2.0
+        if cuts.any({ c => middle >= c.0 && middle < c.1 }) { continue }
+        let piece = Piece { still: false, scene_from: a, scene_to: b, from: now, to: now }
+        for s in speeds {
+            if a >= s.from && b <= s.to {
+                piece.rate_from = s.at(a, false)
+                piece.rate_to = s.at(b, true)
+                break
+            }
+        }
+        now += piece.elapsed(b - a)
+        piece.to = now
+        pieces.push(piece)
+    }
+    Clock { duration: now, scene_end, pieces, clips: .None }
+}
+
+/// `timing` is the film's timing file, `scene_end` the length of its scene.
+pub fn Clock.of(timing: std.json.Value, scene_end: f64) -> films.Clock {
+    if !js.json.has(timing, "main") { return cut_clock(timing, scene_end) }
+    let scene = cut_clock(js.json.without(timing, ["freezes", "cuts", "gaps"]), scene_end)
+    let clips: Vec<Piece> = []
+    let now = 0.0
+    for item in js.json.list(js.json.get(timing, "main")) {
+        if js.json.text(item, "kind") != "clip" { now += num(item, "duration", 0.0); continue }
+        let (from, to) = (num(item, "sourceFrom", 0.0), num(item, "sourceTo", 0.0))
+        let shift = now - scene.seen(from, false)
+        for p in scene.pieces {
+            let (a, b) = (std.num.max(from, p.scene_from), std.num.min(to, p.scene_to))
+            if b <= a { continue }
+            now = shift + p.from + p.elapsed(b - p.scene_from)
+            clips.push(Piece { still: false, scene_from: a, scene_to: b, from: shift + p.from + p.elapsed(a - p.scene_from), to: now })
+        }
+        if to > scene_end {
+            let a = std.num.max(from, scene_end)
+            now = shift + scene.seen(to, false)
+            clips.push(Piece { still: false, scene_from: a, scene_to: to, from: shift + scene.seen(a, false), to: now })
+        }
+    }
+    clips.sort_by { (a: Piece, b: Piece) -> std.Ordering => a.scene_to.cmp(b.scene_to) }
+    Clock { duration: now, scene_end, pieces: [], clips: .Some((clips, scene.pieces.clone())) }
+}
+
+/// When the film shows a moment of its scene; a moment that was cut out is where it would be. With
+/// `before`, a moment the film freezes on is where the freeze starts, not where it ends.
+pub fn Clock.seen(c: films.Clock, moment: f64, before: bool) -> f64 {
+    if moment < 0.0 { return moment }
+    if c.clips is .Some(main) {
+        if moment > c.scene_end || moment == c.scene_end && !before { return c.duration + moment - c.scene_end }
+        let scene = Clock { duration: if main.1.is_empty() { 0.0 } else { main.1[main.1.len() - 1].to }, scene_end: c.scene_end, pieces: main.1.clone(), clips: .None }
+        for clip in main.0 {
+            if clip.scene_to > moment || before && clip.scene_to == moment { return clip.from + scene.seen(std.num.max(clip.scene_from, moment), before) - scene.seen(clip.scene_from, false) }
+        }
+        return c.duration
+    }
+    let hold: Option<(f64, f64)> = .None
+    for p in c.pieces { if p.still && p.scene_from == moment { hold = .Some(((hold ?? (p.from, 0.0)).0, p.to)) } }
+    if hold is .Some(h) { return if before { h.0 } else { h.1 } }
+    if moment >= c.scene_end { return c.duration + moment - c.scene_end }
+    for p in c.pieces { if !p.still && p.scene_to > moment { return p.from + p.elapsed(std.num.max(0.0, moment - p.scene_from)) } }
+    c.duration
+}
+
+/// A list of `[from, to]` that carries a time over; past its ends the time keeps its distance.
+pub fn warped(points: Vec<(f64, f64)>, x: f64) -> f64 {
+    let n = points.len()
+    if n < 2 { return x }
+    if x <= points[0].0 { return x - points[0].0 + points[0].1 }
+    if x >= points[n - 1].0 { return x - points[n - 1].0 + points[n - 1].1 }
+    let i: u64 = 0
+    while points[i + 1].0 <= x { i += 1 }
+    let (a, b) = (points[i], points[i + 1])
+    a.1 + (x - a.0) / (b.0 - a.0) * (b.1 - a.1)
+}

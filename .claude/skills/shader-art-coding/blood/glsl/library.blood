@@ -1,0 +1,195 @@
+namespace glsl
+
+pub struct Library {
+    pub items: Vec<Item>
+    pub modules: Map<str, str>
+    pub by_name: Map<str, Vec<u64>>
+    pub p: Patterns
+}
+
+pub fn library_new(lib_dir: str) -> Library needs { std.sys.Fs } fails { args.Halt } {
+    let p = patterns()
+    let items: Vec<Item> = []
+    let modules: Map<str, str> = Map.new()
+    let files: Vec<str> = []
+    let entries = try { std.sys.Fs.list(lib_dir)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "$lib_dir: $kind\n" } }
+    for entry in entries {
+        if entry.kind is .Dir { continue }
+        if !entry.name.ends_with(".glsl") { continue }
+        files.push(entry.name[..entry.name.len() - 5].clone())
+    }
+    let order = module_order()
+    let unknown: Vec<str> = []
+    for name in files { if !order.contains(name) { unknown.push(name.clone()) } }
+    if !unknown.is_empty() {
+        unknown.sort()
+        let shown: Vec<str> = ["'$name'" for name in unknown]
+        fail args.Halt { code: 1, err: "glsl/: modules missing from MODULE_ORDER: [${std.text.join(shown, ", ")}]\n" }
+    }
+    for mod in order {
+        if !files.contains(mod) { continue }
+        let src = read_or_fail(js.path.join(lib_dir, "$mod.glsl"))?
+        let header: Vec<str> = []
+        for line in src.lines() { if line.starts_with("//!") { header.push(line[3..].trim().clone()) } }
+        modules.insert(mod.clone(), std.text.join(header, " "))
+        for it in parse_with(p, src, mod) { items.push(it.clone()) }
+    }
+    let by_name: Map<str, Vec<u64>> = Map.new()
+    for i in 0..items.len() {
+        let name = items[i].name.clone()
+        if name.is_empty() { continue }
+        let group = by_name.lookup(name) ?? []
+        group.push(i)
+        by_name.insert(name, group)
+    }
+    let lib = Library { items, modules, by_name, p }
+    for i in 0..lib.items.len() {
+        let name = lib.items[i].name.clone()
+        let text = lib.items[i].text.clone()
+        let kind = lib.items[i].kind.clone()
+        let deps: Vec<str> = []
+        if kind != "proto" {
+            for ident in idents_of(lib, text) { if ident != name && !deps.contains(ident) { deps.push(ident.clone()) } }
+        }
+        lib.items[i].deps = deps
+    }
+    lib
+}
+
+pub fn idents_of(lib: Library, code: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let stripped = strip_comments_with(lib.p, code)
+    let spans = regex.find_all(lib.p.ident_re, stripped)
+    for sp in spans.view_of() {
+        let t = stripped[sp.lo..sp.hi].clone()
+        if lib.by_name.contains(t) && !is_keyword(t) && !out.contains(t) { out.push(t) }
+    }
+    out
+}
+
+pub fn closure(lib: Library, names: Vec<str>, exclude: Vec<str>) -> Vec<u64> {
+    let seen: Vec<str> = []
+    let stack: Vec<str> = []
+    for n in names { if !exclude.contains(n) { stack.push(n.clone()) } }
+    while !stack.is_empty() {
+        let name = stack.pop() ?? ""
+        if seen.contains(name) { continue }
+        seen.push(name.clone())
+        if lib.by_name.lookup(name) is .Some(group) {
+            for idx in group {
+                let deps = lib.items[idx].deps.clone()
+                for d in deps { if !seen.contains(d) && !exclude.contains(d) { stack.push(d.clone()) } }
+            }
+        }
+    }
+    let out: Vec<u64> = []
+    for i in 0..lib.items.len() { if seen.contains(lib.items[i].name) { out.push(i) } }
+    out
+}
+
+pub fn bundle(lib: Library, user_src: str, keep_docs: bool) -> (str, Vec<u64>) {
+    let user_items = parse_with(lib.p, user_src, "")
+    let defined: Vec<str> = []
+    for it in user_items {
+        if it.kind == "fn" || it.kind == "struct" || it.kind == "const" || it.kind == "define" {
+            if !defined.contains(it.name) { defined.push(it.name.clone()) }
+        }
+    }
+    let needed: Vec<str> = []
+    for name in idents_of(lib, user_src) { if !defined.contains(name) { needed.push(name.clone()) } }
+    let exclude: Vec<str> = []
+    for name in defined { if name != "map" { exclude.push(name.clone()) } }
+    let deps = closure(lib, needed, exclude)
+    let any_map_dep = false
+    for idx in deps { if lib.items[idx].deps.contains("map") { any_map_dep = true } }
+    if !any_map_dep {
+        let kept: Vec<u64> = []
+        for idx in deps { if !(lib.items[idx].kind == "proto" && lib.items[idx].name == "map") { kept.push(idx) } }
+        deps = kept
+    }
+    let chunks: Vec<str> = []
+    let current = ""
+    let first = true
+    for idx in deps {
+        let it = lib.items[idx]
+        if first || it.module != current {
+            current = it.module.clone()
+            first = false
+            chunks.push("\n// ---- shader-skills library: $current ----")
+        }
+        let body = it.text.trim().clone()
+        if keep_docs && !it.doc.is_empty() && it.kind == "fn" {
+            let s = summary(it)
+            if !s.is_empty() { body = "// $s\n$body" }
+        }
+        chunks.push(body)
+    }
+    let lib_code = std.text.join(chunks, "\n").trim().clone()
+    (lib_code, deps)
+}
+
+fn line_start_offset(s: str, cut: u64) -> u64 {
+    if cut == 0 { return 0 }
+    let seen: u64 = 0
+    for i in 0..s.len() {
+        if s.byte(i) == '\n' {
+            seen += 1
+            if seen == cut { return i + 1 }
+        }
+    }
+    s.len()
+}
+
+pub fn bundle_source(lib: Library, user_src: str, keep_docs: bool) -> str {
+    let (lib_code, deps) = bundle(lib, user_src, keep_docs)
+    if deps.is_empty() { return user_src.clone() }
+    let header = "// Library code below is bundled from shader-skills (MIT): https://github.com/gokayfem/shader-skills\n"
+    let lines = user_src.lines()
+    let visible = strip_comments_with(lib.p, user_src).lines()
+    let depth: i64 = 0
+    let cut: Option<u64> = .None
+    let i: u64 = 0
+    let directive = matcher("\\s*#\\s*(\\w+)")
+    while i < visible.len() {
+        if visible[i].trim().is_empty() { i += 1; continue }
+        let m = directive.captures(visible[i])
+        if m is .Some(cap) {
+            let word = cap.text(visible[i], 1) ?? ""
+            if word == "if" || word == "ifdef" || word == "ifndef" { depth += 1 } else if word == "endif" { depth -= 1 }
+            while i < lines.len() - 1 && lines[i].ends_with("\\") { i += 1 }
+            i += 1
+            if depth == 0 { cut = .Some(i) }
+        } else { break }
+    }
+    if cut is .None {
+        let found: u64 = 0
+        for j in 0..i { if lines[j].trim().is_empty() { found = j; break } }
+        cut = .Some(found)
+    }
+    let cut_at = cut ?? 0
+    let offset = line_start_offset(user_src, cut_at)
+    let all_lines = lines.clone()
+    let comment_spans = regex.find_all(lib.p.comment_re, user_src)
+    for sp in comment_spans.view_of() {
+        if sp.lo < offset && offset < sp.hi {
+            let before = user_src[..sp.hi].clone()
+            let after = user_src[sp.hi..].clone()
+            let top_lines = before.lines()
+            let rest_lines = after.lines()
+            let joined: Vec<str> = []
+            for line in top_lines { joined.push(line.clone()) }
+            for line in rest_lines { joined.push(line.clone()) }
+            all_lines = joined
+            cut_at = top_lines.len()
+            break
+        }
+        if sp.lo >= offset { break }
+    }
+    let top: Vec<str> = []
+    for k in 0..cut_at { top.push(all_lines[k].clone()) }
+    let rest: Vec<str> = []
+    for k in cut_at..all_lines.len() { rest.push(all_lines[k].clone()) }
+    let top_text = std.text.join(top, "\n").trim_end().clone()
+    let rest_text = std.text.join(rest, "\n").trim().clone()
+    "$top_text\n\n$header$lib_code\n\n// ---- shader ----\n$rest_text\n"
+}

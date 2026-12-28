@@ -1,0 +1,165 @@
+/// English words: which ones everybody knows, their plain form and their syllables.
+namespace rewrite
+
+const PLAIN: str = """
+    a about after all also am an and any are aren't around as at be because been before being between both but by can can't could
+    couldn't did didn't do does doesn't don't during each even for from had has have he he's her here hers him his how i i'm if in
+    into is isn't it it's its just may me might mine more most must my no not now of off on only onto or other our ours out over own
+    same she she's should shouldn't so some still such than that that's the their theirs them then there there's these they they're
+    this those though through to too under until up us very was wasn't we we're were weren't what when where which while who whom
+    whose why will with without won't would wouldn't you you're your yours
+    """
+const IRREGULAR: str = """
+    fall: fell falling fallen; drop: dropped dropping; slide: slid sliding; wake: woke woken waking; begin: began begun beginning
+    run: ran running; see: saw seen seeing; take: took taken taking; make: made making; give: gave given giving; go: went gone going
+    come: came coming; know: knew known; think: thought thinking; tell: told telling; say: said saying; find: found finding
+    leave: left leaving; hide: hid hidden hiding; keep: kept keeping; hold: held holding; catch: caught catching
+    bite: bit bitten biting; break: broke broken breaking; drive: drove driven driving; fly: flew flown flying; blow: blew blown
+    grow: grew grown; throw: threw thrown; write: wrote written writing; ride: rode ridden; speak: spoke spoken; steal: stole stolen
+    choose: chose chosen; eat: ate eaten eating; drink: drank drunk; swim: swam swum; sleep: slept sleeping; feel: felt feeling
+    meet: met meeting; pay: paid paying; lay: laid laying; lead: led leading; feed: fed feeding; flee: fled; hang: hung; dig: dug
+    spin: spun spinning; strike: struck; stick: stuck; stand: stood; understand: understood; bring: brought; buy: bought
+    fight: fought; seek: sought; teach: taught; hear: heard; build: built; send: sent; spend: spent; lend: lent; bend: bent
+    lose: lost losing; shoot: shot; light: lit; sit: sat sitting; get: got gotten getting; forget: forgotten forgot; foot: feet
+    tooth: teeth; man: men; woman: women; child: children; mouse: mice; goose: geese; life: lives; knife: knives; leaf: leaves
+    wolf: wolves; good: better best; bad: worse worst
+    """
+
+pub struct Lexicon {
+    /// Words too common to count as anybody's wording.
+    plain: Set<str>
+    priv familiar: Set<str>
+    priv irregular: Map<str, str>
+    /// Syllables of the words the counting rule gets wrong.
+    priv counts: Map<str, u64>
+}
+
+/// Reads the word lists of the skill.
+pub fn lexicon() -> Lexicon needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = repo.root() catch { m => fail args.Halt { code: 1, err: "${m.text()}\n" } }
+    let folder = "$root/.claude/skills/rewrite-script/references/lexicon"
+    let l = Lexicon { plain: Set.new(), familiar: Set.new(), irregular: Map.new(), counts: Map.new() }
+    for word in PLAIN.split_whitespace() { l.plain.insert(word.clone()) }
+    for line in text_of("$folder/familiar_words_en.txt")?.split("\n") {
+        if !line.starts_with("#") && !line.trim().is_empty() { l.familiar.insert(std.text.lower(line.trim())) }
+    }
+    for line in text_of("$folder/syllables_en.txt")?.split("\n") {
+        let words = line.split_whitespace()
+        if line.starts_with("#") || words.is_empty() { continue }
+        let count = std.num.parse_u64(words[0]) ?? 1
+        for i in 1..words.len() { l.counts.insert(words[i].clone(), count) }
+    }
+    for entry in IRREGULAR.replace("\n", ";").split(";") {
+        let parts = entry.split(":")
+        if parts.len() < 2 { continue }
+        for form in parts[1].split_whitespace() { l.irregular.insert(form.clone(), parts[0].trim().clone()) }
+    }
+    l
+}
+
+priv fn is_dash(c: u32) -> bool { c == '-' || c == '/' || c == 0x2013 || c == 0x2014 }
+
+priv fn cut(text: str, spaces: bool) -> Vec<str> {
+    let out: Vec<str> = []
+    let word = ""
+    for c in "${text.replace("’", "'").replace("‘", "'")} -".chars() {
+        if is_dash(c) || (spaces && std.text.is_whitespace(std.text.Char(c))) {
+            let whole = word.trim_matches("'")
+            if !whole.is_empty() { out.push(whole.clone()) }
+            word = ""
+        } else if c == '\'' || (c < 128 && std.text.is_ascii_alnum(c.to_u8())) { word.push_char(c) }
+    }
+    [std.text.lower(w) for w in out]
+}
+
+/// The words of a text in small letters, without other marks than `'`. A hyphen parts two words, as speech recognition may.
+pub fn tokens(text: str) -> Vec<str> { cut(text, true) }
+
+/// One written word without its marks.
+pub fn token(word: str) -> str { std.text.join(cut(word, false), "") }
+
+priv fn is_digits(w: str) -> bool { !w.is_empty() && std.bytes.of_str(w).all { b => std.text.is_ascii_digit(b) } }
+
+priv const SILENT_INSIDE: str = r"(?:some|home|safe|life|time|side|wide|fire|wire|base|case|care|bare|lone|love|live|move|make|take|wake|give|hide|ride|rope|nose|rose|hole|pole|bone|tone|note|gate|late|mate|rate|date|name|same|game|came|flame|shame|blame|frame|place|space|grace|trace|stage|page|cage|face|race|pace|line|fine|mine|nine|pine|vine|wine|shine|spine|store|shore|score|more|core|fore|bore|sore|wore|tore|pure|sure|cure|fire|tire|hire|wire)(?:how|where|one|body|thing|time|times|made|work|sick|less|full|ful|ly|ment|ness|ward|way|ball|board|book|box|man|men|room|house|yard|land|line|light|fall|out|in|up|down|off|over|back|side|step|walk|run|fly|drop|cut|set|top|end|day|night)"
+
+/// Vowel groups, corrected for silent endings and for two vowels that are spoken apart.
+priv fn ruled(base: str) -> u64 {
+    if base.len() <= 3 { return 1 }
+    let core = base.clone()
+    let count: u64 = 0
+    let long = base.len() > 4
+    let short = base[..base.len() - 2].clone()
+    if long && re.of(r"[td]ed\z").has(base) { core = short; count = 1 }
+    else if long && base.ends_with("ed") { core = short }
+    else if long && re.of(r"(?:s|x|z|ch|sh|ge|ce)es\z").has(base) { core = short; count = 1 }
+    else if long && base.ends_with("es") && !base.ends_with("ies") { core = short }
+    else if base.ends_with("e") && !re.of(r"(?:[^aeiouy]l|[eoyu])e\z").has(base) { core = base[..base.len() - 1].clone() }
+    if core.starts_with("y") { core = core[1..].clone() }
+    count += re.of("[aeiouy]+").all(core).len()
+    for apart in ["iu", "eo", "ua", "uo", "oa(?=[td])", "eeing", "oing", "ying"] { if re.of(apart).has(core) { count += 1 } }
+    if core.contains("io") && !re.of("[tscx]io").has(core) { count += 1 }
+    if core.contains("ia") && !re.of("[tcs]ia").has(core) { count += 1 }
+    if count > 2 && re.of(SILENT_INSIDE).has(base) { count -= 1 }
+    std.num.max(1, count)
+}
+
+/// How many syllables a word has; the parts of `mid-air` add up. A number written in digits counts one each.
+pub fn Lexicon.syllables(l: Lexicon, word: str) -> u64 {
+    let sum: u64 = 0
+    for w in cut(word, false) {
+        sum += if is_digits(w) { w.len() } else if l.counts.get_cloned(w) is .Some(n) { n } else { ruled(w.replace("'", "")) }
+    }
+    sum
+}
+
+/// Without a doubled last letter: `dropp` is `drop`, but `fall` stays.
+priv fn undoubled(stem: str, keep: str) -> str {
+    let n = stem.len()
+    if n >= 3 && stem.byte(n - 1) == stem.byte(n - 2) && !keep.contains(stem[n - 1..]) { stem[..n - 1].clone() } else { stem.clone() }
+}
+
+/// The form a dictionary lists, near enough to tell whether two texts use the same word.
+pub fn Lexicon.lemma(l: Lexicon, word: str) -> str {
+    let w = token(word)
+    if w.ends_with("'s") { w = w[..w.len() - 2].clone() }
+    if l.irregular.get_cloned(w) is .Some(base) { return base }
+    let n = w.len()
+    if n <= 3 { return w }
+    if n > 4 && (w.ends_with("ies") || w.ends_with("ied")) { return "${w[..n - 3]}y" }
+    if n > 5 && w.ends_with("ing") { return undoubled(w[..n - 3].clone(), "lsz") }
+    if n > 4 && w.ends_with("ed") { return undoubled(w[..n - 2].clone(), "lsz") }
+    if n > 4 && re.of(r"(?:s|x|z|ch|sh)es\z").has(w) { return w[..n - 2].clone() }
+    if re.of(r"[^sui]s\z").has(w) { return w[..n - 1].clone() }
+    if n > 5 && w.ends_with("ly") { return w[..n - 2].clone() }
+    w
+}
+
+/// Whether everybody knows `word`, or the film says it may be used. `allowed` holds words and their plain forms.
+pub fn Lexicon.knows(l: Lexicon, word: str, allowed: Set<str>) -> bool { cut(word, false).all { w => l.knows_one(w, allowed) } }
+
+priv fn Lexicon.known(l: Lexicon, w: str, allowed: Set<str>) -> bool { l.familiar.contains(w) || allowed.contains(w) }
+
+priv fn Lexicon.knows_one(l: Lexicon, w: str, allowed: Set<str>) -> bool {
+    if is_digits(w) || l.known(w, allowed) || l.plain.contains(w) { return true }
+    if w.contains("'") { let head = w[..w.find("'") ?? 0].clone(); if l.known(head, allowed) || l.plain.contains(head) { return true } }
+    let n = w.len()
+    let forms: Vec<str> = [l.lemma(w)]
+    if n > 5 && w.ends_with("ing") { forms.append_move(stems(w[..n - 3].clone(), false)) }
+    if n > 4 && w.ends_with("ed") { forms.append_move(stems(w[..n - 2].clone(), false)) }
+    if n > 4 && w.ends_with("d") { forms.push(w[..n - 1].clone()) }
+    if n > 4 && w.ends_with("er") { forms.append_move(stems(w[..n - 2].clone(), true)) }
+    if n > 5 && w.ends_with("est") { forms.append_move(stems(w[..n - 3].clone(), true)) }
+    if n > 4 && w.ends_with("es") { forms.push(w[..n - 2].clone()) }
+    if n > 4 && w.ends_with("ves") { forms.push("${w[..n - 3]}f"); forms.push("${w[..n - 3]}fe") }
+    if n > 3 && w.ends_with("s") { forms.push(w[..n - 1].clone()) }
+    if n > 5 && w.ends_with("ly") { forms.push(w[..n - 2].clone()); if w.ends_with("ily") { forms.push("${w[..n - 3]}y") } }
+    if n > 4 && w.ends_with("y") { forms.push(w[..n - 1].clone()); forms.push("${w[..n - 1]}e") }
+    forms.any { f => l.known(f, allowed) }
+}
+
+/// What a word may have been before its ending: `hop` and `hope` for `hopp`, `happy` for `happi`.
+priv fn stems(stem: str, compared: bool) -> Vec<str> {
+    let out: Vec<str> = [stem.clone(), "${stem}e", undoubled(stem, "")]
+    if compared && stem.ends_with("i") { out.push("${stem[..stem.len() - 1]}y") }
+    out
+}

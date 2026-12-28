@@ -6,8 +6,8 @@ import { join } from "node:path";
 import sharp from "sharp";
 
 import type { ModelCheckReport } from "../real-asset/check";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const temps: string[] = [];
 const makeTemp = () => {
   const dir = mkdtempSync(join(tmpdir(), "real-asset-maps-test-"));
@@ -31,7 +31,7 @@ const redOverBlue = async (size: number) => {
 };
 
 function check(model: string, out: string): ModelCheckReport {
-  const run = Bun.spawnSync([process.execPath, CLI, "check", model, "--out", out, "--json"], { timeout: 150_000 });
+  const run = Bun.spawnSync([MC, "real-asset", "check", model, "--out", out, "--json"], { timeout: 150_000 });
   const stdout = run.stdout.toString();
   if (!stdout.startsWith("{")) throw new Error(`check printed no report: ${stdout}${run.stderr.toString()}`);
   return JSON.parse(stdout) as ModelCheckReport;

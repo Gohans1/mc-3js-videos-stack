@@ -8,8 +8,8 @@ import sharp from "sharp";
 
 import stock from "../real-asset/stock/files.json";
 import { unitySheet } from "../real-asset/unity";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const dirs: string[] = [];
 const tempDir = (prefix: string) => {
   const d = mkdtempSync(join(tmpdir(), prefix));
@@ -55,7 +55,7 @@ test("get unity:<effect> turns the shelved TGA sheet into a WebP named by its gr
   mkdirSync(join(film, "src"));
   writeFileSync(join(film, "src/scene.ts"), "");
 
-  const got = Bun.spawnSync(["bun", CLI, "get", "unity:explosion02hd", "--film", film], {
+  const got = Bun.spawnSync([MC, "real-asset", "get", "unity:explosion02hd", "--film", film], {
     env: { ...process.env, MC_VAULT_EXTERNAL: ext },
   });
 
@@ -83,7 +83,7 @@ test("get takes several ids, gives the next step once per source and goes on pas
   writeFileSync(join(film, "src/scene.ts"), "");
 
   const got = Bun.spawnSync(
-    ["bun", CLI, "get", "unity:nope", "unity:Explosion02HD", "unity:explosion02hd", "--film", film],
+    [MC, "real-asset", "get", "unity:nope", "unity:Explosion02HD", "unity:explosion02hd", "--film", film],
     { env: { ...process.env, MC_VAULT_EXTERNAL: ext } },
   );
 
@@ -105,9 +105,7 @@ test("get cut short by a browser it cannot open keeps what it did and names what
   const quits = process.platform === "win32" ? "C:/Windows/System32/where.exe" : "/bin/false";
 
   const got = Bun.spawnSync(
-    [
-      "bun",
-      CLI,
+    [MC, "real-asset",
       "get",
       "unity:nope",
       "unity:Explosion02HD",
@@ -156,7 +154,7 @@ test("search finds a Unity flipbook by what it shows, shelf lists the downloaded
   mkdirSync(join(ext, "real/unity-vfx"), { recursive: true });
   writeFileSync(join(ext, "real/unity-vfx/FireBall01-flipbooks.zip"), "");
   const rows = (...args: string[]) => {
-    const got = Bun.spawnSync(["bun", CLI, ...args, "--json"], {
+    const got = Bun.spawnSync([MC, "real-asset", ...args, "--json"], {
       env: { ...process.env, MC_VAULT_EXTERNAL: ext },
     });
     expect(got.exitCode).toBe(0);
@@ -167,7 +165,7 @@ test("search finds a Unity flipbook by what it shows, shelf lists the downloaded
   expect(rows("search", "smoke", "--source", "unity")).not.toContain("unity:FireBall01");
   expect(rows("shelf", "--source", "unity")).toEqual(["unity:FireBall01"]);
 
-  const listed = Bun.spawnSync(["bun", CLI, "search", "explosion", "--source", "unity"], {
+  const listed = Bun.spawnSync([MC, "real-asset", "search", "explosion", "--source", "unity"], {
     env: { ...process.env, MC_VAULT_EXTERNAL: ext },
   }).stdout.toString();
   expect(listed).not.toContain("real-asset info");

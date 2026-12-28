@@ -2,7 +2,7 @@
 namespace catalog
 
 /// Bump when a cached record would mean something else to this code.
-const SCHEMA: u64 = 2
+const SCHEMA: u64 = 7
 
 const EXPORT_TIMEOUT_NS: u64 = 600_000_000_000
 
@@ -27,21 +27,16 @@ priv struct Exported {
     records: Vec<protocol.Record>
     inputs: Vec<str>
     problems: Vec<protocol.Problem>
-    roots: Option<catalog.Roots>
-}
-
-pub struct Export {
-    pub set: catalog.Snapshot
-    pub roots: Option<catalog.Roots> = .None
 }
 
 pub fn cache_file(cache: str, name: str) -> str { "$cache/$name.json" }
 
 /// The cached set, when this binary wrote it or a newer one did. `built` is the running
-/// executable's time: a rebuilt adapter must not serve what the old one made.
+/// executable's time, since a rebuilt adapter must not serve what the old one made; 0 takes any.
 pub fn cached_set(cache: str, name: str, built: i64) -> Option<catalog.Snapshot> needs { std.sys.Fs } {
     let file = catalog.cache_file(cache, name)
-    if catalog.stamp_of(file).modified <= built { return .None }
+    let stamp = catalog.stamp_of(file)
+    if !stamp.found || stamp.modified <= built { return .None }
     try {
         let set = std.json.decode<catalog.Snapshot>(std.sys.Fs.read_text(file)?)?
         if set.schema != SCHEMA || set.name != name { return .None }
@@ -67,26 +62,26 @@ pub fn new_set(name: str) -> catalog.Snapshot { catalog.Snapshot { schema: SCHEM
 
 /// Runs one registry of `tools/export.ts`. A failed run is a set holding the reason, so the
 /// dashboard shows it instead of losing the source.
-pub fn run_export(repo: str, bun: str, cache: str, registry: str)
-    -> catalog.Export needs { std.sys.Fs, std.sys.Process }
+pub fn run_export(config: catalog.Config, registry: str) -> catalog.Snapshot
+    needs { std.sys.Fs, std.sys.Process }
 {
     let set = catalog.new_set("export-$registry")
-    let script = "$repo/packages/blood-studio/tools/export.ts"
-    let output = "$cache/export-$registry.out"
-    let cmd = std.sys.command(bun)
+    let script = "${config.repo}/packages/blood-studio/tools/export.ts"
+    let output = "${config.cache}/export-$registry.out"
+    let cmd = std.sys.command(config.bun)
     for a in [script.clone(), registry.clone(), output.clone()] { std.sys.arg(mut cmd, a) }
-    cmd.cwd = repo.clone()
+    cmd.cwd = config.repo.clone()
     std.sys.timeout(mut cmd, EXPORT_TIMEOUT_NS)
     let failure = ""
     try {
-        std.sys.Fs.make_dir_all(cache)?
+        std.sys.Fs.make_dir_all(config.cache)?
         let _ = std.sys.Process.run(cmd)?
         let exported = std.json.decode<Exported>(std.sys.Fs.read_text(output)?)?
         std.sys.Fs.remove(output)?
         for i in 0..exported.inputs.len() { set.stamps.push(catalog.stamp_of(exported.inputs[i])) }
         set.records = exported.records.clone()
         set.problems = exported.problems.clone()
-        return catalog.Export { set: move set, roots: exported.roots.clone() }
+        return set
     } catch {
         std.sys.Nonzero { output } => failure = catalog.last_lines(output),
         std.sys.IoError { kind, path, .. } => failure = "cannot run or read $path: $kind",
@@ -95,7 +90,7 @@ pub fn run_export(repo: str, bun: str, cache: str, registry: str)
     }
     set.stamps.push(catalog.stamp_of(script))
     set.problems.push(protocol.Problem { source: set.name.clone(), severity: "error", message: "export failed: $failure", path: script })
-    catalog.Export { set: move set }
+    set
 }
 
 /// The end of what a failed command printed: the part that names the fault.

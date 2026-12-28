@@ -1,0 +1,317 @@
+/// The notes of a film as rows with known heights, so that a list of hundreds draws only those in
+/// view. `note_list.blood` draws them.
+namespace app
+
+const CARD_IN: f32 = 11.0
+const STEP_GAP: f32 = 7.0
+const CARD_GAP: f32 = 8.0
+/// Left and right of the cards.
+const LIST_PAD: f32 = 10.0
+const COVER_H: f32 = 84.0
+const FIELD_H: f32 = 78.0
+/// So many lines of a note show until somebody asks for the rest.
+const SHORT: u64 = 3
+
+@derive(Copy, Eq)
+pub enum Words { Body, Soft, Small, Struck, Bad, Strong }
+
+pub enum Piece {
+    /// Over the notes of one state. `shut` where it can be shut.
+    Group { part: str, title: str, side: str, shut: Option<bool> }
+    Head { number: str, tone: app.Tone, state: str, claimed: bool, t: f64, clock: str }
+    Lines { lines: Vec<str>, words: app.Words, act: Option<room.Act> }
+    /// Pictures side by side: what each is called, its address, and its place in the view of pictures.
+    Covers { list: Vec<(str, str, u64)>, w: f32 }
+    Choices { list: Vec<app.Choice>, w: f32 }
+    Buttons { list: Vec<app.Choice>, main: u64, w: f32 }
+    /// Where words go: `answer/<id>` or `details/<id>`.
+    Field { place: str, hint: str, act: room.Act }
+    /// Ten numbers to press.
+    Rates { rating: u64, acts: Vec<room.Act> }
+}
+
+pub struct Step { pub h: f32, pub piece: app.Piece }
+
+pub struct NoteRow {
+    /// Empty for what is no note.
+    pub id: str = ""
+    pub h: f32
+    pub steps: Vec<app.Step> = []
+}
+
+pub fn state_name(state: notes.State) -> str {
+    match state { .Check => "To check", .Asking => "AI asks", .Open => "To fix", .Fixing => "Fixing", .Done => "Done" }
+}
+
+priv fn button_h(s: app.Model) -> f32 { if s.room.phone { 38.0 } else { 28.0 } }
+
+priv fn button_w(s: app.Model, label: str) -> f32 { s.fonts.width(label, app.BODY) + 22.0 }
+
+priv fn buttons_step(s: app.Model, list: Vec<app.Choice>, main: u64, w: f32) -> app.Step {
+    let lines = flow([button_w(s, c.label) for c in list], w, 6.0).len()
+    Step { h: lines_h(lines, button_h(s), 6.0), piece: .Buttons { list: list.clone(), main, w } }
+}
+
+priv fn choices_step(s: app.Model, list: Vec<app.Choice>, w: f32) -> app.Step { Step { h: choices_h(s, list, w), piece: .Choices { list: list.clone(), w } } }
+
+priv fn lines_step(lines: Vec<str>, words: app.Words, move act: Option<room.Act>) -> app.Step {
+    Step { h: lines.len().to_f32() * 19.0, piece: .Lines { lines: lines.clone(), words, act } }
+}
+
+/// `text` on as many lines as it takes, or on `most`.
+priv fn told_in(s: app.Model, text: str, w: f32, most: u64) -> app.Step { lines_step(s.fonts.wrapped(text, w, app.BODY, most), .Body, .None) }
+
+priv fn small_line(s: app.Model, text: str, w: f32) -> app.Step { lines_step([s.fonts.fitted(text, w, app.SMALL)], .Small, .None) }
+
+priv fn joined(parts: Vec<str>) -> str { std.text.join([p.clone() for p in parts if !p.is_empty()], " · ") }
+
+/// The name of a pin without what follows it in brackets.
+priv fn pin_name(what: str) -> str {
+    let words = what.trim()
+    if !words.ends_with(")") { return words.clone() }
+    for i in 1..words.len() { if words.byte(i) == '(' && words.byte(i - 1) == ' ' { return words[0..i].trim().clone() } }
+    words.clone()
+}
+
+/// What else is known of a note, on one or two lines.
+priv fn tags_of(s: app.Model, n: notes.Note) -> str {
+    let out: Vec<str> = []
+    let summary = n.feedback.summary()
+    if !summary.is_empty() && n.text != summary { out.push(summary) }
+    if n.review_score() is .Some(x) { out.push("Last review $x/10") }
+    if n.remember == "all" { out.push("Remember · every film") } else if n.remember == "film" { out.push("Remember · this film") }
+    if n.source is .Some(source) && source.path != s.room.tape.path { out.push(js.path.name(source.path)) }
+    if n.pin is .Some(pin) { out.push(pin_name(pin.what)) }
+    if n.range is .Some(range) && n.marks.is_empty() { out.push(ink.between(range.0, range.1)) }
+    if n.free_camera { out.push("Free cam") }
+    if n.stale_build { out.push("Written on an older build") }
+    if !n.refs.is_empty() { out.push("${n.refs.len()} ${if n.refs.len() == 1 { "picture" } else { "pictures" }}") }
+    out.push(ink.summary(n.marks))
+    joined(out)
+}
+
+/// The moment a note leads to: where the fix shows, once there is one to look at.
+priv fn moment_for(n: notes.Note, media: room.Media) -> f64 { if n.state == .Check || n.state == .Done { media.after_t ?? n.t } else { n.t } }
+
+/// The pictures of a note as the view of pictures goes through them.
+pub fn pictures_of(media: room.Media) -> Vec<(str, Vec<str>)> {
+    let out: Vec<(str, Vec<str>)> = []
+    if !media.before.is_empty() && !media.after.is_empty() { out.push(("Side by side", [media.before.clone(), media.after.clone()])) }
+    if !media.before.is_empty() { out.push(("Before", [media.before.clone()])) }
+    if !media.after.is_empty() { out.push(("After", [media.after.clone()])) }
+    if !media.crop.is_empty() { out.push(("Detail", [media.crop.clone()])) }
+    for i in 0..media.refs.len() { out.push(("Picture ${i + 1}", [media.refs[i].clone()])) }
+    out
+}
+
+/// Wide to high, of the picture a note was written on.
+pub fn picture_ratio(s: app.Model, n: notes.Note) -> f32 {
+    let (w, h) = n.canvas ?? s.room.shape()
+    if w > 0.0 && h > 0.0 { (w / h).to_f32() } else { 1.0 }
+}
+
+priv fn covers(s: app.Model, n: notes.Note, media: room.Media, w: f32) -> Option<app.Step> {
+    let list: Vec<(str, str, u64)> = []
+    let all = pictures_of(media)
+    for i in 0..all.len() { if all[i].0 == "Before" || all[i].0 == "After" { list.push((all[i].0.clone(), all[i].1[0].clone(), i)) } }
+    if list.is_empty() { return .None }
+    let each = std.num.min(COVER_H * picture_ratio(s, n), (w - 8.0) / 2.0)
+    .Some(Step { h: std.f32.round(each / picture_ratio(s, n)) + 18.0, piece: .Covers { list, w: each } })
+}
+
+priv fn entry_line(s: app.Model, who: str, at: str, rating: Option<u64>, worked: Option<i64>, checkpoint: str) -> str {
+    joined([
+        who.clone(), day_words(s.room.local(at)), if rating is .Some(x) { "AI score $x/10" } else { "" }, if worked is .Some(ms) { "took ${notes.lasting(ms)}" } else { "" }
+        if checkpoint.is_empty() { "" } else { "checkpoint ${js.text.take(checkpoint, 8)}" }
+    ])
+}
+
+/// Where somebody scores a fix.
+priv fn review_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32) {
+    let judging = s.room.judging.lookup(n.id) ?? room.Judging {}
+    let acts: Vec<room.Act> = []
+    for i in 1..11u64 { acts.push(.Judge { id: n.id.clone(), judging: room.Judging { rating: if judging.rating == i { 0 } else { i }, template: judging.template.clone() } }) }
+    let verdict = if judging.rating == 0 { "Rate the fix. From 9 it is done." } else if judging.rating.to_f64() >= notes.PASS { "Moves to Done" } else { "Sends back to AI" }
+    steps.push(small_line(s, verdict, w))
+    steps.push(Step { h: if s.room.phone { 38.0 } else { 28.0 }, piece: .Rates { rating: judging.rating, acts } })
+    if judging.rating == 0 { return }
+    if judging.rating.to_f64() < notes.PASS {
+        let list: Vec<app.Choice> = []
+        for pair in notes.review_templates() {
+            let on = judging.template == pair.0
+            list.push(Choice { label: pair.1.clone(), on, act: .Judge { id: n.id.clone(), judging: room.Judging { rating: judging.rating, template: if on { "" } else { pair.0.clone() } } } })
+        }
+        steps.push(choices_step(s, list, w))
+    }
+    let place = "details/${n.id}"
+    if s.room.focus == place || s.room.words.contains(place) { steps.push(Step { h: FIELD_H, piece: .Field { place: place.clone(), hint: "What is still wrong?", act: .Details { id: n.id.clone() } } }) }
+    let list: Vec<app.Choice> = [Choice { label: "Send", act: .SendReview { id: n.id.clone() } }]
+    if s.room.focus != place && !s.room.words.contains(place) { list.push(Choice { label: "Add details", act: .Details { id: n.id.clone() } }) }
+    steps.push(buttons_step(s, list, 1, w))
+}
+
+priv fn history(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, prior: Vec<notes.Entry>, w: f32) {
+    if prior.is_empty() { return }
+    let part = "history/${n.id}"
+    let open = s.room.open.contains(part)
+    let label = "${if open { "Hide" } else { "Show" }} history (${prior.len()} ${if prior.len() == 1 { "entry" } else { "entries" }})"
+    steps.push(lines_step([label], .Small, .Some(.Toggle { part })))
+    if !open { return }
+    for e in prior {
+        let who = if e.reworded { "Previous wording" } else if !e.by_ai { "You asked" } else if e.ask { "AI asked" } else { "Earlier fix" }
+        steps.push(small_line(s, entry_line(s, who, e.at, e.rating, e.worked, e.checkpoint), w))
+        steps.push(lines_step(s.fonts.wrapped(e.text, w, app.BODY, 0), if e.reworded { .Struck } else { .Soft }, .None))
+    }
+}
+
+/// The card of a note; `forms` where somebody can answer and score in it.
+pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
+    let n: view notes.Note = s.room.book.notes[at]
+    let w = width - CARD_IN * 2.0
+    let media = s.room.media(n)
+    let steps: Vec<app.Step> = []
+    let number = if s.room.book.numbers.lookup(n.id) is .Some(k) { "#$k" } else { "" }
+    let reference = n.is_reference() && n.state == .Open
+    let t = moment_for(n, media)
+    let again = n.state == .Open && !n.fixes.is_empty()
+    let state = if reference { "Reference focus" } else if again { "Needs work" } else { state_name(n.state) }
+    steps.push(Step { h: 22.0, piece: .Head { number, tone: if reference { .Plain } else if again { .Bad } else { app.tone_of(n.state) }, state, claimed: n.state == .Fixing, t, clock: ink.clock(t) } })
+    let shot = if n.shot is .Some(k) { "Shot $k" } else { "No film shot" }
+    steps.push(small_line(s, joined([shot, n.shot_name.clone(), day_words(s.room.local(n.at))]), w))
+    if covers(s, n, media, w) is .Some(step) { steps.push(step) }
+    if !media.no_after.is_empty() { steps.push(small_line(s, "No after image: ${media.no_after}", w)) }
+
+    let more = "more/${n.id}"
+    let open = s.room.open.contains(more)
+    let words = if n.text.trim().is_empty() { "(no words)" } else { n.text.trim().clone() }
+    let all = s.fonts.wrapped(words, w, app.BODY, 0)
+    let most: u64 = if n.state == .Done { 1 } else { SHORT }
+    let lines = if open || all.len() <= most { all.clone() } else { s.fonts.wrapped(words, w, app.BODY, most) }
+    let long = all.len() > most
+    steps.push(lines_step(lines, if n.state == .Done { .Soft } else { .Body }, .Some(.Visit { id: n.id.clone(), t })))
+    let tags = tags_of(s, n)
+    if !tags.is_empty() { steps.push(lines_step(s.fonts.wrapped(tags, w, app.SMALL, 2), .Small, .None)) }
+
+    let thread = n.thread()
+    history(s, mut steps, n, thread.prior, w)
+    if thread.ask is .Some(ask) {
+        steps.push(small_line(s, entry_line(s, "You asked", ask.at, .None, .None, ""), w))
+        steps.push(lines_step(s.fonts.wrapped(ask.text, w, app.BODY, if open { 0 } else { 4 }), .Body, .None))
+        if s.fonts.wrapped(ask.text, w, app.BODY, 0).len() > 4 { long = true }
+    }
+    if thread.fix is .Some(fix) {
+        let who = if fix.ask { if n.state == .Asking { "AI asks" } else { "AI asked" } } else if n.state == .Check { "AI says fixed" } else if n.state == .Done { "AI fixed" } else { "Previous AI fix" }
+        steps.push(small_line(s, entry_line(s, who, fix.at, .None, fix.worked, fix.checkpoint), w))
+        steps.push(lines_step(s.fonts.wrapped(fix.what, w, app.BODY, if open { 0 } else { 4 }), if fix.ask { .Strong } else { .Body }, .None))
+        if s.fonts.wrapped(fix.what, w, app.BODY, 0).len() > 4 { long = true }
+        if fix.review is .Some(review) {
+            steps.push(small_line(s, joined(["You gave ${review.rating}/10", review.label.clone()]), w))
+            if !review.text.is_empty() { steps.push(lines_step(s.fonts.wrapped(review.text, w, app.BODY, if open { 0 } else { 3 }), .Soft, .None)) }
+        }
+    }
+    if long { steps.push(lines_step([if open { "Show less" } else { "Show more" }], .Small, .Some(.Toggle { part: more }))) }
+    if n.feedback.rating > 0 || n.self_score().is_some() {
+        steps.push(small_line(s, joined([
+            if n.feedback.rating > 0 { "Your first score ${n.feedback.rating}/10" } else { "" }, if n.self_score() is .Some(x) { "AI’s own score $x/10" } else { "" }
+        ]), w))
+    }
+    if !n.learned.is_empty() {
+        steps.push(small_line(s, if n.remember == "all" { "Learned for every film" } else { "Learned for this film" }, w))
+        steps.push(lines_step(s.fonts.wrapped(n.learned, w, app.BODY, if open { 0 } else { 2 }), .Soft, .None))
+    }
+    if forms { form_steps(s, mut steps, n, w) }
+    let sum: f32 = CARD_IN * 2.0 - STEP_GAP + CARD_GAP
+    for step in steps { sum += step.h + STEP_GAP }
+    NoteRow { id: n.id.clone(), h: sum, steps }
+}
+
+/// What can be done with a note in its state.
+priv fn form_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32) {
+    if n.state == .Check { review_steps(s, mut steps, n, w) }
+    let place = "answer/${n.id}"
+    if n.state == .Asking || s.room.focus == place || s.room.words.contains(place) {
+        steps.push(Step { h: FIELD_H, piece: .Field { place: place.clone(), hint: if n.state == .Asking { "Your answer" } else { "What should be different?" }, act: .Answer { id: n.id.clone() } } })
+        steps.push(buttons_step(s, [Choice { label: "Send to AI", act: .SendAnswer { id: n.id.clone() } }], 1, w))
+    }
+    let id = n.id.clone()
+    let list: Vec<app.Choice> = []
+    if n.state == .Open && !n.is_reference() { list.push(Choice { label: "Done", act: .Done { id: id.clone() } }) }
+    if n.state == .Fixing { list.push(Choice { label: "Release", act: .Release { id: id.clone() } }) }
+    if n.state == .Open && !n.fixes.is_empty() && s.room.focus != place { list.push(Choice { label: "Add to it", act: .Answer { id: id.clone() } }) }
+    if n.state == .Done {
+        let next = match n.remember { "film" => "all", "all" => "", _ => "film" }
+        let label = match n.remember { "film" => "Remembered: this film", "all" => "Remembered: every film", _ => "Remember" }
+        list.push(Choice { label, act: .Remember { id: id.clone(), scope: next } })
+        list.push(Choice { label: "Reopen", act: .Reopen { id: id.clone() } })
+    } else { list.push(Choice { label: "Edit", act: .Edit { id: id.clone() } }) }
+    list.push(Choice { label: "Delete", act: .Delete { id } })
+    steps.push(buttons_step(s, list, 0, w))
+}
+
+priv fn group_row(part: str, title: str, side: str, shut: Option<bool>) -> app.NoteRow {
+    NoteRow { h: 38.0, steps: [Step { h: 38.0, piece: .Group { part: part.clone(), title: title.clone(), side: side.clone(), shut } }] }
+}
+
+priv fn empty_row(s: app.Model, text: str, w: f32) -> app.NoteRow {
+    let lines = s.fonts.wrapped(text, w - 24.0, app.BODY, 4)
+    NoteRow { h: lines.len().to_f32() * 19.0 + 32.0, steps: [lines_step(lines, .Soft, .None)] }
+}
+
+priv fn learned_in(s: app.Model, list: Vec<u64>) -> u64 {
+    let n: u64 = 0
+    for i in list { if !s.room.book.notes[i].learned.is_empty() { n += 1 } }
+    n
+}
+
+/// Every row of the list, `width` points wide.
+pub fn note_rows(s: app.Model, width: f32) -> Vec<app.NoteRow> {
+    let out: Vec<app.NoteRow> = []
+    let w = width - LIST_PAD * 2.0
+    let r: view room.Room = s.room
+    if !r.book.loaded { return out }
+    let forms = !(r.look is .Review { .. })
+    if r.list.order != .Usual {
+        // One order for all: no groups.
+        let all: Vec<u64> = []
+        for state in [notes.State.Check, .Asking, .Fixing, .Open, .Done] {
+            if r.list.tab.state() is .Some(only) && only != state { continue }
+            for reference in [false, true] { for i in r.group(state, reference) { all.push(i) } }
+        }
+        all.sort_by { (a: u64, b: u64) -> std.Ordering =>
+            let (x, y): (view notes.Note, view notes.Note) = (r.book.notes[a], r.book.notes[b])
+            match r.list.order { .FilmFirst | .Usual => x.t.cmp(y.t), .FilmLast => y.t.cmp(x.t), .OldFirst => x.at.cmp(y.at), .NewFirst => y.at.cmp(x.at) }
+        }
+        for i in all { out.push(note_row(s, i, w, forms)) }
+    } else {
+        let groups: Vec<(notes.State, bool, str)> = [
+            (.Check, false, "To check"), (.Asking, false, "AI asks"), (.Fixing, false, "Fixing"), (.Open, true, "Reference focus"), (.Open, false, "To fix"), (.Done, false, "Done")
+        ]
+        for g in groups {
+            if r.list.tab.state() is .Some(only) && only != g.0 { continue }
+            let list = r.group(g.0, g.1)
+            // Those on a reference that are not open stand with the others of their state.
+            if g.0 != .Open { for i in r.group(g.0, true) { list.push(i) } }
+            if list.is_empty() { continue }
+            let folds = g.0 == .Done && r.list.tab == .All
+            let shut = folds && !r.open.contains("Done")
+            let learned = if g.0 == .Done { learned_in(s, list) } else { 0 }
+            out.push(group_row(g.2, "${g.2} (${list.len()})", if learned > 0 { "$learned learned" } else { "" }, if folds { .Some(shut) } else { .None }))
+            if shut { continue }
+            for i in list { out.push(note_row(s, i, w, forms)) }
+        }
+    }
+    if out.is_empty() {
+        let why = if r.list.filter.count() > 0 { "No notes match these filters." } else {
+            match r.list.tab {
+                .All => if r.phone { "No notes yet. Tap the video, or Note, to add one." } else { "No notes yet. Click the video, draw on it, or press N to add one." }
+                .Check => "Nothing is waiting to be checked."
+                .Asking => "No question of the AI is waiting."
+                .Fixing => "No fix is in progress."
+                .Open => "Nothing is left to fix."
+                .Done => "Notes you approve land here."
+            }
+        }
+        out.push(empty_row(s, why, w))
+    }
+    out
+}

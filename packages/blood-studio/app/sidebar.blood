@@ -1,0 +1,124 @@
+/// Every folder there is, under a few headings, below what a person marked.
+namespace app
+
+const ROW_H: f32 = 28.0
+/// A row under a finger.
+const ROW_TOUCH_H: f32 = 44.0
+const SIDE_PAD: f32 = 10.0
+/// Kept free before every name, so that names line up whether or not a folder opens.
+const ARROW_W: f32 = 28.0
+const INDENT: f32 = 14.0
+const COUNT_W: f32 = 44.0
+
+priv fn count_text(mut v: ui.View<app.Msg>, look: app.Palette, on: bool, count: u64) {
+    v.text_box("count", if count == 0 { "" } else { app.counted(count) }, .Fixed(COUNT_W), .Fixed(16.0), if on { look.small_right_on } else { look.small_right })
+}
+
+priv fn list_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, h: f32, key: str, sign: str, label: str, count: u64, move scope: app.Scope) {
+    let on = s.scope == scope
+    v.row(key, ui.Box { h: .Fixed(h), align: .Center, pad: insets(0.0, 0.0, 10.0, 0.0), style: if on { look.row_on } else { look.row } }, |mut v| {
+        v.on_click(.Pick(move scope))
+        v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, label)
+        v.text_box("sign", sign, .Fixed(ARROW_W), .Fixed(18.0), look.sign)
+        v.text_box("label", label, .Fill, .Fixed(18.0), if on { look.strong } else { look.body })
+        count_text(mut v, look, on, count)
+    })
+}
+
+priv fn folder_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, h: f32, ix: u64) {
+    let folder: view app.Folder = s.folders[ix]
+    let on = s.scope is .Folder { path } && path == folder.path
+    let open = s.open.contains(folder.path)
+    let indent = folder.depth.to_f32() * INDENT
+    let room = app.SIDEBAR_W - SIDE_PAD * 2.0 - indent - ARROW_W - COUNT_W - 10.0
+    v.row_ix(ix, ui.Box { h: .Fixed(h), align: .Center, pad: insets(indent, 0.0, 10.0, 0.0), style: if on { look.row_on } else { look.row } }, |mut v| {
+        v.on_click(.Pick(.Folder { path: folder.path.clone() }))
+        v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, folder.title)
+        if folder.parent {
+            v.row("fold", ui.Box { w: .Fixed(ARROW_W), h: .Fill, align: .Center, style: look.quiet }, |mut v| {
+                v.on_click(.Fold(folder.path.clone()))
+                v.describe(0u8, if open { "Close ${folder.title}" } else { "Open ${folder.title}" })
+                v.text_box("arrow", if open { "▾" } else { "▸" }, .Fill, .Fixed(18.0), look.sign)
+            })
+        } else {
+            v.spacer("fold", .Fixed(ARROW_W), .Fill)
+        }
+        v.text_box("label", s.fonts.fitted(folder.title, room, if on { app.STRONG } else { app.BODY }), .Fill, .Fixed(18.0), if on { look.strong } else { look.body })
+        count_text(mut v, look, on, folder.count)
+    })
+}
+
+/// What the keyboard does, where it is always in sight.
+priv fn shortcuts(mut v: ui.View<app.Msg>, look: app.Palette) {
+    let keys: [(str, str); 3] = [("Search", "Ctrl K"), ("Next item", "← ↑ ↓ →"), ("Close", "Esc")]
+    v.rect("line over keys", ui.Box { h: .Fixed(1.0), style: look.line })
+    v.col("keys", ui.Box { pad: insets(SIDE_PAD + ARROW_W, 10.0, SIDE_PAD + 10.0, 12.0) }, |mut v| {
+        for (does, key) in keys {
+            v.row(does, ui.Box { h: .Fixed(20.0), align: .Center }, |mut v| {
+                v.text_box("does", does, .Fill, .Fixed(16.0), look.small)
+                v.text_box("key", key, .Fixed(72.0), .Fixed(16.0), look.small_right)
+            })
+        }
+    })
+}
+
+priv fn colours(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, h: f32) {
+    let label = if s.light { "Dark colours" } else { "Light colours" }
+    v.rect("line over colours", ui.Box { h: .Fixed(1.0), style: look.line })
+    v.row("colours", ui.Box { h: .Fixed(h + 12.0), align: .Center, pad: ui.Insets.xy(SIDE_PAD, 6.0) }, |mut v| {
+        v.row("switch", ui.Box { h: .Fixed(h), align: .Center, style: look.row }, |mut v| {
+            v.on_click(.ToggleLight)
+            v.describe(0u8, "Use ${if s.light { "dark" } else { "light" }} colours")
+            v.text_box("sign", "◐", .Fixed(ARROW_W), .Fixed(18.0), look.sign)
+            v.text_box("label", label, .Fill, .Fixed(18.0), look.body)
+        })
+    })
+}
+
+pub fn sidebar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: bool) {
+    let h = if touch { ROW_TOUCH_H } else { ROW_H }
+    v.col("side", ui.Box { w: .Fixed(app.SIDEBAR_W), h: .Fill, style: look.side }, |mut v| {
+        v.row("brand", ui.Box { h: .Fixed(app.BAR_H), align: .Center, pad: ui.Insets.xy(SIDE_PAD + ARROW_W, 0.0) }, |mut v| {
+            v.text_box("name", "Blood Studio", .Fill, .Fixed(20.0), look.name)
+        })
+        v.scroll("folders", ui.Box { h: .Fill, gap: 1.0, pad: insets(SIDE_PAD, 0.0, SIDE_PAD, 20.0) }, |mut v| {
+            let waiting: u64 = 0
+            for film in s.films.list { waiting += film.check + film.asking }
+            list_row(s, mut v, look, h, "films", "▶", "Films", waiting, .Films)
+            let all: u64 = 0
+            for i in 0..s.folders.len() { if s.folders[i].depth == 0 { all += s.folders[i].count } }
+            list_row(s, mut v, look, h, "all", "▦", "Everything", all, .All)
+            list_row(s, mut v, look, h, "favorites", "★", "Favourites", s.favorites, .Favorites)
+            list_row(s, mut v, look, h, "noted", "✎", "With my notes", s.noted, .Noted)
+            let section = ""
+            for i in app.unfolded(s.folders, s.open) {
+                let folder: view app.Folder = s.folders[i]
+                if folder.depth == 0 && folder.section != section {
+                    section = folder.section.clone()
+                    v.row(section, ui.Box { h: .Fixed(38.0), align: .End, pad: insets(ARROW_W, 0.0, 0.0, 6.0) }, |mut v| {
+                        v.text_box("title", section, .Fill, .Fixed(14.0), look.label)
+                    })
+                }
+                folder_row(s, mut v, look, h, i)
+            }
+        })
+        if !touch { shortcuts(mut v, look) }
+        colours(s, mut v, look, h)
+    })
+}
+
+/// The sidebar of a window too narrow for it, sliding in over the results from the left edge.
+pub fn drawer(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: bool) {
+    let out = v.spring("drawer", if s.drawer { 1.0 } else { 0.0 }, ui.motion.GLIDE)
+    if out <= 0.0 { return }
+    let scrim = app.scrim(mut v, out)
+    let edge = v.style(ui.Style { clip_children: true })
+    v.stack("drawer", ui.Box { w: .Fill, h: .Fill, style: scrim }, |mut v| {
+        v.describe_dialog()
+        if s.drawer { v.key(.Escape, ui.Mods {}, .ToggleDrawer) }
+        if s.drawer { outside(mut v, .ToggleDrawer) }
+        v.row("edge", ui.Box { w: .Fixed(app.SIDEBAR_W * out), h: .Fill, justify: .End, style: edge }, |mut v| {
+            app.sidebar(s, mut v, look, touch)
+        })
+    })
+}

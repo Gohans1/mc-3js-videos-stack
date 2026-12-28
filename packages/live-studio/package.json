@@ -10,8 +10,7 @@
     "./shutter": "./src/shutter.ts",
     "./lab": "./render/lab.ts",
     "./targets": "./render/target.ts",
-    "./src/live.mjs": "./src/live.mjs",
-    "./src/lite.mjs": "./src/lite.mjs"
+    "./src/live.mjs": "./src/live.mjs"
   },
   "blood-studio": {
     "tools": [

@@ -42,6 +42,7 @@ packages/live-studio/test/contact.test.mjs	keep	done	owner, 2026-12-27: Live Stu
 packages/live-studio/test/framecheck.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/frames.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/gain-keys-cue.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/init.test.mjs	keep	done	Live Studio stays as it is
 packages/live-studio/test/lens.test.ts	picture	done	
 packages/live-studio/test/lighting-budget.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/lighting-check-dp.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
@@ -55,6 +56,7 @@ packages/live-studio/test/order.test.mjs	keep	done	owner, 2026-12-27: Live Studi
 packages/live-studio/test/pops-filter.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/pops.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/ref-coverage.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-pipeline-wave18.test.ts	keep	done	tests of the full Live Studio, which stays; its parts about Lite are gone
 packages/live-studio/test/repeated-warnings.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/seen.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/sweep.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is

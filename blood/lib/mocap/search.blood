@@ -1,0 +1,226 @@
+/// `clips search`: clips by words, by how the body moves, or by Jev.
+namespace mocap
+
+const STILL_M: f64 = 0.3
+
+pub const POSTURES: [str; 7] = ["stand", "crouch", "kneel", "sitSeat", "sitFloor", "allFours", "lie"]
+
+pub const SEARCH_HELP: str = """
+    bun run clips search <words> [options]    the motion clips of vault/motion/catalog for a move (measured by bun run clips measure)
+
+      kneel pray --to stand                   words match a clip's name, its Mixamo keywords and the description written when
+                                              somebody checked it by eye
+      --from stand --to sitFloor --still --dur 1-6
+      scared --head                           a hand at the head for a while
+      --jev "he searches the floor with his hands for something hidden"
+                                              Jev reads every clip's description and ranks them by how well each acts the scene
+                                              out. Start here, unfiltered, so a wrong filter word cannot hide the right clip; add
+                                              filters (--has kneel) only to narrow a second pass. Paid when the free quota is spent
+      --timeline                              Jev reads the measured facts and the timeline too (about 5x the quota)
+
+      --from P, --to P, --has P               the posture at its start, at its end, somewhere in it:
+                                              stand crouch kneel sitSeat sitFloor allFours lie
+      --still, --moves                        stays within 0.3 m, goes further
+      --loop                                  the last frame meets the first
+      --dur A-B                               seconds
+      --energy A-B                            mean joint speed in deg/s (calm idle ~10, walk ~30, jump 200)
+      --head, --up, --ground                  a hand at the head, above it, on the floor
+      --bend                                  bends over on the feet (picking up, putting down)
+      --air no|yes                            off the floor (a jump, or lying or sitting on furniture): never, a while
+      --look N                                the head turns on the neck at least this many degrees
+      --mood M, --prop P, --style S           only clips checked by eye have them; bun run clips review --help lists the words
+      --fights                                keep weapons and fights, which are left out
+      --lib mixamo,ual1,ual2                  the libraries
+      -n N                                    how many to show (30)
+
+    Each line: ref, seconds, postures, travel (m to the left, m ahead), turn, hands, look, a loop mark. Tags corrected by eye
+    stand in for the measured ones; "(unchecked)": nobody has looked yet.
+    next: bun run render stills --lab clip=<ref> --entry lab/clip.ts, then bun run clips sheet
+    """
+
+const OPTIONS: [str; 22] = [
+    "--lib LIBS", "--from P", "--to P", "--has P", "--still", "--moves", "--loop", "--dur A-B", "--energy A-B", "--head", "--up", "--ground", "--bend", "--air no|yes"
+    "--look N", "--mood M", "--prop P", "--style S", "--fights", "--jev SCENE", "--timeline", "-n N"
+]
+
+pub struct Printed { out: str, err: str }
+
+priv struct Hit { clip: Clip, score: u64 = 0, share: Option<f64> = .None, fit: Option<f64> = .None }
+
+/// A word as it may stand in a text: from the start of a word, or as another form of it.
+priv struct Word { said: str, stem: str }
+
+priv fn is_letter(c: u8) -> bool { std.text.is_ascii_alnum(c) || c == '_' || c >= 128 }
+
+/// Whether a word of `text` starts with `said`.
+priv fn starts_a_word(text: str, said: str) -> bool {
+    let from: u64 = 0
+    loop {
+        let i = from + (text[from..].find(said) ?? return false)
+        if i == 0 || is_letter(text.byte(i - 1)) != is_letter(text.byte(i)) { return true }
+        from = i + 1
+        while from < text.len() && (text.byte(from) & 0xc0) == 0x80 { from += 1 }
+    }
+}
+
+/// `Walk_ForwardFast` as `walk forward fast`.
+priv fn plain_name(name: str) -> str {
+    let out = ""
+    let after_small = false
+    for c in name.chars() {
+        if after_small && c >= 'A' && c <= 'Z' { out.push(" ") }
+        out.push_char(std.text.Char(c))
+        after_small = c >= 'a' && c <= 'z'
+    }
+    std.text.lower(out.replace("_", " "))
+}
+
+/// What Mixamo files a clip under, by the first eight signs of its id.
+priv fn keywords(motion: str) -> Map<str, Vec<str>> needs { std.sys.Fs } {
+    let out: Map<str, Vec<str>> = Map.new()
+    for file in ["acting.tsv", "common.tsv"] {
+        for line in (files.read(js.path.resolve(motion, "mixamo/_tools/$file")) ?? "").lines() {
+            let parts = line.split("\t")
+            let id = js.text.take(parts[0], 8)
+            for i in 1..3 {
+                let word = std.text.lower(parts.get_cloned(i) ?? "")
+                if !(out.lookup(id) ?? []).contains(word) { out.push_entry(id.clone(), word) }
+            }
+        }
+    }
+    out
+}
+
+/// `1-6`
+priv fn span(option: str, said: Option<str>) -> Option<(f64, f64)> fails { args.Halt } {
+    let .Some(text) = said else { return .None }
+    let parts = text.split("-")
+    if parts.len() == 2 {
+        if py.float(parts[0]) is .Some(low) { if py.float(parts[1]) is .Some(high) { return .Some((low, high)) } }
+    }
+    fail stop("$option takes MIN-MAX, e.g. $option 1-6; got $text")
+}
+
+priv fn is_within(x: f64, range: Option<(f64, f64)>) -> bool { if range is .Some(r) { x >= r.0 && x <= r.1 } else { true } }
+
+/// The filters, as they were typed.
+priv struct Wish { given: args.Given, dur: Option<(f64, f64)>, energy: Option<(f64, f64)>, look: f64 }
+
+/// Whether the option was not typed, or its value is the clip's.
+priv fn Wish.agrees(w: Wish, option: str, own: Vec<str>) -> bool { if w.given.value(option) is .Some(said) { own.contains(said) } else { true } }
+
+priv fn Wish.takes(w: Wish, c: Clip) -> bool {
+    let g = w.given
+    for (option, key) in [("--head", "head"), ("--up", "up"), ("--ground", "ground"), ("--bend", "bend")] { if g.has(option) && !holds(c.row, key) { return false } }
+    if g.has("--still") && c.num("reach") >= STILL_M { return false }
+    if g.has("--moves") && c.num("reach") < STILL_M { return false }
+    if g.has("--loop") && !c.loops() { return false }
+    if g.value("--air") is .Some(said) { if holds(c.row, "air") != (said == "yes") { return false } }
+    is_within(c.num("dur"), w.dur) && is_within(c.num("energy"), w.energy) && c.num("look") >= w.look
+        && w.agrees("--from", [c.text("start")]) && w.agrees("--to", [c.text("end")]) && w.agrees("--has", c.seq)
+        && w.agrees("--mood", c.texts("mood")) && w.agrees("--prop", c.texts("prop")) && w.agrees("--style", c.texts("style"))
+}
+
+/// How well the words are met: 2 for each in the name or the description, 1 for each elsewhere; `None` when one is missing.
+priv fn score(c: Clip, words: Vec<Word>, tags: Vec<str>) -> Option<u64> {
+    let said = "${plain_name(c.name())} | ${std.text.lower(c.text("desc"))}"
+    let more = tags.clone()
+    more.append_move(c.texts("mood"))
+    more.append_move([prop.clone() for prop in c.texts("prop") if prop != "none"])
+    more.append_move(c.texts("style"))
+    let rest = std.text.join(more, " | ")
+    let (own, other) = (bm25.words(said), bm25.words(rest))
+    let out: u64 = 0
+    for w in words {
+        if starts_a_word(said, w.said) || own.contains(w.stem) { out += 2 } else if starts_a_word(rest, w.said) || other.contains(w.stem) { out += 1 } else { return .None }
+    }
+    .Some(out)
+}
+
+/// Still poses last, then the better match, a clip without a flaw, the shorter one.
+priv fn before(a: Hit, b: Hit) -> std.Ordering {
+    let (still, other) = (a.clip.num("dur") < 0.1, b.clip.num("dur") < 0.1)
+    if still != other { return if other { .Less } else { .Greater } }
+    if a.score != b.score { return if a.score > b.score { .Less } else { .Greater } }
+    if a.clip.flaw.is_empty() != b.clip.flaw.is_empty() { return if a.clip.flaw.is_empty() { .Less } else { .Greater } }
+    let (own, his) = (a.clip.num("dur"), b.clip.num("dur"))
+    if own < his { .Less } else if own > his { .Greater } else { .Equal }
+}
+
+priv fn Hit.line(h: Hit) -> str {
+    let c = h.clip
+    let out = ""
+    if h.share is .Some(share) { out.push("${py.fixed(share, 2)}  ") }
+    if h.fit is .Some(fit) { out.push("fits ${py.fixed(fit, 2)}  ") }
+    let travel = [js.json.shown(x) for x in js.json.list(js.json.get(c.row, "travel"))]
+    out.push("${c.id}  ${c.said("dur")}s  ${std.text.join(c.seq, ">")}  travel ${std.text.join(travel, ",")} turn ${c.said("turn")}  energy ${c.said("energy")} look ${c.said("look")}")
+    let hands = held(c.row)
+    if !hands.is_empty() { out.push("  $hands") }
+    if c.loops() { out.push("  LOOP") }
+    if !c.seen { out.push("  (unchecked)") }
+    out.push("\n")
+    if !c.text("desc").is_empty() {
+        let style = std.text.join(c.texts("style"), ", ")
+        out.push("      ${c.text("desc")}  [mood: ${std.text.join(c.texts("mood"), ", ")}; prop: ${std.text.join(c.texts("prop"), ", ")}${if style.is_empty() { "" } else { "; style: $style" }}]\n")
+    }
+    if !c.flaw.is_empty() { out.push("      FLAW: ${c.flaw}\n") }
+    out
+}
+
+/// Answers `clips search` with these words.
+pub fn search(v: vault.Vault, p: entries.Place, argv: Vec<str>, seconds: u64 = 180) -> Printed
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks, web.Net } fails { args.Halt }
+{
+    let g = args.read(args.Rules { help: SEARCH_HELP, options: [option.clone() for option in OPTIONS] }, argv)?
+    let most = args.number("-n", g.value("-n") ?? "30", args.Range { min: 1.0, whole: true })?.to_u64()
+    if g.value("--air") is .Some(said) { if said != "yes" && said != "no" { fail stop("--air is no or yes; got $said") } }
+    for option in ["--from", "--to", "--has"] {
+        if g.value(option) is .Some(said) { if !POSTURES.any({ own => own == said }) { fail stop("$option takes a posture: ${std.text.join([own.clone() for own in POSTURES], " ")}; got $said") } }
+    }
+    let look = if g.value("--look") is .Some(said) { args.number("--look", said, args.Range {})? } else { -1.7976931348623157e308 }
+    let w = Wish { dur: span("--dur", g.value("--dur"))?, energy: span("--energy", g.value("--energy"))?, look, given: g }
+    let g = w.given
+    let words = [Word { said: std.text.lower(word), stem: bm25.stem(std.text.lower(word)) } for word in g.words]
+    let tags = keywords(js.path.resolve(p.local, "motion"))
+    let fights = entries.fight_words(p) catch { entries.Broken { why } => fail stop(why) }
+    let hits: Vec<Hit> = []
+    for c in clips(p, (g.value("--lib") ?? "mixamo,ual1,ual2").split(","))? {
+        if !g.has("--fights") && entries.is_fight(c.id, fights) { continue }
+        let name = c.name()
+        let own: Vec<str> = if c.id.starts_with("mixamo/") && name.len() >= 8 { tags.lookup(name[name.len() - 8..]) ?? [] } else { [] }
+        if !w.takes(c) { continue }
+        if score(c, words, own) is .Some(points) { hits.push(Hit { clip: c.clone(), score: points }) }
+    }
+    hits.sort_by { (a: Hit, b: Hit) -> std.Ordering => before(a, b) }
+    let pool = hits.len()
+    let notes: Vec<str> = []
+    if g.value("--jev") is .Some(scene) {
+        if !hits.is_empty() {
+            let j = jev.open(v, jev.Options { seconds })
+            defer j.close()
+            let ranking = (try ranked(j, scene, hits, g.has("--timeline"), most, mut notes))
+            let told = j.notes()
+            told.append_move(notes)
+            notes = told
+            match ranking {
+                .Ok(best) => { hits = best.clone() },
+                .Err(jev.Stopped { code, why }) => { notes.push(why.clone()); fail args.Halt { code, err: "${std.text.join(notes, "\n")}\n" } },
+            }
+        }
+    }
+    let out = ""
+    for i in 0..std.num.min(hits.len(), most) { out.push(hits[i].line()) }
+    let of = if g.has("--jev") { ", Jev's final ranked ${hits.len()}" } else { "" }
+    notes.push("$pool match${if pool == 1 { "" } else { "es" }}$of${if hits.len() > most { ", first $most shown" } else { "" }}")
+    Printed { out, err: "${std.text.join(notes, "\n")}\n" }
+}
+
+test "words match from their start, in any form, and count more in the name" {
+    let row = std.json.Value.parse("{\"desc\":\"kneels, sweeps the floor\",\"mood\":[\"curious\"],\"prop\":[\"none\"]}")?
+    let c = Clip { id: "mixamo/Searching_FloorLow_0a1b2c3d", row, seq: [] }
+    let word: fn(str) -> Vec<Word> = { said => [Word { said: said.clone(), stem: bm25.stem(said) }] }
+    assert plain_name(c.name()) == "searching floor low 0a1b2c3d"
+    assert score(c, word("kneeling"), []) == Option.Some(2) && score(c, word("sear"), []) == Option.Some(2) && score(c, word("oor"), []).is_none()
+    assert score(c, word("curious"), []) == Option.Some(1) && score(c, word("none"), []).is_none() && score(c, word("look"), ["looking around"]) == Option.Some(1)
+    assert starts_a_word("a cửa gỗ", "gỗ") && !starts_a_word("xgỗ", "gỗ")
+}
