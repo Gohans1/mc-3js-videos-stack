@@ -23,22 +23,22 @@ test "a command that is still JavaScript runs in its folder and its exit code co
     }
 }
 
-/// `cmd.exe` stands in for each program: it takes any words and can say where it runs.
-test "parity runs in the film the caller is in, a repository command at the root" {
+/// `cmd.exe` stands in for each program: it takes any words and can say where it runs. A program whose name starts with c or k would not do: cmd reads the `/c` in its own path as the option.
+test "find runs in the film the caller is in, a repository command at the root" {
     provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-dispatch-")?
         defer box.close_quiet()
         let root = js.path.posix(box.path())
         let film = "$root/templates/real-film"
-        for dir in ["dist/bin", "templates/real-film/src", "blood/cmd/mc", "blood/cmd/parity", "blood/cmd/ledger"] { std.sys.Fs.make_dir_all("$root/$dir")? }
+        for dir in ["dist/bin", "templates/real-film/src", "blood/cmd/mc", "blood/cmd/find", "blood/cmd/media"] { std.sys.Fs.make_dir_all("$root/$dir")? }
         std.sys.write_text("$film/src/scene.ts", "")?
         std.sys.write_text("$film/package.json", "{\"scripts\":{\"pace\":\"../../dist/bin/mc.exe pace\"}}")?
-        for name in ["mc", "parity", "ledger"] {
+        for name in ["mc", "find", "media"] {
             let _ = std.sys.Fs.copy_file("${local("SystemRoot")}/System32/cmd.exe", "$root/dist/bin/$name.exe")?
             write_stamp(root, name, take_stamp(root, "blood/cmd/$name"))?
         }
-        for name in ["parity", "ledger"] { assert dispatch(root, "$film/src", name, ["/d", "/c", "echo.>$name.ran"])? == 0 }
-        assert std.sys.Fs.exists("$film/src/parity.ran")? && std.sys.Fs.exists("$root/ledger.ran")?
+        for name in ["find", "media"] { assert dispatch(root, "$film/src", name, ["/d", "/c", "echo.>$name.ran"])? == 0 }
+        assert std.sys.Fs.exists("$film/src/find.ran")? && std.sys.Fs.exists("$root/media.ran")?
     }
 }
 

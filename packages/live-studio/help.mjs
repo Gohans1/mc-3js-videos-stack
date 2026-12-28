@@ -341,11 +341,7 @@ for (const [title, cmds] of GROUPS) {
     );
   if (title === "Code" && !film)
     lines.push(
-      ...Object.entries({
-        "mc blood": "build, check, lint and test the Blood programs (dist\\bin\\mc.exe blood --help)",
-        "mc ledger": "what the WebGPU and Blood port does with every file (dist\\bin\\mc.exe ledger --help)",
-        "mc parity": "a command that moved to Blood beside the one it replaced (dist\\bin\\mc.exe parity --help)",
-      }).map(([k, about]) => `  ${k.padEnd(18)}${about}`),
+      `  ${"mc blood".padEnd(18)}build, check, lint and test the Blood programs (dist\\bin\\mc.exe blood --help)`,
     );
   if (lines.length) out.push(`${out.length ? "\n" : ""}${title}`, ...lines);
 }

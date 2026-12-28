@@ -4,9 +4,8 @@ namespace ci
 const HELP: str = """
     Run every repository check. It works from any folder.
       bun run ci
-    First builds the Blood programs, checks and tests the Blood code and checks the port ledger,
-    one after the other. Then runs lint, typecheck and test:parallel at once, including Studio
-    build tests.
+    First builds the Blood programs, then checks and tests the Blood code. After that it runs
+    lint, typecheck and test:parallel at once, including Studio build tests.
     It leaves out mc blood lint, which still has findings in Blood Studio.
     Reports all checks and exits nonzero if any fail. Requires the prepared test tools and vault.
     Use bun run test:parallel --help for native timing and shard options.
@@ -25,7 +24,7 @@ priv fn mc(root: str, line: str) -> Step {
 
 /// The programs are built first, because the JavaScript tests run them.
 priv fn steps(root: str) -> Vec<Step> {
-    [mc(root, "blood build"), mc(root, "blood check"), mc(root, "blood test"), mc(root, "ledger check"), scripts()]
+    [mc(root, "blood build"), mc(root, "blood check"), mc(root, "blood test"), scripts()]
 }
 
 /// Bun prints the three side by side and stops what they started when it ends.

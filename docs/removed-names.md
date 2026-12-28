@@ -1,20 +1,20 @@
 # Names that are gone
 
-On a computer with films made before the port, `dist/bin/mc.exe films:commands` shows which lines of their `package.json` change and `--write` changes them; the old text stays in `package.before-mc.json`. Its table is `blood/cmd/films_commands/moved.blood`: a removed program that films name gets a row there and here.
+On a computer with films made before the move to Blood, `dist/bin/mc.exe films:commands` shows which lines of their `package.json` change and `--write` changes them; the old text stays in `package.before-mc.json`. Its table is `blood/cmd/films_commands/moved.blood`: a removed program that films name gets a row there and here.
 
-Files outside the page that a film's `package.json` or a script could name before the port, and what does their work now. Names that film code imports in the page do not go (see the charter).
+Files outside the page that a film's `package.json` or a script could name before the move to Blood, and what does their work now. Names that film code imports in the page did not change.
 
 | Gone | Now | Who named it |
 | --- | --- | --- |
-| `packages/live-studio/skills.mjs` | `dist/bin/mc.exe skills` | the `skills` script of every film made before the port: `bun ../../packages/live-studio/skills.mjs`. Opening, playing and rendering do not use it, but `bun run skills` in such a film fails until its line is `../../dist/bin/mc.exe skills` |
-| `packages/live-studio/src/lite.mjs` | `dist/bin/mc.exe studio:lite` | imported as `live-studio/src/lite.mjs`; the `studio:lite` script of films made before the port. It opens Blood Studio on the film, one for all films, on port 8787 instead of one port for each film |
+| `packages/live-studio/skills.mjs` | `dist/bin/mc.exe skills` | the `skills` script of every film made before the move to Blood: `bun ../../packages/live-studio/skills.mjs`. Opening, playing and rendering do not use it, but `bun run skills` in such a film fails until its line is `../../dist/bin/mc.exe skills` |
+| `packages/live-studio/src/lite.mjs` | `dist/bin/mc.exe studio:lite` | imported as `live-studio/src/lite.mjs`; the `studio:lite` script of films made before the move to Blood. It opens Blood Studio on the film, one for all films, on port 8787 instead of one port for each film |
 | `scripts/ci.mjs` | `dist/bin/mc.exe ci` | only the root `package.json` |
 | `packages/real-actor/scripts/render-preview-dance.ts` | `dist/bin/mc.exe dance:render` | a script of the film `fortnite-dances-preview` |
 | `packages/real-actor/scripts/save-preview-catalog.ts` | `dist/bin/mc.exe dance:save` | a script of the film `fortnite-dances-preview` |
 | `packages/real-actor/scripts/use-preview-dance.ts` | `dist/bin/mc.exe dance:use` | a script of the film `fortnite-dances-preview` |
-| `scripts/asset-search.ts` | `dist/bin/mc.exe assets:semantic` | the `assets:semantic` script of films made before the port: `bun ../../scripts/asset-search.ts`. Opening, playing and rendering do not use it, but `bun run assets:semantic` in such a film fails until its line is `../../dist/bin/mc.exe assets:semantic` |
+| `scripts/asset-search.ts` | `dist/bin/mc.exe assets:semantic` | the `assets:semantic` script of films made before the move to Blood: `bun ../../scripts/asset-search.ts`. Opening, playing and rendering do not use it, but `bun run assets:semantic` in such a film fails until its line is `../../dist/bin/mc.exe assets:semantic` |
 | `scripts/openfilm.mjs` | `dist/bin/mc.exe fetch:openfilm` | only the root `package.json` |
-| `scripts/real-asset.ts` | `dist/bin/mc.exe real-asset` | the `real-asset` script of films made before the port: `bun ../../scripts/real-asset.ts`. Opening, playing and rendering do not use it, but `bun run real-asset` in such a film fails until its line is `../../dist/bin/mc.exe real-asset` |
+| `scripts/real-asset.ts` | `dist/bin/mc.exe real-asset` | the `real-asset` script of films made before the move to Blood: `bun ../../scripts/real-asset.ts`. Opening, playing and rendering do not use it, but `bun run real-asset` in such a film fails until its line is `../../dist/bin/mc.exe real-asset` |
 | `scripts/real-cast.ts` | `dist/bin/mc.exe real-cast` | the `real-cast` script of the same films, in the same way |
 | `scripts/baku.ts` | `dist/bin/mc.exe baku` | the `baku` script of the same films, in the same way |
 | `scripts/tools/bake-map.py` | `dist/bin/mc.exe tools:map` | the `tools:map` script of the same films: `python ../../scripts/tools/bake-map.py` |
@@ -28,22 +28,22 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/new_film.ts` | `dist/bin/mc.exe new-film` | only the root `package.json`; without `--template`, a new film is always the photoreal one |
 | `scripts/comments.mjs` | `dist/bin/mc.exe comments` | only the root `package.json` |
 | `scripts/test-guard.mjs` | `dist/bin/mc.exe test:guard` | only the root `package.json` |
-| `scripts/gap.ts` | `dist/bin/mc.exe gap` | the `gap` script of films made before the port |
-| `scripts/media.mjs` | `dist/bin/mc.exe media` | the `media` script of films made before the port |
-| `scripts/shader.ts` | `dist/bin/mc.exe shader` | the `shader` script of films made before the port |
-| `scripts/sound/get_sfx.py` | `dist/bin/mc.exe sfx:get` | the `sfx:get` script of films made before the port |
-| `scripts/timeline_fmt.ts` | `dist/bin/mc.exe timeline:fmt` | the `timeline:fmt` script of films made before the port |
-| `scripts/voice/align.ts` | `dist/bin/mc.exe voice:align` | the `voice:align` script of films made before the port |
-| `scripts/voice/gen.ts` | `dist/bin/mc.exe voice:gen` | the `voice:gen` script of films made before the port |
-| `scripts/voice/lips.ts` | `dist/bin/mc.exe voice:lips` | the `voice:lips` script of films made before the port |
-| `scripts/voice/tighten.py` | `dist/bin/mc.exe voice:tighten` | the `voice:tighten` script of films made before the port |
-| `scripts/review/deliver.py` | `dist/bin/mc.exe deliver` | the `deliver` script of films made before the port |
-| `scripts/review/pace.ts` | `dist/bin/mc.exe pace` | the `pace` script of films made before the port |
-| `scripts/review/reference.mjs` | `dist/bin/mc.exe reference` | the `reference` script of films made before the port |
-| `scripts/review/scenes.py` | `dist/bin/mc.exe scenes` | the `scenes` script of films made before the port |
-| `scripts/review/sheet.py` | `dist/bin/mc.exe sheet` | the `sheet` script of films made before the port |
-| `scripts/sound/listen.py` | `dist/bin/mc.exe listen` | the `listen` script of films made before the port |
-| `scripts/sound/mix.py` | `dist/bin/mc.exe mix` | the `mix` script of films made before the port |
+| `scripts/gap.ts` | `dist/bin/mc.exe gap` | the `gap` script of films made before the move to Blood |
+| `scripts/media.mjs` | `dist/bin/mc.exe media` | the `media` script of films made before the move to Blood |
+| `scripts/shader.ts` | `dist/bin/mc.exe shader` | the `shader` script of films made before the move to Blood |
+| `scripts/sound/get_sfx.py` | `dist/bin/mc.exe sfx:get` | the `sfx:get` script of films made before the move to Blood |
+| `scripts/timeline_fmt.ts` | `dist/bin/mc.exe timeline:fmt` | the `timeline:fmt` script of films made before the move to Blood |
+| `scripts/voice/align.ts` | `dist/bin/mc.exe voice:align` | the `voice:align` script of films made before the move to Blood |
+| `scripts/voice/gen.ts` | `dist/bin/mc.exe voice:gen` | the `voice:gen` script of films made before the move to Blood |
+| `scripts/voice/lips.ts` | `dist/bin/mc.exe voice:lips` | the `voice:lips` script of films made before the move to Blood |
+| `scripts/voice/tighten.py` | `dist/bin/mc.exe voice:tighten` | the `voice:tighten` script of films made before the move to Blood |
+| `scripts/review/deliver.py` | `dist/bin/mc.exe deliver` | the `deliver` script of films made before the move to Blood |
+| `scripts/review/pace.ts` | `dist/bin/mc.exe pace` | the `pace` script of films made before the move to Blood |
+| `scripts/review/reference.mjs` | `dist/bin/mc.exe reference` | the `reference` script of films made before the move to Blood |
+| `scripts/review/scenes.py` | `dist/bin/mc.exe scenes` | the `scenes` script of films made before the move to Blood |
+| `scripts/review/sheet.py` | `dist/bin/mc.exe sheet` | the `sheet` script of films made before the move to Blood |
+| `scripts/sound/listen.py` | `dist/bin/mc.exe listen` | the `listen` script of films made before the move to Blood |
+| `scripts/sound/mix.py` | `dist/bin/mc.exe mix` | the `mix` script of films made before the move to Blood |
 | `scripts/setup.mjs` | `dist/bin/mc.exe setup` | only the root `package.json`; it always sets up the photoreal computer, so `--profile` is gone |
 | `scripts/setup_check.ts` | `dist/bin/mc.exe setup:check` | only the root `package.json`; it always sets up the photoreal computer, so `--profile` is gone |
 | `scripts/setup_chrome.ts` | `dist/bin/mc.exe setup:chrome` | only the root `package.json` |

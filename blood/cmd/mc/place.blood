@@ -39,7 +39,7 @@ test "a film's commands run in the film, from any folder of it, and the others a
         for here in ["C:\\r\\films\\one", "C:\\r\\films\\one\\src\\shots"] {
             assert place("C:/r", here, "pace", true)? == "C:\\r\\films\\one"
             assert place("C:/r", here, "ci", true)? == "C:/r"
-            assert place("C:/r", here, "ledger", true)? == "C:/r"
+            assert place("C:/r", here, "comments", true)? == "C:/r"
         }
         assert place("C:/r", "C:\\r\\films", "pace", true)? == "C:/r"
         assert place("C:/r", "D:\\", "ci", false)? == "C:/r" && place("C:/r", "D:\\", "sheet", true)? == "D:\\"

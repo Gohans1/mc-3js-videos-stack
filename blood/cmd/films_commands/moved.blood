@@ -1,6 +1,6 @@
 /// The programs that films name in their `package.json` and that are gone, and the command that
 /// does their work. Removing such a program adds its row here and its line in
-/// `docs/port/removed-names.md`.
+/// `docs/removed-names.md`.
 namespace films_commands
 
 priv struct Moved {
@@ -112,7 +112,7 @@ test "a call becomes the command and keeps its words" {
 test "every row is gone from the repository and written down for film makers" {
     provide { std.sys.Host } {
         let root = repo.root()?
-        let book = files.read(js.path.resolve(root, "docs/port/removed-names.md"))?
+        let book = files.read(js.path.resolve(root, "docs/removed-names.md"))?
         let rows = moved()
         for i in 0..rows.len() {
             assert i == 0 || rows[i - 1].old < rows[i].old
