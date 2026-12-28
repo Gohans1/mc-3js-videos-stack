@@ -30,7 +30,7 @@ test "whole output, --json, help, texts and other commands go through" {
         "bun run check --json | head -n 5", "bun run find --help | head -n 10", "bun run check -h | tail -n 5", "bun run render help | head -n 10"
         "F=\"$${q#*|}\"; bun run check", "F=\"$${q%|*}\" && bun run find rock", "bun.exe --cwd films/demo run check"
         "mc check", "mc check --json | head", "mc render --help | head", "mc skills list | head", "mc blood check | tail -5"
-        "mc gap check --at 3 | head", "mc comments list | grep check", "xmc check | head", "echo mc check | head"
+        "mc clips check --at 3 | head", "mc comments list | grep check", "xmc check | head", "echo mc check | head"
         "bun run new-film my-short | tee setup.log", "bun run new-film my-short > scaffold.log", "dist/bin/mc.exe new-film my-short | head"
         "python - <<'PY'\r\nbun run find door | head\r\nPY", "python3 - <<\"EOF\"\r\nbun run render stills | tail\r\nEOF\r\n"
     ], "Bash")
