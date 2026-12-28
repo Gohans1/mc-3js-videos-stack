@@ -29,9 +29,13 @@ fn smaaWalk(edges: texture_2d<f32>, edgesSampler: sampler, search: texture_2d<f3
   return dot(at, axis) - way * px * (3.25 - extra);
 }
 
-fn smaaArea(area: texture_2d<f32>, areaSampler: sampler, away: vec2f, crossing: vec2f) -> vec2f {
-  let cell = 16.0 * round(4.0 * crossing) + sqrt(away);
-  return textureSampleLevel(area, areaSampler, (cell + 0.5) / vec2f(160.0, 560.0), 0.0).rg;
+fn smaaArea(area: texture_2d<f32>, away: vec2f, crossing: vec2f) -> vec2f {
+  let cell = 16.0 * round(4.0 * crossing) + sqrt(round(away));
+  let part = fract(cell);
+  let at = vec2i(cell);
+  let near = mix(textureLoad(area, at, 0).rg, textureLoad(area, at + vec2i(1, 0), 0).rg, part.x);
+  let far = mix(textureLoad(area, at + vec2i(0, 1), 0).rg, textureLoad(area, at + vec2i(1, 1), 0).rg, part.x);
+  return mix(near, far, part.y);
 }
 
 fn smaaContrast(a: vec3f, b: vec3f) -> f32 {
@@ -62,7 +66,7 @@ const weigh = screenShader(
   "smaaWeights",
   `
   let at = vec2f(uv.x, 1.0 - uv.y);
-  let edge = textureSampleLevel(source, sourceSampler, at, 0.0).rg;
+  let edge = textureLoad(source, vec2i(at / texel), 0).rg;
   let across = at.xyxy + texel.xyxy * vec4f(-0.25, -0.125, 1.25, -0.125);
   let down = at.xyxy + texel.xyxy * vec4f(-0.125, -0.25, -0.125, 1.25);
   let ends = vec4f(across.xz, down.yw) + texel.xxyy * vec4f(-16.0, 16.0, -16.0, 16.0);
@@ -72,7 +76,7 @@ const weigh = screenShader(
     let b = smaaWalk(source, sourceSampler, uSearch, across.zw, ends.y, texel.x, 1.0, false);
     let first = textureSampleLevel(source, sourceSampler, vec2f(a, down.y), 0.0).r;
     let last = textureSampleLevel(source, sourceSampler, vec2f(b + texel.x, down.y), 0.0).r;
-    let far = smaaArea(uArea, uAreaSampler, abs(vec2f(a, b) - at.x) / texel.x, vec2f(first, last));
+    let far = smaaArea(uArea, abs(vec2f(a, b) - at.x) / texel.x, vec2f(first, last));
     weights = vec4f(far, weights.ba);
   }
   if (edge.r > 0.0) {
@@ -80,7 +84,7 @@ const weigh = screenShader(
     let b = smaaWalk(source, sourceSampler, uSearch, down.zw, ends.w, texel.y, 1.0, true);
     let first = textureSampleLevel(source, sourceSampler, vec2f(across.x, a), 0.0).g;
     let last = textureSampleLevel(source, sourceSampler, vec2f(across.x, b + texel.y), 0.0).g;
-    let far = smaaArea(uArea, uAreaSampler, abs(vec2f(a, b) - at.y) / texel.y, vec2f(first, last));
+    let far = smaaArea(uArea, abs(vec2f(a, b) - at.y) / texel.y, vec2f(first, last));
     weights = vec4f(weights.rg, far);
   }
   return weights;
@@ -91,11 +95,13 @@ const weigh = screenShader(
 const blendEdges = screenShader(
   "smaaBlend",
   `
-  let own = tap(uWeights, uWeightsSampler, uv);
+  let cell = vec2i(vec2f(uv.x, 1.0 - uv.y) / texel);
+  let last = vec2i(textureDimensions(uWeights)) - 1;
+  let own = textureLoad(uWeights, cell, 0);
   let left = own.b;
   let top = own.r;
-  let right = tap(uWeights, uWeightsSampler, uv + vec2f(texel.x, 0.0)).a;
-  let bottom = tap(uWeights, uWeightsSampler, uv - vec2f(0.0, texel.y)).g;
+  let right = textureLoad(uWeights, min(cell + vec2i(1, 0), last), 0).a;
+  let bottom = textureLoad(uWeights, min(cell + vec2i(0, 1), last), 0).g;
   if (left + top + right + bottom < 1e-5) { return color; }
   var toward = vec2f(select(-left, right, right > left), select(top, -bottom, bottom > top));
   if (abs(toward.x) > abs(toward.y)) { toward.y = 0.0; } else { toward.x = 0.0; }
@@ -104,13 +110,13 @@ const blendEdges = screenShader(
 `,
 );
 
-async function table(name: string, source: string, filter: THREE.MagnificationTextureFilter) {
+async function table(name: string, source: string) {
   const image = new Image();
   image.src = source;
   await image.decode();
   const made: THREE.Texture = new THREE.Texture(image);
   made.name = name;
-  made.minFilter = made.magFilter = filter;
+  made.minFilter = made.magFilter = THREE.NearestFilter;
   made.generateMipmaps = false;
   made.flipY = false;
   made.needsUpdate = true;
@@ -130,8 +136,8 @@ export class SmaaEffect extends LitEffect {
 
   async ready(): Promise<void> {
     const [area, search] = await Promise.all([
-      table("SMAA area", SMAA_AREA, THREE.LinearFilter),
-      table("SMAA search", SMAA_SEARCH, THREE.NearestFilter),
+      table("SMAA area", SMAA_AREA),
+      table("SMAA search", SMAA_SEARCH),
     ]);
     this.#area.value = area;
     this.#search.value = search;

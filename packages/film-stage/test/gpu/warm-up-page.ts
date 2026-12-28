@@ -119,8 +119,7 @@ async function onceWorld() {
   let calls = 0;
   const paint = (target: THREE.RenderTarget, value: number) => {
     level.value = value;
-    renderer.setRenderTarget(target);
-    flat.render(renderer);
+    renderer.drawScene(flat, flat.camera, target);
     renderer.setRenderTarget(null);
   };
   const draw = () => {

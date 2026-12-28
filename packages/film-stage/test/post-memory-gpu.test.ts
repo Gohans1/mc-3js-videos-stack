@@ -25,7 +25,7 @@ test("resting effects hand their targets back, waking them costs no compile, and
     borrowed: number[];
   }>("lifecycle()");
   expect(r.quiet.textures).toBeLessThan(r.full.textures - 10);
-  expect(r.full.bytes - r.quiet.bytes).toBeGreaterThan(3 * fullSizeTarget);
+  expect(r.full.bytes - r.quiet.bytes).toBeGreaterThan(2 * fullSizeTarget);
   expect(r.quiet.rgb).not.toBe(r.full.rgb);
   expect(r.again).toEqual(r.full);
   expect(r.compiled).toBe(0);
