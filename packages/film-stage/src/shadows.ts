@@ -1,22 +1,27 @@
-import * as THREE from "three";
-import { CSM, type CSMMode } from "three/addons/csm/CSM.js";
-
+import { CSMShadowNode, type CSMShadowNodeMode } from "three/addons/csm/CSMShadowNode.js";
 import {
-  type LightingRig,
-  reapplyShareSkyLightShaderPatchIfActive,
-  resizeShadowWindow,
-  shareSkyLight,
-  unshareSkyLight,
-} from "./lights";
+  context,
+  float,
+  Fn,
+  PointShadowFilter,
+  reference,
+  screenCoordinate,
+  texture,
+  vec2,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
+
+import { type LightingRig, resizeShadowWindow, shareSunLight } from "./lights";
 import type { Vec3 } from "./lights-meta";
-import { addMaterialHook, type MaterialHookHandle } from "./material-hooks";
+import type { NodeOf } from "./material-hooks";
+import { wgslLibrary } from "./wgsl-library";
 
 export type ShadowVec3Like = Vec3 | THREE.Vector3;
 
 export interface CascadedSunOptions {
   cascades?: number;
   maxFar?: number;
-  mode?: CSMMode;
+  mode?: CSMShadowNodeMode;
   customSplitsCallback?: (
     cascades: number,
     cameraNear: number,
@@ -38,17 +43,14 @@ export interface CascadedSunOptions {
 }
 
 export interface CascadedSunHandle {
-  csm: CSM;
-  lights: THREE.DirectionalLight[];
+  csm: CSMShadowNode;
+  light: THREE.DirectionalLight;
   cascades: number;
-  setupMaterial: (material: THREE.Material) => void;
-  setupScene: (root?: THREE.Object3D) => number;
   setDirection: (dir: ShadowVec3Like) => void;
   setSunDirection: (sunDir: ShadowVec3Like) => void;
   setColor: (color: THREE.ColorRepresentation) => void;
   setIntensity: (intensity: number) => void;
   updateFrustums: () => void;
-  update: () => void;
   dispose: () => void;
 }
 
@@ -57,16 +59,17 @@ export interface StablePCFOptions {
   radiusScale?: number;
 }
 
-export interface StablePCFHandle {
-  readonly samples: number;
-  readonly radiusScale: number;
-  isInstalled: () => boolean;
+export interface ShadowFilterHandle {
+  readonly active: boolean;
   uninstall: () => void;
 }
 
+export interface StablePCFHandle extends ShadowFilterHandle {
+  readonly samples: number;
+  readonly radiusScale: number;
+}
+
 export interface PCSSOptions {
-  renderer?: THREE.WebGLRenderer;
-  autoSwitchShadowMapType?: boolean;
   lightSize?: number;
   blockerSamples?: number;
   pcfSamples?: number;
@@ -74,17 +77,10 @@ export interface PCSSOptions {
   maxPenumbra?: number;
 }
 
-export interface PCSSHandle {
+export interface PCSSHandle extends ShadowFilterHandle {
   readonly lightSize: number;
   readonly blockerSamples: number;
   readonly pcfSamples: number;
-  isEnabled: () => boolean;
-  disable: () => void;
-}
-
-export interface PCSSValidation {
-  valid: boolean;
-  reason?: string;
 }
 
 export type ShadowCastingLight = THREE.DirectionalLight | THREE.SpotLight | THREE.PointLight;
@@ -150,10 +146,11 @@ const _corners = Array.from({ length: 8 }, () => new THREE.Vector3());
 
 function viewSliceSphere(camera: THREE.PerspectiveCamera, reach: number): number {
   const inverse = camera.projectionMatrixInverse;
+  const nearDepth = camera.coordinateSystem === THREE.WebGPUCoordinateSystem ? 0 : -1;
   for (let i = 0; i < 4; i++) {
     const x = i & 1 ? 1 : -1;
     const y = i & 2 ? 1 : -1;
-    const near = _corners[i]!.set(x, y, -1).applyMatrix4(inverse);
+    const near = _corners[i]!.set(x, y, nearDepth).applyMatrix4(inverse);
     const far = _corners[i + 4]!.set(x, y, 1).applyMatrix4(inverse);
     far.lerpVectors(near, far, (reach - camera.near) / (camera.far - camera.near));
   }
@@ -250,166 +247,105 @@ export function followSunShadow(
   snapShadowCamera(key);
 }
 
-const ORIGINAL_LIGHTS_FRAGMENT_BEGIN = THREE.ShaderChunk.lights_fragment_begin;
-const ORIGINAL_LIGHTS_PARS_BEGIN = THREE.ShaderChunk.lights_pars_begin;
-let activeCsmCount = 0;
-let csmHookSeq = 0;
-
-const ORIGINAL_SHADOWMAP_PARS_FRAGMENT = THREE.ShaderChunk.shadowmap_pars_fragment;
-
-interface StablePCFConfig {
-  samples: number;
-  radiusScale: number;
+interface ShadowSample {
+  depthTexture: THREE.DepthTexture;
+  shadow: THREE.LightShadow;
+  shadowCoord?: NodeOf<"vec3">;
 }
 
-interface PCSSConfig {
-  lightSize: number;
-  blockerSamples: number;
-  pcfSamples: number;
-  minPenumbra: number;
-  maxPenumbra: number;
+type ShadowFilter = (sample: ShadowSample) => THREE.Node;
+
+const filters = wgslLibrary(`
+fn fsShadowTurn(pixel: vec2f) -> f32 {
+  return 6.283185307179586 * fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715))));
 }
 
-let activeStablePcf: StablePCFConfig | null = null;
-let activePcss: PCSSConfig | null = null;
-
-const GLSL_SHADOW_PCG_HELPERS = `
-float fsShadowIgn( vec2 p ) {
-  return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) );
-}
-vec2 fsShadowVogelDisk( int sampleIndex, int samplesCount, float phi ) {
-  const float goldenAngle = 2.399963229728653;
-  float r = sqrt( ( float( sampleIndex ) + 0.5 ) / float( samplesCount ) );
-  float theta = float( sampleIndex ) * goldenAngle + phi;
-  return vec2( cos( theta ), sin( theta ) ) * r;
-}
-`;
-
-function buildStablePcfFunction(cfg: StablePCFConfig): string {
-  const n = cfg.samples;
-  const rScale = cfg.radiusScale.toFixed(4);
-  return `
-${GLSL_SHADOW_PCG_HELPERS}
-float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
-  float shadow = 1.0;
-  shadowCoord.xyz /= shadowCoord.w;
-  #ifdef USE_REVERSED_DEPTH_BUFFER
-    shadowCoord.z -= shadowBias;
-  #else
-    shadowCoord.z += shadowBias;
-  #endif
-  bool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;
-  bool frustumTest = inFrustum && shadowCoord.z <= 1.0;
-  if ( frustumTest ) {
-    vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
-    vec2 radius = shadowRadius * ${rScale} * texelSize;
-    float phi = fsShadowIgn( gl_FragCoord.xy ) * 6.283185307179586;
-    float sum = 0.0;
-    for ( int i = 0; i < ${n}; i ++ ) {
-      vec2 offset = fsShadowVogelDisk( i, ${n}, phi ) * radius;
-      sum += texture( shadowMap, vec3( shadowCoord.xy + offset, shadowCoord.z ) );
-    }
-    shadow = sum * ${(1 / n).toFixed(6)};
-  }
-  return mix( 1.0, shadow, shadowIntensity );
-}
-`;
+fn fsShadowDisk(i: f32, count: f32, turn: f32) -> vec2f {
+  let angle = i * 2.399963229728653 + turn;
+  return vec2f(cos(angle), sin(angle)) * sqrt((i + 0.5) / count);
 }
 
-function buildPcssFunction(cfg: PCSSConfig): string {
-  const bSamples = cfg.blockerSamples;
-  const pSamples = cfg.pcfSamples;
-  const lightSize = cfg.lightSize.toFixed(6);
-  const minPenumbra = cfg.minPenumbra.toFixed(6);
-  const maxPenumbra = cfg.maxPenumbra.toFixed(6);
-  return `
-${GLSL_SHADOW_PCG_HELPERS}
-float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
-  float shadow = 1.0;
-  shadowCoord.xyz /= shadowCoord.w;
-  #ifdef USE_REVERSED_DEPTH_BUFFER
-    shadowCoord.z -= shadowBias;
-  #else
-    shadowCoord.z += shadowBias;
-  #endif
-  bool inFrustum = shadowCoord.x >= 0.0 && shadowCoord.x <= 1.0 && shadowCoord.y >= 0.0 && shadowCoord.y <= 1.0;
-  bool frustumTest = inFrustum && shadowCoord.z <= 1.0;
-  if ( frustumTest ) {
-    float receiverDepth = shadowCoord.z;
-    float phi = fsShadowIgn( gl_FragCoord.xy ) * 6.283185307179586;
-    float radiusMul = max( shadowRadius, 0.25 );
-    float lightWidth = ${lightSize} * radiusMul;
-    float searchRadius = clamp( lightWidth, ${minPenumbra}, ${maxPenumbra} );
-    float blockerSum = 0.0;
-    int blockers = 0;
-    for ( int i = 0; i < ${bSamples}; i ++ ) {
-      vec2 sampleUV = shadowCoord.xy + fsShadowVogelDisk( i, ${bSamples}, phi ) * searchRadius;
-      float d = texture2D( shadowMap, sampleUV ).r;
-      #ifdef USE_REVERSED_DEPTH_BUFFER
-        if ( d > receiverDepth && d > 0.0 ) {
-          blockerSum += d;
-          blockers ++;
-        }
-      #else
-        if ( d < receiverDepth && d < 1.0 ) {
-          blockerSum += d;
-          blockers ++;
-        }
-      #endif
-    }
-    if ( blockers == 0 ) {
-      shadow = 1.0;
-    } else {
-      float avgBlocker = blockerSum / float( blockers );
-      #ifdef USE_REVERSED_DEPTH_BUFFER
-        float penumbraRatio = max( avgBlocker - receiverDepth, 0.0 ) / max( 1.0 - avgBlocker, 0.0001 );
-      #else
-        float penumbraRatio = max( receiverDepth - avgBlocker, 0.0 ) / max( avgBlocker, 0.0001 );
-      #endif
-      float filterRadius = clamp( penumbraRatio * lightWidth, ${minPenumbra}, ${maxPenumbra} );
-      float pcfSum = 0.0;
-      for ( int i = 0; i < ${pSamples}; i ++ ) {
-        vec2 sampleUV = shadowCoord.xy + fsShadowVogelDisk( i, ${pSamples}, phi ) * filterRadius;
-        float d = texture2D( shadowMap, sampleUV ).r;
-        #ifdef USE_REVERSED_DEPTH_BUFFER
-          pcfSum += step( d, receiverDepth );
-        #else
-          pcfSum += step( receiverDepth, d );
-        #endif
-      }
-      shadow = pcfSum * ${(1 / pSamples).toFixed(6)};
+fn fsShadowDepth(map: texture_depth_2d, at: vec2f) -> f32 {
+  let size = vec2i(textureDimensions(map));
+  return textureLoad(map, clamp(vec2i(floor(at * vec2f(size))), vec2i(0), size - vec2i(1)), 0);
+}
+
+fn fsPcss(map: texture_depth_2d, at: vec3f, pixel: vec2f, radius: f32, lightSize: f32, counts: vec2f, penumbra: vec2f) -> f32 {
+  let turn = fsShadowTurn(pixel);
+  let lightWidth = lightSize * max(radius, 0.25);
+  let search = clamp(lightWidth, penumbra.x, penumbra.y);
+  var blockerSum = 0.0;
+  var blockers = 0.0;
+  for (var i = 0.0; i < counts.x; i += 1.0) {
+    let depth = fsShadowDepth(map, at.xy + fsShadowDisk(i, counts.x, turn) * search);
+    if (depth < at.z && depth < 1.0) {
+      blockerSum += depth;
+      blockers += 1.0;
     }
   }
-  return mix( 1.0, shadow, shadowIntensity );
-}
-`;
-}
-
-const PCF_GET_SHADOW_RE =
-  /(#if defined\(\s*SHADOWMAP_TYPE_PCF\s*\)\s*)float getShadow\s*\(\s*sampler2DShadow[\s\S]*?return mix\(\s*1\.0,\s*shadow,\s*shadowIntensity\s*\);\s*\}/;
-
-const BASIC_GET_SHADOW_RE =
-  /(#else(?:\s*\/\/[^\n]*)?\s*)float getShadow\s*\(\s*sampler2D\s+shadowMap[\s\S]*?return mix\(\s*1\.0,\s*shadow,\s*shadowIntensity\s*\);\s*\}/;
-
-function applyShadowChunkPatches(): void {
-  let chunk = ORIGINAL_SHADOWMAP_PARS_FRAGMENT;
-  if (activeStablePcf) {
-    if (!PCF_GET_SHADOW_RE.test(chunk)) {
-      throw new Error(
-        "installStablePCF: unable to locate SHADOWMAP_TYPE_PCF getShadow in ShaderChunk.shadowmap_pars_fragment",
-      );
-    }
-    chunk = chunk.replace(PCF_GET_SHADOW_RE, `$1${buildStablePcfFunction(activeStablePcf)}`);
+  if (blockers == 0.0) { return 1.0; }
+  let blocker = blockerSum / blockers;
+  let ratio = max(at.z - blocker, 0.0) / max(blocker, 0.0001);
+  let spread = clamp(ratio * lightWidth, penumbra.x, penumbra.y);
+  var lit = 0.0;
+  for (var i = 0.0; i < counts.y; i += 1.0) {
+    lit += step(at.z, fsShadowDepth(map, at.xy + fsShadowDisk(i, counts.y, turn) * spread));
   }
-  if (activePcss) {
-    if (!BASIC_GET_SHADOW_RE.test(chunk)) {
-      throw new Error(
-        "enablePCSS: unable to locate SHADOWMAP_TYPE_BASIC getShadow in ShaderChunk.shadowmap_pars_fragment",
-      );
-    }
-    chunk = chunk.replace(BASIC_GET_SHADOW_RE, `$1${buildPcssFunction(activePcss)}`);
-  }
-  THREE.ShaderChunk.shadowmap_pars_fragment = chunk;
+  return lit / counts.y;
+}
+`);
+
+const shadowUniform = <T extends string>(name: string, type: T, shadow: THREE.LightShadow) =>
+  reference(name, type, shadow) as unknown as NodeOf<T>;
+
+function stablePcfFilter(samples: number, radiusScale: number): ShadowFilter {
+  return ({ depthTexture, shadow, shadowCoord }) => {
+    const at = shadowCoord!;
+    const spread = shadowUniform("radius", "float", shadow)
+      .mul(radiusScale)
+      .div(shadowUniform("mapSize", "vec2", shadow));
+    const turn = filters.fsShadowTurn(screenCoordinate.xy).toVar();
+    return Array.from({ length: samples }, (_, i) =>
+      texture(
+        depthTexture,
+        at.xy.add(filters.fsShadowDisk(i, samples, turn).mul(spread)),
+      ).compare(at.z),
+    )
+      .reduce<NodeOf<"float">>((sum, one) => sum.add(one as never), float(0) as never)
+      .div(samples);
+  };
+}
+
+function pcssFilter(opts: Required<PCSSOptions>): ShadowFilter {
+  return ({ depthTexture, shadow, shadowCoord }) =>
+    filters.fsPcss(
+      texture(depthTexture),
+      shadowCoord!,
+      screenCoordinate.xy,
+      shadowUniform("radius", "float", shadow),
+      opts.lightSize,
+      vec2(opts.blockerSamples, opts.pcfSamples),
+      vec2(opts.minPenumbra, opts.maxPenumbra),
+    );
+}
+
+function installShadowFilter(renderer: THREE.WebGPURenderer, filter: ShadowFilter, key: string) {
+  const flat = Fn(([sample]: [ShadowSample]) => filter(sample)) as unknown as ShadowFilter;
+  const shadowFilter: ShadowFilter = (sample) =>
+    sample.shadowCoord ? flat(sample) : PointShadowFilter(sample as never);
+  const settings = () =>
+    renderer.contextNode.value as { shadowFilter?: ShadowFilter; shadowFilterKey?: string };
+  renderer.contextNode = context({ ...settings(), shadowFilter, shadowFilterKey: key });
+  return {
+    get active() {
+      return settings().shadowFilter === shadowFilter;
+    },
+    uninstall() {
+      if (settings().shadowFilter !== shadowFilter) return;
+      const { shadowFilter: _filter, shadowFilterKey: _key, ...others } = settings();
+      renderer.contextNode = context(others);
+    },
+  };
 }
 
 export function snapShadowCamera(
@@ -460,91 +396,25 @@ export function snapShadowCamera(
   light.target.updateMatrixWorld();
 }
 
-export function installStablePCF(opts: StablePCFOptions = {}): StablePCFHandle {
+export function installStablePCF(
+  renderer: THREE.WebGPURenderer,
+  opts: StablePCFOptions = {},
+): StablePCFHandle {
   const samples = clamp(Math.round(finiteOr(opts.samples, 12)), 4, 32);
   const radiusScale = clamp(finiteOr(opts.radiusScale, 1), 0.1, 4);
-  activeStablePcf = { samples, radiusScale };
-  applyShadowChunkPatches();
-
-  const handle: StablePCFHandle = {
-    samples,
-    radiusScale,
-    isInstalled: () => activeStablePcf !== null,
-    uninstall: () => {
-      if (activeStablePcf === null) return;
-      activeStablePcf = null;
-      applyShadowChunkPatches();
-    },
-  };
-  return handle;
+  const installed = installShadowFilter(renderer, stablePcfFilter(samples, radiusScale), `pcf ${samples} ${radiusScale}`);
+  return Object.assign(installed, { samples, radiusScale });
 }
 
-export function uninstallStablePCF(): void {
-  if (activeStablePcf === null) return;
-  activeStablePcf = null;
-  applyShadowChunkPatches();
-}
-
-export function isStablePCFInstalled(): boolean {
-  return activeStablePcf !== null;
-}
-
-export function validatePCSSRenderer(renderer: THREE.WebGLRenderer): PCSSValidation {
-  if (!renderer.shadowMap.enabled) {
-    return { valid: false, reason: "renderer.shadowMap.enabled must be true for PCSS" };
-  }
-  if (renderer.shadowMap.type !== THREE.BasicShadowMap) {
-    return {
-      valid: false,
-      reason:
-        "Three.js r187 PCSS requires renderer.shadowMap.type = THREE.BasicShadowMap (PCFShadowMap uses hardware sampler2DShadow compare mode and does not expose raw blocker depth)",
-    };
-  }
-  return { valid: true };
-}
-
-export function enablePCSS(opts: PCSSOptions = {}): PCSSHandle {
+export function enablePCSS(renderer: THREE.WebGPURenderer, opts: PCSSOptions = {}): PCSSHandle {
   const lightSize = clamp(finiteOr(opts.lightSize, 0.02), 0.001, 0.2);
   const blockerSamples = clamp(Math.round(finiteOr(opts.blockerSamples, 12)), 4, 32);
   const pcfSamples = clamp(Math.round(finiteOr(opts.pcfSamples, 16)), 4, 32);
   const minPenumbra = clamp(finiteOr(opts.minPenumbra, 0.0008), 0.0001, 0.05);
   const maxPenumbra = clamp(finiteOr(opts.maxPenumbra, 0.06), minPenumbra, 0.25);
-
-  if (opts.renderer && opts.autoSwitchShadowMapType !== false) {
-    opts.renderer.shadowMap.enabled = true;
-    opts.renderer.shadowMap.type = THREE.BasicShadowMap;
-  }
-
-  activePcss = {
-    lightSize,
-    blockerSamples,
-    pcfSamples,
-    minPenumbra,
-    maxPenumbra,
-  };
-  applyShadowChunkPatches();
-
-  return {
-    lightSize,
-    blockerSamples,
-    pcfSamples,
-    isEnabled: () => activePcss !== null,
-    disable: () => {
-      if (activePcss === null) return;
-      activePcss = null;
-      applyShadowChunkPatches();
-    },
-  };
-}
-
-export function disablePCSS(): void {
-  if (activePcss === null) return;
-  activePcss = null;
-  applyShadowChunkPatches();
-}
-
-export function isPCSSEnabled(): boolean {
-  return activePcss !== null;
+  const all = { lightSize, blockerSamples, pcfSamples, minPenumbra, maxPenumbra };
+  const installed = installShadowFilter(renderer, pcssFilter(all), `pcss ${JSON.stringify(all)}`);
+  return Object.assign(installed, { lightSize, blockerSamples, pcfSamples });
 }
 
 function fitDirectionalBounds(
@@ -608,39 +478,6 @@ function fitDirectionalBounds(
   cam.updateProjectionMatrix();
 }
 
-function disposeRenderTarget(target: THREE.RenderTarget): void {
-  if (target.depthTexture) {
-    target.depthTexture.dispose();
-    target.depthTexture = null;
-  }
-  target.dispose();
-}
-
-function disposeShadowRenderTargets(
-  shadow: THREE.LightShadow,
-  keepSize?: { width: number; height: number },
-): void {
-  const shadowWithPass = shadow as THREE.LightShadow & {
-    mapPass?: THREE.RenderTarget | null;
-  };
-  const map = shadow.map;
-  if (map && (!keepSize || map.width !== keepSize.width || map.height !== keepSize.height)) {
-    disposeRenderTarget(map);
-    shadow.map = null;
-  }
-  const mapPass = shadowWithPass.mapPass;
-  if (
-    mapPass &&
-    (!keepSize ||
-      !shadow.map ||
-      mapPass.width !== keepSize.width ||
-      mapPass.height !== keepSize.height)
-  ) {
-    disposeRenderTarget(mapPass);
-    shadowWithPass.mapPass = null;
-  }
-}
-
 export function configureShadowLight<T extends ShadowCastingLight>(
   light: T,
   opts: ShadowLightConfig = {},
@@ -660,7 +497,6 @@ export function configureShadowLight<T extends ShadowCastingLight>(
     targetW = mapSize;
     targetH = mapSize;
   }
-  disposeShadowRenderTargets(light.shadow, { width: targetW, height: targetH });
   light.shadow.mapSize.set(targetW, targetH);
 
   const padding = Math.max(0, finiteOr(opts.padding, 0.5));
@@ -743,6 +579,49 @@ export function configureShadowLight<T extends ShadowCastingLight>(
   };
 }
 
+const SUN_DISTANCE = 100;
+
+interface CascadeTuning {
+  cascades: number;
+  maxFar: number;
+  mode: CSMShadowNodeMode;
+  customSplitsCallback: CascadedSunOptions["customSplitsCallback"];
+  lightMargin: number;
+  bias: number;
+  normalBias: number;
+}
+
+class CascadedShadow extends CSMShadowNode {
+  constructor(
+    light: THREE.DirectionalLight,
+    private readonly eye: THREE.Camera,
+    private readonly tuning: CascadeTuning,
+  ) {
+    super(light, tuning);
+  }
+
+  _init({ renderer }: { renderer: THREE.WebGPURenderer }): void {
+    const base = CSMShadowNode.prototype as unknown as { _init(builder: object): void };
+    base._init.call(this, { camera: this.eye, renderer });
+  }
+
+  override updateFrustums(): void {
+    super.updateFrustums();
+    for (const { shadow } of this.lights) {
+      const { right, left } = shadow!.camera;
+      const texel = Math.max(1, right - left) / shadow!.mapSize.x;
+      shadow!.bias = this.tuning.bias;
+      shadow!.normalBias = Math.max(this.tuning.normalBias, clamp(1.25 * texel, 0.0015, 0.12));
+    }
+  }
+
+  override dispose(): void {
+    const { _shadowNodes } = this as unknown as { _shadowNodes: THREE.Node[] };
+    for (const node of _shadowNodes) node.dispose();
+    super.dispose();
+  }
+}
+
 export function createCascadedSun(
   scene: THREE.Scene,
   camera: THREE.Camera,
@@ -773,219 +652,59 @@ export function createCascadedSun(
     else lightDirection.set(0, -1, 0);
   }
 
-  const csm = new CSM({
-    parent: scene,
-    camera,
+  const light = new THREE.DirectionalLight(opts.color ?? 0xfff4e4, intensity);
+  light.name = "cascaded-sun";
+  light.castShadow = true;
+  light.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+  light.shadow.radius = shadowRadius;
+  light.shadow.camera.near = lightNear;
+  light.shadow.camera.far = lightFar;
+  const aim = () => light.position.copy(lightDirection).multiplyScalar(-SUN_DISTANCE);
+  aim();
+
+  const csm = new CascadedShadow(light, camera, {
     cascades,
     maxFar,
     mode: opts.mode ?? "practical",
     customSplitsCallback: opts.customSplitsCallback,
-    shadowMapSize,
-    shadowBias,
-    lightDirection,
-    lightIntensity: intensity,
-    lightNear,
-    lightFar,
     lightMargin,
+    bias: shadowBias,
+    normalBias: explicitNormalBias ?? 0,
   });
-  activeCsmCount++;
-
   csm.fade = opts.fade ?? true;
-  if (csm.fade) {
-    csm.updateFrustums();
-  }
+  light.shadow.shadowNode = csm;
+  scene.add(light, light.target);
 
-  const baseColor = new THREE.Color(opts.color ?? 0xfff4e4);
-  const applyCascadeTuning = () => {
-    for (let i = 0; i < csm.lights.length; i++) {
-      const light = csm.lights[i]!;
-      light.color.copy(baseColor);
-      light.shadow.radius = shadowRadius;
-      const cam = light.shadow.camera;
-      const worldW = Math.max(1, cam.right - cam.left);
-      const texel = worldW / shadowMapSize;
-      light.shadow.bias = shadowBias;
-      const cascadeBias = clamp(1.25 * texel, 0.0015, 0.12);
-      light.shadow.normalBias =
-        explicitNormalBias !== null ? Math.max(explicitNormalBias, cascadeBias) : cascadeBias;
-      light.target.updateMatrixWorld();
-      light.updateMatrixWorld();
-    }
-  };
-  applyCascadeTuning();
-
-  const csmHookId = `cascaded-sun-${++csmHookSeq}`;
-  const configuredMaterials = new Set<THREE.Material>();
-  const csmMaterialEntries = new Map<
-    THREE.Material,
-    {
-      hookHandle: MaterialHookHandle;
-      hadOwnCompile: boolean;
-      hadOwnKey: boolean;
-    }
-  >();
   let disposed = false;
-
-  const setupMaterial = (material: THREE.Material) => {
-    if (disposed || configuredMaterials.has(material)) return;
-    const hadOwnCompile = Object.prototype.hasOwnProperty.call(material, "onBeforeCompile");
-    const hadOwnKey = Object.prototype.hasOwnProperty.call(material, "customProgramCacheKey");
-    const prevCompile = material.onBeforeCompile;
-    csm.setupMaterial(material);
-    const csmHook = material.onBeforeCompile;
-    if (hadOwnCompile) {
-      material.onBeforeCompile = prevCompile;
-    } else {
-      delete (material as { onBeforeCompile?: unknown }).onBeforeCompile;
-    }
-    const hookHandle = addMaterialHook(material, {
-      id: csmHookId,
-      key: `csm:${cascades}:${csm.fade ? 1 : 0}`,
-      onBeforeCompile(shader, renderer) {
-        if (!disposed) csmHook.call(material, shader, renderer);
-      },
-    });
-    csmMaterialEntries.set(material, { hookHandle, hadOwnCompile, hadOwnKey });
-    configuredMaterials.add(material);
-    material.needsUpdate = true;
-  };
-
-  const setupScene = (root: THREE.Object3D = scene): number => {
-    let count = 0;
-    root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const m of mats) {
-        if (
-          m instanceof THREE.MeshStandardMaterial ||
-          m instanceof THREE.MeshPhysicalMaterial ||
-          m instanceof THREE.MeshPhongMaterial ||
-          m instanceof THREE.MeshLambertMaterial
-        ) {
-          if (!configuredMaterials.has(m)) {
-            setupMaterial(m);
-            count++;
-          }
-        }
-      }
-    });
-    return count;
-  };
-
-  const setDirection = (dir: ShadowVec3Like) => {
-    if (disposed) return;
-    readVec3(_tmpVec, dir);
-    if (_tmpVec.lengthSq() > 1e-10) {
-      csm.lightDirection.copy(_tmpVec).normalize();
-    }
-  };
-
-  const setSunDirection = (sunDir: ShadowVec3Like) => {
-    if (disposed) return;
-    readVec3(_tmpVec, sunDir).negate();
-    if (_tmpVec.lengthSq() > 1e-10) {
-      csm.lightDirection.copy(_tmpVec).normalize();
-    }
-  };
-
-  const setColor = (color: THREE.ColorRepresentation) => {
-    if (disposed) return;
-    baseColor.set(color);
-    for (const light of csm.lights) {
-      light.color.copy(baseColor);
-    }
-  };
-
-  const setIntensity = (nextIntensity: number) => {
-    if (disposed) return;
-    const safe = Math.max(0, finiteOr(nextIntensity, 0));
-    csm.lightIntensity = safe;
-    for (const light of csm.lights) {
-      light.intensity = safe;
-    }
-  };
-
-  const updateFrustums = () => {
-    if (disposed) return;
-    csm.updateFrustums();
-    applyCascadeTuning();
-  };
-
-  const update = () => {
-    if (disposed) return;
-    camera.updateMatrixWorld();
-    csm.update();
-    for (const light of csm.lights) {
-      light.updateMatrixWorld();
-      light.target.updateMatrixWorld();
-    }
-  };
-
-  const dispose = () => {
-    if (disposed) return;
-    disposed = true;
-    csm.remove();
-    for (const light of csm.lights) {
-      disposeShadowRenderTargets(light.shadow);
-      light.dispose();
-    }
-    const savedCurrent = new Map<
-      THREE.Material,
-      { compile: THREE.Material["onBeforeCompile"]; hasOwn: boolean }
-    >();
-    for (const mat of csmMaterialEntries.keys()) {
-      savedCurrent.set(mat, {
-        compile: mat.onBeforeCompile,
-        hasOwn: Object.prototype.hasOwnProperty.call(mat, "onBeforeCompile"),
-      });
-    }
-    csm.dispose();
-    for (const [mat, snap] of savedCurrent) {
-      if (snap.hasOwn) {
-        mat.onBeforeCompile = snap.compile;
-      }
-    }
-    for (const [mat, entry] of csmMaterialEntries) {
-      entry.hookHandle.detach();
-      if (
-        !entry.hadOwnCompile &&
-        mat.onBeforeCompile === THREE.Material.prototype.onBeforeCompile &&
-        Object.prototype.hasOwnProperty.call(mat, "onBeforeCompile")
-      ) {
-        delete (mat as { onBeforeCompile?: unknown }).onBeforeCompile;
-      }
-      if (
-        !entry.hadOwnKey &&
-        mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey &&
-        Object.prototype.hasOwnProperty.call(mat, "customProgramCacheKey")
-      ) {
-        delete (mat as { customProgramCacheKey?: unknown }).customProgramCacheKey;
-      }
-      mat.needsUpdate = true;
-    }
-    csmMaterialEntries.clear();
-    configuredMaterials.clear();
-    activeCsmCount = Math.max(0, activeCsmCount - 1);
-    if (activeCsmCount === 0) {
-      THREE.ShaderChunk.lights_fragment_begin = ORIGINAL_LIGHTS_FRAGMENT_BEGIN;
-      THREE.ShaderChunk.lights_pars_begin = ORIGINAL_LIGHTS_PARS_BEGIN;
-      reapplyShareSkyLightShaderPatchIfActive();
-    }
+  const setDirection = (dir: THREE.Vector3) => {
+    if (disposed || dir.lengthSq() <= 1e-10) return;
+    lightDirection.copy(dir).normalize();
+    aim();
   };
 
   return {
     csm,
-    lights: csm.lights,
+    light,
     cascades,
-    setupMaterial,
-    setupScene,
-    setDirection,
-    setSunDirection,
-    setColor,
-    setIntensity,
-    updateFrustums,
-    update,
-    dispose,
+    setDirection: (dir) => setDirection(readVec3(_tmpVec, dir)),
+    setSunDirection: (sunDir) => setDirection(readVec3(_tmpVec, sunDir).negate()),
+    setColor(color) {
+      if (!disposed) light.color.set(color);
+    },
+    setIntensity(next) {
+      if (!disposed) light.intensity = Math.max(0, finiteOr(next, 0));
+    },
+    updateFrustums() {
+      if (!disposed) csm.updateFrustums();
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      light.removeFromParent();
+      light.target.removeFromParent();
+      csm.dispose();
+      light.dispose();
+    },
   };
 }
 
@@ -1129,8 +848,6 @@ export function createSplitShadowRig(opts: SplitShadowRigOptions = {}): SplitSha
   const color = opts.color ?? 0xfff4e4;
   const intensity = Math.max(0, finiteOr(opts.intensity, 3));
   const dist = Math.max(2, finiteOr(opts.distance, 30));
-  const useShare = opts.shareSkyLight !== false;
-  if (useShare) shareSkyLight();
 
   const sunFrom = new THREE.Vector3(0.45, 0.85, 0.4).normalize();
   if (opts.sunDir) {
@@ -1192,6 +909,7 @@ export function createSplitShadowRig(opts: SplitShadowRigOptions = {}): SplitSha
     snap: opts.snap ?? true,
   });
 
+  const share = opts.shareSkyLight === false ? null : shareSunLight(dynamicLight, staticLight);
   if (opts.scene) {
     opts.scene.add(dynamicLight, dynamicLight.target, staticLight, staticLight.target);
   }
@@ -1255,13 +973,11 @@ export function createSplitShadowRig(opts: SplitShadowRigOptions = {}): SplitSha
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (useShare) unshareSkyLight();
+      share?.end();
       dynamicLight.removeFromParent();
       dynamicLight.target.removeFromParent();
       staticLight.removeFromParent();
       staticLight.target.removeFromParent();
-      disposeShadowRenderTargets(dynamicLight.shadow);
-      disposeShadowRenderTargets(staticLight.shadow);
       dynamicLight.dispose();
       staticLight.dispose();
     },

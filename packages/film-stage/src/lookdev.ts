@@ -54,7 +54,7 @@ import {
   type BoxProjectedIBLProbe,
   type RealismDefaultsOptions,
 } from "./shaders";
-import { installStablePCF, isStablePCFInstalled, type StablePCFOptions } from "./shadows";
+import { installStablePCF, type StablePCFOptions } from "./shadows";
 import {
   FLAME_PRESETS,
   type FlamePresetName,
@@ -377,14 +377,10 @@ export async function setupLookdev(opts: SetupLookdevOptions): Promise<LookdevHa
   let disposeKtx2 = () => {};
 
   try {
-    if (opts.stablePCF && typeof opts.stablePCF === "object") {
-      installStablePCF(opts.stablePCF);
-    } else if (opts.stablePCF !== false && !isStablePCFInstalled()) {
-      installStablePCF();
-    }
-
     renderer = await createFilmRenderer(canvas, width, height, opts.renderer);
     rollback.push(() => void renderer.dispose());
+    if (opts.stablePCF !== false)
+      installStablePCF(renderer, typeof opts.stablePCF === "object" ? opts.stablePCF : {});
 
     const ktx2Binding = attachLookdevKtx2(renderer, opts.ktx2TranscoderPath);
     if (ktx2Binding) {
@@ -471,14 +467,14 @@ export async function setupLookdev(opts: SetupLookdevOptions): Promise<LookdevHa
   };
 }
 
-export function setupIndoorGI(
+export async function setupIndoorGI(
   renderer: FilmRenderer,
   scene: THREE.Scene,
   opts: IndoorGIOptions,
-): IndoorGIHandle {
+): Promise<IndoorGIHandle> {
   const bounce = opts.skipBounce
     ? null
-    : bakeBounceLight(renderer, scene, {
+    : await bakeBounceLight(renderer, scene, {
         ...opts,
         inset: opts.inset ?? 0,
         plainSurfaces: opts.plainSurfaces ?? true,

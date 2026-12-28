@@ -1,12 +1,36 @@
-import * as THREE from "three";
 import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
-import { LightProbeGridWebGL } from "three/addons/lighting/LightProbeGridWebGL.js";
+import { LightProbeGrid } from "three/addons/lighting/LightProbeGrid.js";
+import { evaluateGridIrradiance, LightProbeGridNode } from "three/addons/tsl/lighting/LightProbeGridNode.js";
+import {
+  diffuseColor,
+  float,
+  If,
+  INFINITY,
+  materialReference,
+  negateOnBackSide,
+  normalView,
+  normalViewGeometry,
+  normalWorld,
+  positionView,
+  positionWorld,
+  screenCoordinate,
+  select,
+  step,
+  texture,
+  texture3D,
+  textureMatrix,
+  uniform,
+  uv,
+  vec2,
+  vec3,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { getSurfaceTextureLoader, loadTexture } from "./assets";
 import { createCanvasTexture } from "./canvas";
-import { bakeDigest, readAtlas } from "./bake-digest";
+import { bakeDigest, readTarget } from "./bake-digest";
 import { bakeBoxProbe, bakeSceneProbe, type EnvironmentHandle } from "./lights";
 import { withSharedShadows } from "./shadow-frame";
 import type { Vec3 } from "./lights-meta";
@@ -14,9 +38,13 @@ import {
   addMaterialHook,
   getMaterialHookUniforms,
   hasMaterialHook,
+  type NodeOf,
+  probePositionOf,
   removeMaterialHook,
 } from "./material-hooks";
+import type { FilmRenderer } from "./renderer";
 import { applyBoxProjectedIBL, type BoxProjectedIBLProbe } from "./shaders";
+import { samplerOf, wgslLibrary } from "./wgsl-library";
 
 export interface BounceLightOptions {
   center: Vec3;
@@ -46,7 +74,7 @@ export interface TwoBounceRoomEnvOptions {
 }
 
 export interface BounceLight {
-  grid: LightProbeGridWebGL;
+  grid: LightProbeGrid;
   dispose(): void;
 }
 
@@ -60,8 +88,56 @@ export const bounceBake: {
   onReused?: (label: string) => void;
   onKeyed?: (label: string, seconds: number) => void;
   onUnkept?: (label: string, reason: string) => void;
-  store?: { load(id: string): Float32Array | undefined; save(id: string, atlas: Float32Array): void };
+  store?: { load(id: string): Uint16Array | undefined; save(id: string, atlas: Uint16Array): void };
 } = {};
+
+interface GridUniforms {
+  _min: NodeOf<"vec3">;
+  _max: NodeOf<"vec3">;
+  _resolution: NodeOf<"vec3">;
+  _intensity: NodeOf<"float">;
+  _priority: NodeOf<"float">;
+}
+
+interface ProbeContext {
+  lightProbeIrradiance?: NodeOf<"vec3">;
+  lightProbePriority?: NodeOf<"float">;
+}
+
+class HookedProbeGridNode extends LightProbeGridNode {
+  static get type() {
+    return "HookedProbeGridNode";
+  }
+
+  override setup(builder: THREE.NodeBuilder): undefined {
+    const { _min, _max, _resolution, _intensity, _priority } = this as unknown as GridUniforms;
+    const range = _max.sub(_min);
+    const spacing = range.div(_resolution);
+    const at = probePositionOf(builder)
+      .add(normalWorld.mul(spacing).mul(0.5).mul(step(1.5, _resolution)))
+      .toVar();
+    const margin = spacing.mul(0.01);
+    const inside = at
+      .greaterThanEqual(_min.sub(margin))
+      .all()
+      .and(at.lessThanEqual(_max.add(margin)).all());
+    const context = builder.context as ProbeContext;
+    context.lightProbeIrradiance ??= vec3().toVar("lightProbeIrradiance");
+    context.lightProbePriority ??= INFINITY.negate().toVar("lightProbePriority");
+    const { lightProbeIrradiance, lightProbePriority } = context;
+    If(inside.and(_priority.greaterThanEqual(lightProbePriority)), () => {
+      const halfTexel = vec3(0.5).div(_resolution);
+      const cell = at.sub(_min).div(range).clamp(halfTexel, halfTexel.oneMinus());
+      const atlas = texture3D(this.light!.texture!);
+      const light = evaluateGridIrradiance(atlas, cell, _resolution, normalWorld).mul(_intensity);
+      lightProbeIrradiance.assign(light);
+      lightProbePriority.assign(_priority);
+    });
+  }
+}
+
+LightProbeGrid.registerNode(HookedProbeGridNode);
+
 const SKY_SUN_QUANTILE = 0.999;
 
 export function capSkySun(sky: THREE.DataTexture, quantile = SKY_SUN_QUANTILE): () => void {
@@ -197,59 +273,96 @@ function applyPlainSurfaces(
   };
 }
 
-function allocateGridTexture(renderer: THREE.WebGLRenderer, grid: LightProbeGridWebGL) {
-  grid.bake(renderer, new THREE.Scene(), { cubemapSize: 4, count: 1 });
+async function readAtlas(renderer: THREE.WebGPURenderer, grid: LightProbeGrid) {
+  const layers = (await readTarget(renderer, grid.texture!)) as Uint16Array[];
+  const atlas = new Uint16Array(layers.length * layers[0]!.length);
+  layers.forEach((layer, z) => atlas.set(layer, z * layer.length));
+  return atlas;
 }
 
-function bakeId(
-  renderer: THREE.WebGLRenderer,
-  scene: THREE.Scene,
-  grid: LightProbeGridWebGL,
-  options: unknown,
-  label: string,
-): string | null {
-  const started = performance.now();
-  try {
-    return bakeDigest(renderer, scene, grid, options);
-  } catch (error) {
-    bounceBake.onUnkept?.(label, error instanceof Error ? error.message : String(error));
-    return null;
-  } finally {
-    bounceBake.onKeyed?.(label, (performance.now() - started) / 1000);
-  }
-}
-
-function keepAtlas(
-  renderer: THREE.WebGLRenderer,
-  grid: LightProbeGridWebGL,
-  id: string,
-  label: string,
-) {
-  const atlas = readAtlas(renderer, grid.texture!);
-  const gl = renderer.getContext();
-  if (gl.isContextLost()) return;
-  const error = gl.getError();
-  if (error === gl.OUT_OF_MEMORY) throw new Error("bakeBounceLight: WebGL OUT_OF_MEMORY");
-  if (error !== gl.NO_ERROR)
-    return bounceBake.onUnkept?.(label, `WebGL error 0x${error.toString(16)} while baking`);
-  bounceBake.store?.save(id, atlas);
-}
-
-function writeAtlas(renderer: THREE.WebGLRenderer, grid: LightProbeGridWebGL, atlas: Float32Array) {
-  allocateGridTexture(renderer, grid);
-  const { width, height, depth } = grid.texture!.image as { width: number; height: number; depth: number };
+function writeAtlas(renderer: THREE.WebGPURenderer, grid: LightProbeGrid, atlas: Uint16Array) {
+  const { width, height, depth } = grid.texture!.image as unknown as THREE.Vector3 & {
+    width: number;
+    height: number;
+    depth: number;
+  };
   const source = new THREE.Data3DTexture(atlas, width, height, depth);
-  source.type = THREE.FloatType;
+  source.type = THREE.HalfFloatType;
   source.needsUpdate = true;
-  renderer.copyTextureToTexture(source, grid.texture!);
+  const whole = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(width, height, depth));
+  renderer.copyTextureToTexture(source, grid.texture!, whole);
   source.dispose();
 }
 
-export function bakeBounceLight(
-  renderer: THREE.WebGLRenderer,
+function asBaked<T>(scene: THREE.Scene, opts: BounceLightOptions, work: () => T): T {
+  const { environment } = scene;
+  const hidden = (opts.hide ?? []).filter((o) => o.visible);
+  const restoreSky = opts.sky ? capSkySun(opts.sky) : () => {};
+  let restorePlain = () => {};
+  try {
+    scene.environment = null;
+    for (const o of hidden) o.visible = false;
+    if (opts.plainSurfaces) restorePlain = applyPlainSurfaces(scene, opts.lampsInBounce ?? 1);
+    return work();
+  } finally {
+    restorePlain();
+    restoreSky();
+    for (const o of hidden) o.visible = true;
+    scene.environment = environment;
+  }
+}
+
+async function fillGrid(
+  renderer: FilmRenderer,
+  scene: THREE.Scene,
+  grid: LightProbeGrid,
+  opts: BounceLightOptions,
+): Promise<void> {
+  const counts = grid.resolution.toArray();
+  const total = counts[0] * counts[1] * counts[2];
+  const label = `bounce light ${counts.join("x")}`;
+  const passes = (opts.bounces ?? 2) + 1;
+  const cubemapSize = Math.max(4, 4 * Math.ceil((opts.cubemapSize ?? 16) / 4));
+  const near = 0.05;
+  const far = opts.far ?? 60;
+
+  let id: string | null = null;
+  if (bounceBake.store) {
+    const started = performance.now();
+    const settings = [opts.center, grid.width, grid.height, grid.depth, counts, passes, cubemapSize, near, far];
+    try {
+      id = await asBaked(scene, opts, () => bakeDigest(renderer, scene, grid, settings));
+    } catch (error) {
+      bounceBake.onUnkept?.(label, error instanceof Error ? error.message : String(error));
+    }
+    bounceBake.onKeyed?.(label, (performance.now() - started) / 1000);
+  }
+  const kept = id && bounceBake.store?.load(id);
+  if (kept) {
+    writeAtlas(renderer, grid, kept);
+    bounceBake.onReused?.(label);
+    return;
+  }
+
+  const started = performance.now();
+  asBaked(scene, opts, () => {
+    for (let pass = 0; pass < passes; pass++)
+      for (let start = 0; start < total; start += PROBES_PER_SLICE) {
+        const count = Math.min(PROBES_PER_SLICE, total - start);
+        grid.bake(renderer, scene, { cubemapSize, near, far, pass, start, count });
+        bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
+      }
+  });
+  await renderer.settled();
+  bounceBake.onBaked?.(label, (performance.now() - started) / 1000);
+  if (id) bounceBake.store?.save(id, await readAtlas(renderer, grid));
+}
+
+export async function bakeBounceLight(
+  renderer: FilmRenderer,
   scene: THREE.Scene,
   opts: BounceLightOptions,
-): BounceLight {
+): Promise<BounceLight> {
   const spacing: Vec3 =
     typeof opts.spacing === "object"
       ? opts.spacing
@@ -270,69 +383,26 @@ export function bakeBounceLight(
       `bakeBounceLight: ${counts.join("x")} = ${total} probes is over ${MAX_PROBES}; raise spacing or bake one room per grid`,
     );
   }
-  const cubemapSize = Math.max(4, Math.round(opts.cubemapSize ?? 16));
-  const grid = new LightProbeGridWebGL(...effectiveSize, ...counts);
+  const grid = new LightProbeGrid(...effectiveSize, ...counts);
   grid.name = "Bounce light";
   grid.position.set(...opts.center);
+  grid.updateBoundingBox();
   scene.add(grid);
-  const environment = scene.environment;
-  const hidden = (opts.hide ?? []).filter((o) => o.visible);
-  const restoreSky = opts.sky ? capSkySun(opts.sky) : () => {};
-  let restorePlain = () => {};
-  let baked = false;
-  try {
-    scene.environment = null;
-    for (const o of hidden) o.visible = false;
-    if (opts.plainSurfaces) restorePlain = applyPlainSurfaces(scene, opts.lampsInBounce ?? 1);
-    if (!bounceBake.skip) {
-      const label = `bounce light ${counts.join("x")}`;
-      const passes = (opts.bounces ?? 2) + 1;
-      const started = performance.now();
-      const gl = renderer.getContext?.();
-      const texel = new Uint8Array(4);
-      const far = opts.far ?? 60;
-      const near = 0.05;
-      const id = bounceBake.store
-        ? bakeId(renderer, scene, grid, [counts, opts.center, effectiveSize, passes, cubemapSize, near, far], label)
-        : null;
-      const kept = id ? bounceBake.store?.load(id) : undefined;
-      if (kept) {
-        writeAtlas(renderer, grid, kept);
-        bounceBake.onReused?.(label);
-      } else {
-        for (let pass = 0; pass < passes; pass++)
-          for (let start = 0; start < total; start += PROBES_PER_SLICE) {
-            const count = Math.min(PROBES_PER_SLICE, total - start);
-            grid.bake(renderer, scene, { cubemapSize, near, far, pass, start, count });
-            gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
-            bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
-          }
-        bounceBake.onBaked?.(label, (performance.now() - started) / 1000);
-        if (id) keepAtlas(renderer, grid, id, label);
-      }
-    }
-    baked = true;
-  } finally {
-    restorePlain();
-    restoreSky();
-    for (const o of hidden) o.visible = true;
-    scene.environment = environment;
-    if (!baked) {
-      scene.remove(grid);
-      grid.dispose();
-    }
-  }
-  return {
-    grid,
-    dispose() {
-      scene.remove(grid);
-      grid.dispose();
-    },
+  const dispose = () => {
+    scene.remove(grid);
+    grid.dispose();
   };
+  try {
+    if (!bounceBake.skip) await fillGrid(renderer, scene, grid, opts);
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return { grid, dispose };
 }
 
 export function bakeTwoBounceRoomEnv(
-  renderer: THREE.WebGLRenderer,
+  renderer: THREE.WebGPURenderer,
   scene: THREE.Scene,
   opts: TwoBounceRoomEnvOptions = {},
 ): EnvironmentHandle {
@@ -413,14 +483,7 @@ export function applyIblDiffuseScale(
       id: IBL_DIFFUSE_HOOK_ID,
       key: IBL_DIFFUSE_HOOK_ID,
       uniforms: { uIblDiffuse: amount },
-      onBeforeCompile(shader) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform float uIblDiffuse;")
-          .replace(
-            "#include <lights_fragment_maps>",
-            "#include <lights_fragment_maps>\niblIrradiance *= uIblDiffuse;",
-          );
-      },
+      nodes: (u) => ({ environmentDiffuse: (light) => light.mul(u.uIblDiffuse) }),
     });
   }
   const live = getMaterialHookUniforms(material).uIblDiffuse as { value: number };
@@ -439,11 +502,11 @@ function collectStandardMaterials(root: THREE.Object3D): Set<THREE.MeshStandardM
   return found;
 }
 
-export function bakeRoomField(
-  renderer: THREE.WebGLRenderer,
+export async function bakeRoomField(
+  renderer: FilmRenderer,
   scene: THREE.Scene,
   spec: RoomLightFieldSpec,
-): RoomLightField {
+): Promise<RoomLightField> {
   const box = new THREE.Box3(new THREE.Vector3(...spec.min), new THREE.Vector3(...spec.max));
   const size = box.getSize(new THREE.Vector3());
   const centre = box.getCenter(new THREE.Vector3()).toArray() as Vec3;
@@ -462,7 +525,7 @@ export function bakeRoomField(
   const [sy, cy] = axisExtent(size.y);
   const [sz, cz] = axisExtent(size.z);
 
-  const grid = bakeBounceLight(renderer, scene, {
+  const grid = await bakeBounceLight(renderer, scene, {
     center: centre,
     size: [sx, sy, sz],
     spacing: [cx, cy, cz],
@@ -656,7 +719,7 @@ export interface StreetFieldOptions {
 }
 
 export function bakeStreetField(
-  renderer: THREE.WebGLRenderer,
+  renderer: THREE.WebGPURenderer,
   scene: THREE.Scene,
   at: Vec3,
   opts: StreetFieldOptions = {},
@@ -681,64 +744,6 @@ export interface PolishedProbeOptions {
   zeroDirectSpecular?: boolean;
 }
 
-export interface PrewarmShadersOptions {
-  flushReadback?: boolean;
-}
-
-export async function prewarmShaders(
-  renderer: THREE.WebGLRenderer,
-  scene: THREE.Scene,
-  camera: THREE.Camera,
-  opts: PrewarmShadersOptions = {},
-): Promise<void> {
-  if (!renderer || (typeof renderer.compileAsync !== "function" && typeof renderer.compile !== "function")) {
-    return;
-  }
-  const prevTarget = typeof renderer.getRenderTarget === "function" ? renderer.getRenderTarget() : null;
-  const dummyTarget = new THREE.WebGLRenderTarget(4, 4, {
-    type: THREE.HalfFloatType,
-    depthBuffer: true,
-    stencilBuffer: false,
-  });
-  let readTarget: THREE.WebGLRenderTarget | null = null;
-  try {
-    if (typeof renderer.setRenderTarget === "function") {
-      renderer.setRenderTarget(dummyTarget);
-    }
-    if (typeof renderer.compileAsync === "function") {
-      await renderer.compileAsync(scene, camera);
-    } else {
-      renderer.compile(scene, camera);
-    }
-    if (opts.flushReadback && typeof renderer.render === "function") {
-      readTarget = new THREE.WebGLRenderTarget(1, 1, {
-        type: THREE.UnsignedByteType,
-        depthBuffer: true,
-        stencilBuffer: false,
-      });
-      if (typeof renderer.setRenderTarget === "function") {
-        renderer.setRenderTarget(readTarget);
-      }
-      renderer.render(scene, camera);
-      const pixel = new Uint8Array(4);
-      if (typeof renderer.readRenderTargetPixels === "function") {
-        renderer.readRenderTargetPixels(readTarget, 0, 0, 1, 1, pixel);
-      } else if (typeof renderer.getContext === "function") {
-        const gl = renderer.getContext() as { readPixels?: (...args: unknown[]) => void } | null;
-        if (gl && typeof gl.readPixels === "function") {
-          gl.readPixels(0, 0, 1, 1, 0x1908, 0x1401, pixel);
-        }
-      }
-    }
-  } finally {
-    if (typeof renderer.setRenderTarget === "function") {
-      renderer.setRenderTarget(prevTarget);
-    }
-    readTarget?.dispose();
-    dummyTarget.dispose();
-  }
-}
-
 export function createPolishedProbe(
   material: THREE.MeshStandardMaterial,
   bounds: BoxProjectedIBLProbe,
@@ -752,29 +757,13 @@ export function createPolishedProbe(
     key: "polished-mirror-probe",
     priority: 10,
     uniforms: {
-      uPolishedIrradianceDelta: { value: irradianceScale - 1 },
+      uPolishedIrradiance: { value: irradianceScale },
       uPolishedDirectSpecScale: { value: zeroDirectSpecular ? 0 : 1 },
     },
-    onBeforeCompile(shader) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          "#include <common>",
-          "#include <common>\nuniform float uPolishedIrradianceDelta;\nuniform float uPolishedDirectSpecScale;",
-        )
-        .replace(
-          "#include <lights_fragment_maps>",
-          `#include <lights_fragment_maps>
-#if defined( RE_IndirectDiffuse ) && defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
-	#if defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG )
-		iblIrradiance += uPolishedIrradianceDelta * getIBLIrradiance( geometryNormal );
-	#endif
-#endif`,
-        )
-        .replace(
-          "#include <lights_fragment_end>",
-          "#include <lights_fragment_end>\nreflectedLight.directSpecular *= uPolishedDirectSpecScale;",
-        );
-    },
+    nodes: (u) => ({
+      environmentDiffuse: (light) => light.mul(u.uPolishedIrradiance),
+      lights: ({ directSpecular }) => directSpecular.mulAssign(u.uPolishedDirectSpecScale),
+    }),
   });
   return material;
 }
@@ -787,28 +776,28 @@ export interface DirectionalLightMapOptions {
   indirectScale?: number;
 }
 
-const DIRECTIONAL_LIGHTMAP_GLSL = `
-uniform float uDirLightMapHalfOffset;
-uniform float uDirLightMapMomentStrength;
-uniform float uDirLightMapIndirect;
-
-float fsDirLightMapMoment(vec3 surfPos, vec3 baseN, vec3 detailN, vec2 lmUv, vec2 encSlope, float strength) {
-  vec3 dp1 = dFdx( surfPos );
-  vec3 dp2 = dFdy( surfPos );
-  vec2 duv1 = dFdx( lmUv );
-  vec2 duv2 = dFdy( lmUv );
-  vec3 dp2p = cross( dp2, baseN );
-  vec3 dp1p = cross( baseN, dp1 );
-  vec3 tanU = dp2p * duv1.x + dp1p * duv2.x;
-  vec3 tanV = dp2p * duv1.y + dp1p * duv2.y;
-  float len2 = max( dot( tanU, tanU ), dot( tanV, tanV ) );
-  if ( len2 <= 1e-10 ) return 1.0;
-  float invMax = inversesqrt( len2 );
-  vec3 lmDir = normalize( baseN + ( tanU * encSlope.x + tanV * encSlope.y ) * invMax );
-  float facing = ( dot( detailN, lmDir ) - dot( baseN, lmDir ) ) * strength;
-  return clamp( 1.0 + 0.68 * facing, 0.23, 2.25 );
+const directionalLightMap = wgslLibrary(`
+fn fsLightMapFacing(at: vec3f, base: vec3f, detail: vec3f, uv: vec2f, slope: vec2f, strength: f32) -> f32 {
+  let across2 = cross(-dpdy(at), base);
+  let across1 = cross(base, dpdx(at));
+  let duv1 = dpdx(uv);
+  let duv2 = -dpdy(uv);
+  let u = across2 * duv1.x + across1 * duv2.x;
+  let v = across2 * duv1.y + across1 * duv2.y;
+  let size = max(dot(u, u), dot(v, v));
+  let toLight = normalize(base + (u * slope.x + v * slope.y) * inverseSqrt(max(size, 1e-10)));
+  let facing = (dot(detail, toLight) - dot(base, toLight)) * strength;
+  return select(1.0, clamp(1.0 + 0.68 * facing, 0.23, 2.25), size > 1e-10);
 }
-`;
+
+fn fsLightMapSlope(encoded: vec2f) -> vec2f {
+  return (encoded * 255.0 - 128.0) / 63.0;
+}
+
+fn fsStackedLightMap(sky: vec4f, bounce: vec4f, indirect: f32) -> vec3f {
+  return 2.0 * (sky.rgb * sky.rgb + bounce.rgb * bounce.rgb * indirect);
+}
+`);
 
 export function applyDirectionalLightMap<T extends THREE.Material>(
   material: T,
@@ -829,48 +818,33 @@ export function applyDirectionalLightMap<T extends THREE.Material>(
       uDirLightMapMomentStrength: { value: momentStrength },
       uDirLightMapIndirect: { value: indirectScale },
     },
-    onBeforeCompile(shader) {
-      let frag = shader.fragmentShader;
-      if (frag.includes("#include <lightmap_pars_fragment>")) {
-        frag = frag.replace(
-          "#include <lightmap_pars_fragment>",
-          `#include <lightmap_pars_fragment>\n${DIRECTIONAL_LIGHTMAP_GLSL}`,
+    nodes: (u, { material: source }) => ({
+      lightMap() {
+        const map = (source as THREE.MeshStandardMaterial).lightMap!;
+        const node = materialReference("lightMap", "texture") as unknown as THREE.TextureNode;
+        const at = textureMatrix(map).mul(vec3(uv(map.channel), 1)).xy;
+        const sky = node.sample(at).toVar();
+        const bounce = node.sample(at.add(vec3(0, u.uDirLightMapHalfOffset, 0).xy)).toVar();
+        const stacked = u.uDirLightMapHalfOffset.greaterThan(0.001);
+        const slope = directionalLightMap.fsLightMapSlope(vec2(sky.a, select(stacked, bounce.a, sky.a)));
+        const facing = directionalLightMap.fsLightMapFacing(
+          positionView,
+          negateOnBackSide(normalViewGeometry),
+          normalView,
+          at,
+          slope,
+          u.uDirLightMapMomentStrength,
         );
-      } else if (frag.includes("#include <uv_pars_fragment>")) {
-        frag = frag.replace(
-          "#include <uv_pars_fragment>",
-          `#include <uv_pars_fragment>\n${DIRECTIONAL_LIGHTMAP_GLSL}`,
+        const light = select(
+          stacked,
+          directionalLightMap.fsStackedLightMap(sky, bounce, u.uDirLightMapIndirect),
+          sky.rgb,
         );
-      } else {
-        frag = frag.replace("#include <common>", `#include <common>\n${DIRECTIONAL_LIGHTMAP_GLSL}`);
-      }
-      const lmBlock = `vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );
-		vec3 lightMapIrradiance;
-		if ( uDirLightMapHalfOffset > 0.001 ) {
-			vec4 lmBounce = texture2D( lightMap, vLightMapUv + vec2( 0.0, uDirLightMapHalfOffset ) );
-			vec2 lmEncSlope = ( vec2( lightMapTexel.a, lmBounce.a ) * 255.0 - 128.0 ) / 63.0;
-			float lmMoment = fsDirLightMapMoment( geometryPosition, nonPerturbedNormal, geometryNormal, vLightMapUv, lmEncSlope, uDirLightMapMomentStrength );
-			vec3 lmIrr = 2.0 * ( lightMapTexel.rgb * lightMapTexel.rgb + lmBounce.rgb * lmBounce.rgb * uDirLightMapIndirect );
-			lightMapIrradiance = lmIrr * lmMoment * lightMapIntensity;
-		} else {
-			float lmSingle = ( lightMapTexel.a * 255.0 - 128.0 ) / 63.0;
-			float lmMoment = fsDirLightMapMoment( geometryPosition, nonPerturbedNormal, geometryNormal, vLightMapUv, vec2( lmSingle, lmSingle ), uDirLightMapMomentStrength );
-			lightMapIrradiance = lightMapTexel.rgb * lmMoment * lightMapIntensity;
-		}
-		irradiance += lightMapIrradiance;`;
-
-      const patchedMaps = THREE.ShaderChunk.lights_fragment_maps.replace(
-        /vec4 lightMapTexel\s*=[\s\S]*?irradiance\s*\+=\s*lightMapIrradiance;/,
-        lmBlock,
-      );
-      if (frag.includes("#include <lights_fragment_maps>")) {
-        frag = frag.replace(
-          "#include <lights_fragment_maps>",
-          `${patchedMaps}\n/*fs-after:lights_fragment_maps*/`,
-        );
-      }
-      shader.fragmentShader = frag;
-    },
+        return light
+          .mul(facing)
+          .mul(materialReference("lightMapIntensity", "float") as unknown as NodeOf<"float">);
+      },
+    }),
   });
   return material;
 }
@@ -924,7 +898,7 @@ export function applyRoomClampedProbe<T extends THREE.Material>(
 ): T {
   const { min, max } = resolveRoomProbeMinMax(bounds, opts.margin ?? 0);
   if (hasMaterialHook(material, "room-clamped-probe")) {
-    const u = getMaterialHookUniforms(material);
+    const u = getMaterialHookUniforms(material) as Record<string, { value: unknown }>;
     if (u.uRoomProbeMin?.value instanceof THREE.Vector3) u.uRoomProbeMin.value.copy(min);
     if (u.uRoomProbeMax?.value instanceof THREE.Vector3) u.uRoomProbeMax.value.copy(max);
     return material;
@@ -938,24 +912,7 @@ export function applyRoomClampedProbe<T extends THREE.Material>(
       uRoomProbeMin: { value: min },
       uRoomProbeMax: { value: max },
     },
-    onBeforeCompile(shader) {
-      let frag = shader.fragmentShader.replace(
-        "#include <common>",
-        "#include <common>\nuniform vec3 uRoomProbeMin;\nuniform vec3 uRoomProbeMax;",
-      );
-      const beginChunk = THREE.ShaderChunk.lights_fragment_begin;
-      const patchedBegin = beginChunk.replace(
-        /(vec3\s+probeWorldPos\s*=[^;]+;)/,
-        "$1\n\t\tprobeWorldPos = clamp( probeWorldPos, uRoomProbeMin, uRoomProbeMax );",
-      );
-      if (frag.includes("#include <lights_fragment_begin>")) {
-        frag = frag.replace(
-          "#include <lights_fragment_begin>",
-          `${patchedBegin}\n/*fs-after:lights_fragment_begin*/`,
-        );
-      }
-      shader.fragmentShader = frag;
-    },
+    nodes: (u) => ({ probePosition: (at) => at.clamp(u.uRoomProbeMin, u.uRoomProbeMax) }),
   });
   return material;
 }
@@ -973,51 +930,49 @@ export interface SpotBounceRSMOptions {
 
 export interface SpotBounceRSMHandle {
   readonly size: number;
-  readonly fluxTarget: THREE.WebGLRenderTarget;
-  readonly bounceTarget: THREE.WebGLRenderTarget;
+  readonly fluxTarget: THREE.RenderTarget;
+  readonly bounceTarget: THREE.RenderTarget;
   readonly bounceLight: THREE.PointLight;
   apply<T extends THREE.Material>(material: T): T;
-  update(renderer: THREE.WebGLRenderer, scene: THREE.Scene, spotLight: THREE.SpotLight): void;
+  update(renderer: THREE.WebGPURenderer, scene: THREE.Scene, spotLight: THREE.SpotLight): void;
   dispose(): void;
 }
 
-const RSM_DOWNSAMPLE_VERT = `out vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`;
+const spotBounce = wgslLibrary(`
+fn fsSpotFlux(flux: texture_2d<f32>, fluxSampler: sampler, pixel: vec2f, origin: vec3f, dir: vec3f, range: f32) -> vec4f {
+  let slot = floor(pixel.x);
+  let first = slot * 2.399963229728653;
+  let center = vec2f(0.5) + vec2f(cos(first), sin(first)) * 0.22;
+  var sum = vec3f(0.0);
+  var weight = 0.0;
+  for (var i = 0.0; i < 32.0; i += 1.0) {
+    let r = sqrt((i + 0.5) / 32.0) * 0.42;
+    let a = first + i * 2.399963229728653;
+    let at = clamp(center + vec2f(cos(a), sin(a)) * r, vec2f(0.01), vec2f(0.99));
+    let tap = textureSampleLevel(flux, fluxSampler, vec2f(at.x, 1.0 - at.y), 0.0).rgb;
+    let light = clamp(tap, vec3f(0.0), vec3f(0.86));
+    sum += light;
+    weight += max(dot(light, vec3f(0.2126, 0.7152, 0.0722)), 0.05);
+  }
+  if (pixel.y < 1.0) {
+    return vec4f(origin + dir * (range * (0.35 + 0.45 * slot / 15.0)), clamp(weight / 32.0, 0.0, 4.0));
+  }
+  return vec4f(sum / 32.0, max(range * 0.5, 0.5));
+}
 
-const RSM_DOWNSAMPLE_FRAG = `uniform sampler2D tFlux;
-uniform vec3 uSpotOrigin;
-uniform vec3 uSpotDir;
-uniform float uSpotRange;
-in vec2 vUv;
-out vec4 fragColor;
-void main() {
-  int slot = clamp(int(floor(vUv.x * 16.0)), 0, 15);
-  float row = vUv.y;
-  float ga = 2.399963229728653;
-  float baseA = float(slot) * ga;
-  vec3 fluxSum = vec3(0.0);
-  float wSum = 0.0;
-  for (int i = 0; i < 32; i++) {
-    float r = sqrt((float(i) + 0.5) / 32.0) * 0.42;
-    float a = baseA + float(i) * ga;
-    vec2 center = vec2(0.5) + vec2(cos(baseA), sin(baseA)) * 0.22;
-    vec2 uvTap = clamp(center + vec2(cos(a), sin(a)) * r, vec2(0.01), vec2(0.99));
-    vec3 sampleRgb = clamp(texture(tFlux, uvTap).rgb, vec3(0.0), vec3(0.86));
-    float lum = dot(sampleRgb, vec3(0.2126, 0.7152, 0.0722));
-    fluxSum += sampleRgb;
-    wSum += max(lum, 0.05);
+fn fsSpotBounce(lights: texture_2d<f32>, at: vec3f, n: vec3f) -> vec3f {
+  var sum = vec3f(0.0);
+  for (var i = 0; i < 4; i++) {
+    let place = textureLoad(lights, vec2i(i * 4, 0), 0);
+    let flux = textureLoad(lights, vec2i(i * 4, 1), 0);
+    let away = place.xyz - at;
+    let d2 = max(dot(away, away), 0.25);
+    let facing = max(dot(n, away * inverseSqrt(d2)), 0.0);
+    sum += flux.rgb * (facing * place.w / (1.0 + d2));
   }
-  vec3 avgFlux = fluxSum / 32.0;
-  if (row < 0.5) {
-    vec3 vplPos = uSpotOrigin + uSpotDir * (uSpotRange * (0.35 + 0.45 * (float(slot) / 15.0)));
-    fragColor = vec4(vplPos, clamp(wSum / 32.0, 0.0, 4.0));
-  } else {
-    fragColor = vec4(avgFlux, max(uSpotRange * 0.5, 0.5));
-  }
-}`;
+  return sum;
+}
+`);
 
 export function createSpotBounceRSM(opts: SpotBounceRSMOptions = {}): SpotBounceRSMHandle {
   const size = THREE.MathUtils.clamp(Math.round(opts.size ?? 128), 32, 512);
@@ -1025,7 +980,7 @@ export function createSpotBounceRSM(opts: SpotBounceRSMOptions = {}): SpotBounce
   const bounceTint = new THREE.Color(opts.bounceColor ?? 0xffffff);
   const fallbackDist = Math.max(0.2, Number.isFinite(opts.bounceDistance) ? opts.bounceDistance! : 2.5);
 
-  const fluxTarget = new THREE.WebGLRenderTarget(size, size, {
+  const fluxTarget = new THREE.RenderTarget(size, size, {
     type: THREE.HalfFloatType,
     depthBuffer: true,
     stencilBuffer: false,
@@ -1034,7 +989,7 @@ export function createSpotBounceRSM(opts: SpotBounceRSMOptions = {}): SpotBounce
   });
   fluxTarget.texture.name = "spot-rsm-flux";
 
-  const bounceTarget = new THREE.WebGLRenderTarget(16, 2, {
+  const bounceTarget = new THREE.RenderTarget(16, 2, {
     type: THREE.HalfFloatType,
     depthBuffer: false,
     stencilBuffer: false,
@@ -1044,30 +999,25 @@ export function createSpotBounceRSM(opts: SpotBounceRSMOptions = {}): SpotBounce
   bounceTarget.texture.name = "spot-rsm-bounce";
 
   const rsmCamera = new THREE.PerspectiveCamera(60, 1, 0.05, 40);
-  const quadGeo = new THREE.PlaneGeometry(2, 2);
-  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const spotOriginUniform = { value: new THREE.Vector3() };
-  const spotDirUniform = { value: new THREE.Vector3(0, -1, 0) };
-  const spotRangeUniform = { value: fallbackDist };
+  const spotOrigin = uniform(new THREE.Vector3());
+  const spotAim = uniform(new THREE.Vector3(0, -1, 0));
+  const spotRange = uniform(fallbackDist);
   const bounceGainUniform = { value: bounceIntensity };
 
-  const downsampleMat = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3,
-    depthTest: false,
-    depthWrite: false,
-    uniforms: {
-      tFlux: { value: fluxTarget.texture },
-      uSpotOrigin: spotOriginUniform,
-      uSpotDir: spotDirUniform,
-      uSpotRange: spotRangeUniform,
-    },
-    vertexShader: RSM_DOWNSAMPLE_VERT,
-    fragmentShader: RSM_DOWNSAMPLE_FRAG,
-  });
-  const downsampleScene = new THREE.Scene();
-  const quadMesh = new THREE.Mesh(quadGeo, downsampleMat);
-  quadMesh.frustumCulled = false;
-  downsampleScene.add(quadMesh);
+  const fluxNode = texture(fluxTarget.texture);
+  const downsampleMat = new THREE.NodeMaterial();
+  downsampleMat.depthTest = false;
+  downsampleMat.depthWrite = false;
+  downsampleMat.fog = false;
+  downsampleMat.fragmentNode = spotBounce.fsSpotFlux(
+    fluxNode,
+    samplerOf(fluxNode),
+    screenCoordinate.xy,
+    spotOrigin,
+    spotAim,
+    spotRange,
+  );
+  const quad = new THREE.QuadMesh(downsampleMat);
 
   const bounceLight = new THREE.PointLight(
     bounceTint.clone(),
@@ -1099,57 +1049,21 @@ export function createSpotBounceRSM(opts: SpotBounceRSMOptions = {}): SpotBounce
         tSpotBounceRsm: { value: bounceTarget.texture },
         uSpotBounceIntensity: bounceGainUniform,
       },
-      onBeforeCompile(shader) {
-        let frag = shader.fragmentShader
-          .replace(
-            "#include <common>",
-            `#include <common>
-uniform sampler2D tSpotBounceRsm;
-uniform float uSpotBounceIntensity;
-varying vec3 vSpotRsmWorldPos;`,
-          )
-          .replace(
-            "#include <lights_fragment_end>",
-            `#include <lights_fragment_end>
-if ( uSpotBounceIntensity > 0.0001 ) {
-  vec3 rsmAccum = vec3( 0.0 );
-  vec3 rsmWn = normalize( transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ) );
-  for ( int i = 0; i < 4; i ++ ) {
-    vec4 vplP = texelFetch( tSpotBounceRsm, ivec2( i * 4, 0 ), 0 );
-    vec4 vplF = texelFetch( tSpotBounceRsm, ivec2( i * 4, 1 ), 0 );
-    vec3 toVpl = vplP.xyz - vSpotRsmWorldPos;
-    float d2 = max( dot( toVpl, toVpl ), 0.25 );
-    vec3 dir = toVpl * inversesqrt( d2 );
-    float ndl = max( dot( rsmWn, dir ), 0.0 );
-    rsmAccum += vplF.rgb * ( ndl * vplP.w / ( 1.0 + d2 ) );
-  }
-  reflectedLight.indirectDiffuse += diffuseColor.rgb * rsmAccum * uSpotBounceIntensity;
-}`,
+      nodes: (u) => ({
+        lights({ indirectDiffuse }) {
+          const light = spotBounce.fsSpotBounce(u.tSpotBounceRsm, positionWorld, normalWorld);
+          indirectDiffuse.addAssign(
+            diffuseColor.rgb.mul(light).mul(float(u.uSpotBounceIntensity)) as never,
           );
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nvarying vec3 vSpotRsmWorldPos;")
-          .replace(
-            "#include <project_vertex>",
-            `#include <project_vertex>
-vec4 stageRsmW = vec4( transformed, 1.0 );
-#ifdef USE_BATCHING
-  stageRsmW = batchingMatrix * stageRsmW;
-#endif
-#ifdef USE_INSTANCING
-  stageRsmW = instanceMatrix * stageRsmW;
-#endif
-stageRsmW = modelMatrix * stageRsmW;
-vSpotRsmWorldPos = stageRsmW.xyz;`,
-          );
-        shader.fragmentShader = frag;
-      },
+        },
+      }),
     });
     hookDisposers.push(() => h.dispose());
     return material;
   };
 
   const update = (
-    renderer: THREE.WebGLRenderer,
+    renderer: THREE.WebGPURenderer,
     scene: THREE.Scene,
     spotLight: THREE.SpotLight,
   ) => {
@@ -1172,9 +1086,9 @@ vSpotRsmWorldPos = stageRsmW.xyz;`,
         ? Math.min(spotLight.distance, Math.max(targetDist, fallbackDist))
         : Math.max(targetDist, fallbackDist);
 
-    spotOriginUniform.value.copy(spotPos);
-    spotDirUniform.value.copy(spotDir);
-    spotRangeUniform.value = range;
+    spotOrigin.value.copy(spotPos);
+    spotAim.value.copy(spotDir);
+    spotRange.value = range;
     bounceGainUniform.value = spotLight.visible ? bounceIntensity : 0;
 
     rsmCamera.fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(spotLight.angle * 2), 5, 170);
@@ -1185,13 +1099,9 @@ vSpotRsmWorldPos = stageRsmW.xyz;`,
     rsmCamera.updateMatrixWorld(true);
     rsmCamera.updateProjectionMatrix();
 
-    const prevTarget = typeof renderer.getRenderTarget === "function" ? renderer.getRenderTarget() : null;
-    const hasClearState =
-      typeof renderer.getClearColor === "function" &&
-      typeof renderer.getClearAlpha === "function" &&
-      typeof renderer.setClearColor === "function";
-    if (hasClearState) renderer.getClearColor(savedClearColor);
-    const prevClearAlpha = hasClearState ? renderer.getClearAlpha() : 1;
+    const prevTarget = renderer.getRenderTarget();
+    renderer.getClearColor(savedClearColor);
+    const prevClearAlpha = renderer.getClearAlpha();
     const prevBg = scene.background;
     const prevFog = scene.fog;
     const prevEnv = scene.environment;
@@ -1207,27 +1117,11 @@ vSpotRsmWorldPos = stageRsmW.xyz;`,
       scene.environment = null;
       restorePlain = applyPlainSurfaces(scene, 1, plainSurfaceCache);
 
-      if (typeof renderer.setRenderTarget === "function") {
-        renderer.setRenderTarget(fluxTarget);
-      }
-      if (hasClearState) {
-        renderer.setClearColor(0x000000, 0);
-      }
-      if (typeof renderer.clear === "function") {
-        renderer.clear();
-      }
-      if (typeof renderer.render === "function") {
-        withSharedShadows(scene, () => {
-          renderer.render(scene, rsmCamera);
-        });
-      }
-
-      if (typeof renderer.setRenderTarget === "function") {
-        renderer.setRenderTarget(bounceTarget);
-      }
-      if (typeof renderer.render === "function") {
-        renderer.render(downsampleScene, quadCam);
-      }
+      renderer.setRenderTarget(fluxTarget);
+      renderer.setClearColor(0x000000, 0);
+      withSharedShadows(scene, () => renderer.render(scene, rsmCamera));
+      renderer.setRenderTarget(bounceTarget);
+      quad.render(renderer);
     } finally {
       restorePlain();
       scene.background = prevBg;
@@ -1235,12 +1129,8 @@ vSpotRsmWorldPos = stageRsmW.xyz;`,
       scene.environment = prevEnv;
       bounceLight.visible = prevBounceVis;
       for (const o of hidden) o.visible = true;
-      if (hasClearState) {
-        renderer.setClearColor(savedClearColor, prevClearAlpha);
-      }
-      if (typeof renderer.setRenderTarget === "function") {
-        renderer.setRenderTarget(prevTarget);
-      }
+      renderer.setClearColor(savedClearColor, prevClearAlpha);
+      renderer.setRenderTarget(prevTarget);
     }
 
     const bounceHitDist = Math.min(range, Math.max(0.35, targetDist * 0.85));
@@ -1259,7 +1149,6 @@ vSpotRsmWorldPos = stageRsmW.xyz;`,
     plainSurfaceCache.owned.clear();
     bounceLight.removeFromParent();
     bounceLight.dispose();
-    quadGeo.dispose();
     downsampleMat.dispose();
     fluxTarget.dispose();
     bounceTarget.dispose();
@@ -1285,7 +1174,7 @@ export interface SkyFadeProbeOptions {
 }
 
 export function bakeSkyFadeProbe(
-  renderer: THREE.WebGLRenderer,
+  renderer: THREE.WebGPURenderer,
   skyEquirect: THREE.Texture,
   backdrop?: THREE.Object3D | null,
   opts: SkyFadeProbeOptions = {},
@@ -1357,7 +1246,7 @@ export interface LoadBakedLightmapOptions {
   colorSpace?: THREE.ColorSpace;
   dataType?: typeof THREE.HalfFloatType | typeof THREE.FloatType;
   transcoderPath?: string;
-  renderer?: THREE.WebGLRenderer;
+  renderer?: THREE.WebGPURenderer;
   generateMipmaps?: boolean;
   intensity?: number;
 }
@@ -1472,11 +1361,9 @@ export async function loadBakedLightmap(
     texture.generateMipmaps = false;
     texture.minFilter = THREE.LinearFilter;
   } else if (texture.type === THREE.HalfFloatType) {
-    const hasFloatMipSupport =
-      opts.generateMipmaps !== false &&
-      Boolean(opts.renderer?.extensions?.has?.("EXT_color_buffer_float"));
-    texture.generateMipmaps = hasFloatMipSupport;
-    texture.minFilter = hasFloatMipSupport ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+    const useMips = opts.generateMipmaps !== false;
+    texture.generateMipmaps = useMips;
+    texture.minFilter = useMips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
   } else {
     const useMips = opts.generateMipmaps ?? true;
     texture.generateMipmaps = useMips;

@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { IESLoader } from "three/addons/loaders/IESLoader.js";
 
 import { GOBO_PRESET_IDS, type GoboPresetId } from "./lights-meta";
