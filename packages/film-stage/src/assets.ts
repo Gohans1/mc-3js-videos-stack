@@ -1,4 +1,5 @@
-import * as THREE from "three";
+import { dFdx, dFdy, vec3 } from "three/tsl";
+import * as THREE from "three/webgpu";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
@@ -14,8 +15,15 @@ import {
   splitSun,
   unclippedHdr,
 } from "./hdri-sun";
-import { addMaterialHook, hasMaterialHook } from "./material-hooks";
+import {
+  addMaterialHook,
+  hasMaterialHook,
+  type MaterialStages,
+  type NodeOf,
+} from "./material-hooks";
 import { mulberry32 } from "./random";
+import { wgslLibrary } from "./wgsl-library";
+import { texturesOf } from "./wgsl-material";
 
 export { type Equirect, type HdriSun, hdriSun, splitSun } from "./hdri-sun";
 
@@ -150,21 +158,7 @@ function isImageProtectedByModelCache(img: unknown): boolean {
       if (!withMat.material) return;
       for (const mat of [withMat.material].flat()) {
         if (!mat || found) continue;
-        for (const val of Object.values(mat)) {
-          if (val instanceof THREE.Texture && (val.source?.data === img || val.image === img)) {
-            found = true;
-            return;
-          }
-        }
-        if (mat instanceof THREE.ShaderMaterial) {
-          for (const uniform of Object.values(mat.uniforms)) {
-            const v = uniform?.value;
-            if (v instanceof THREE.Texture && (v.source?.data === img || v.image === img)) {
-              found = true;
-              return;
-            }
-          }
-        }
+        found = texturesOf(mat).some((t) => t.source?.data === img || t.image === img);
       }
     });
     return found;
@@ -221,14 +215,7 @@ function collectModelTextures(root: THREE.Object3D): Set<THREE.Texture> {
     if (!withMat.material) return;
     for (const mat of [withMat.material].flat()) {
       if (!mat) continue;
-      for (const val of Object.values(mat)) {
-        if (val instanceof THREE.Texture) textures.add(val);
-      }
-      if (mat instanceof THREE.ShaderMaterial) {
-        for (const uniform of Object.values(mat.uniforms)) {
-          if (uniform?.value instanceof THREE.Texture) textures.add(uniform.value);
-        }
-      }
+      for (const texture of texturesOf(mat)) textures.add(texture);
     }
   });
   return textures;
@@ -263,13 +250,6 @@ function cloneIsolatedUnshared(template: THREE.Object3D): THREE.Object3D {
     const rec = copy as unknown as Record<string, unknown>;
     for (const [k, v] of Object.entries(rec)) {
       if (v instanceof THREE.Texture) rec[k] = cloneTex(v);
-    }
-    if (copy instanceof THREE.ShaderMaterial) {
-      for (const uniform of Object.values(copy.uniforms)) {
-        if (uniform?.value instanceof THREE.Texture) {
-          uniform.value = cloneTex(uniform.value);
-        }
-      }
     }
     clonedMats.set(m, copy);
     return copy;
@@ -306,17 +286,8 @@ function markSharedModelResources(root: THREE.Object3D): void {
     if (!withMat.material) return;
     for (const mat of [withMat.material].flat()) {
       if (!mat) continue;
-      for (const val of Object.values(mat)) {
-        if (val instanceof THREE.Texture) {
-          val.userData = { ...val.userData, shared: true };
-        }
-      }
-      if (mat instanceof THREE.ShaderMaterial) {
-        for (const uniform of Object.values(mat.uniforms)) {
-          if (uniform?.value instanceof THREE.Texture) {
-            uniform.value.userData = { ...uniform.value.userData, shared: true };
-          }
-        }
+      for (const texture of texturesOf(mat)) {
+        texture.userData = { ...texture.userData, shared: true };
       }
     }
   });
@@ -344,19 +315,9 @@ function collectProtectedResources(templates: Iterable<THREE.Object3D>): {
       for (const mat of [withMat.material].flat()) {
         if (!mat) continue;
         materials.add(mat);
-        for (const val of Object.values(mat)) {
-          if (val instanceof THREE.Texture) {
-            textures.add(val);
-            addTextureImages(val, images);
-          }
-        }
-        if (mat instanceof THREE.ShaderMaterial) {
-          for (const uniform of Object.values(mat.uniforms)) {
-            if (uniform?.value instanceof THREE.Texture) {
-              textures.add(uniform.value);
-              addTextureImages(uniform.value, images);
-            }
-          }
+        for (const texture of texturesOf(mat)) {
+          textures.add(texture);
+          addTextureImages(texture, images);
         }
       }
     });
@@ -422,14 +383,7 @@ function disposeCachedModels(
         ) {
           materials.add(mat);
         }
-        for (const val of Object.values(mat)) {
-          if (val instanceof THREE.Texture) visitTexture(val);
-        }
-        if (mat instanceof THREE.ShaderMaterial) {
-          for (const uniform of Object.values(mat.uniforms)) {
-            if (uniform?.value instanceof THREE.Texture) visitTexture(uniform.value);
-          }
-        }
+        for (const texture of texturesOf(mat)) visitTexture(texture);
       }
     });
   }
@@ -623,23 +577,7 @@ function applyRoughnessFloor(material: THREE.MeshStandardMaterial, floor: number
     id: "roughness-floor",
     key: "roughness-floor",
     uniforms: { uMinRoughness: { value: clamped } },
-    onBeforeCompile(shader) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <common>",
-        "#include <common>\nuniform float uMinRoughness;",
-      );
-      if (shader.fragmentShader.includes("/*fs-after:roughnessmap_fragment*/")) {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "/*fs-after:roughnessmap_fragment*/",
-          "/*fs-after:roughnessmap_fragment*/\nroughnessFactor = max(roughnessFactor, uMinRoughness);",
-        );
-      } else {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "#include <roughnessmap_fragment>",
-          "#include <roughnessmap_fragment>\nroughnessFactor = max(roughnessFactor, uMinRoughness);",
-        );
-      }
-    },
+    nodes: (u) => ({ roughness: (roughness) => roughness.max(u.uMinRoughness) }),
   });
 }
 
@@ -1643,7 +1581,7 @@ function createHalfFloatSource(
 
 function createSkyHandle(params: {
   dome: THREE.Object3D;
-  envTarget: THREE.WebGLRenderTarget;
+  envTarget: THREE.RenderTarget;
   finalEquirect: THREE.DataTexture;
   keptLightEquirect: THREE.DataTexture | undefined;
   backdrop: "grounded" | "sphere" | "none";
@@ -1701,7 +1639,7 @@ function createSkyHandle(params: {
 }
 
 export async function loadSky(
-  renderer: THREE.WebGLRenderer,
+  renderer: THREE.WebGPURenderer,
   url: string,
   options: SkyOptions = {},
 ) {
@@ -1714,7 +1652,7 @@ export async function loadSky(
   } = options;
   const equirect = await retryLoad(() => unclippedHdr().loadAsync(url));
   let lightSource: THREE.DataTexture | null = null;
-  let envTarget: THREE.WebGLRenderTarget | null = null;
+  let envTarget: THREE.RenderTarget | null = null;
   let keptLightEquirect: THREE.DataTexture | undefined;
   let finalEquirect: THREE.DataTexture | null = null;
   let dome: THREE.Object3D | null = null;
@@ -2057,89 +1995,69 @@ export interface SurfaceOptions {
   roughnessFloor?: number;
 }
 
-const HEX_TILING = `
-bool hexReady = false;
-vec3 hexW;
-vec2 hexO1, hexO2, hexO3;
-uvec2 hexPcg2d(uvec2 v) {
-  v = v * 1664525u + 1013904223u;
+const hex = wgslLibrary(`
+fn hexPcg2d(seed: vec2u) -> vec2u {
+  var v = seed * 1664525u + 1013904223u;
   v.x += v.y * 1664525u;
   v.y += v.x * 1664525u;
-  v ^= v >> 16u;
+  v ^= v >> vec2u(16u);
   v.x += v.y * 1664525u;
   v.y += v.x * 1664525u;
-  v ^= v >> 16u;
+  v ^= v >> vec2u(16u);
   return v;
 }
-vec2 hexHash(vec2 p) {
-  uvec2 q = uvec2(ivec2(floor(p)));
-  return vec2(hexPcg2d(q) >> 8u) * (1.0 / 16777216.0);
-}
-vec3 hexInitOffsets(vec2 uv) {
-  vec2 st = uv * 3.4641016;
-  vec2 skewed = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
-  vec2 base = floor(skewed);
-  vec3 f = vec3(fract(skewed), 0.0);
-  f.z = 1.0 - f.x - f.y;
-  float s = step(0.0, -f.z);
-  float s2 = 2.0 * s - 1.0;
-  vec3 w = max(vec3(-f.z * s2, s - f.y * s2, s - f.x * s2), 0.0);
-  hexO1 = hexHash(base + vec2(s));
-  hexO2 = hexHash(base + vec2(s, 1.0 - s));
-  hexO3 = hexHash(base + vec2(1.0 - s, s));
-  return w;
-}
-vec4 hexMap(sampler2D t, vec2 uv) {
-  vec3 w = hexInitOffsets(uv);
-  vec2 dx = dFdx(uv), dy = dFdy(uv);
-  vec4 c1 = textureGrad(t, uv + hexO1, dx, dy);
-  vec4 c2 = textureGrad(t, uv + hexO2, dx, dy);
-  vec4 c3 = textureGrad(t, uv + hexO3, dx, dy);
-  vec3 luma = vec3(0.299, 0.587, 0.114);
-  vec3 W = mix(vec3(1.0), vec3(dot(c1.rgb, luma), dot(c2.rgb, luma), dot(c3.rgb, luma)), 0.6) * pow(w, vec3(7.0));
-  hexW = W / max(W.x + W.y + W.z, 1e-6);
-  hexReady = true;
-  return hexW.x * c1 + hexW.y * c2 + hexW.z * c3;
-}
-vec4 hexTex(sampler2D t, vec2 uv) {
-  if (!hexReady) {
-    vec3 w = pow(hexInitOffsets(uv), vec3(7.0));
-    hexW = w / max(w.x + w.y + w.z, 1e-6);
-    hexReady = true;
-  }
-  vec2 dx = dFdx(uv), dy = dFdy(uv);
-  return hexW.x * textureGrad(t, uv + hexO1, dx, dy) + hexW.y * textureGrad(t, uv + hexO2, dx, dy)
-    + hexW.z * textureGrad(t, uv + hexO3, dx, dy);
-}
-`;
-const HEX_CHUNKS = [
-  ["map_fragment", "map"],
-  ["alphamap_fragment", "alphaMap"],
-  ["roughnessmap_fragment", "roughnessMap"],
-  ["metalnessmap_fragment", "metalnessMap"],
-  ["normal_fragment_maps", "normalMap"],
-  ["emissivemap_fragment", "emissiveMap"],
-  ["aomap_fragment", "aoMap"],
-] as const;
 
-function hexTiling(shader: THREE.WebGLProgramParametersWithUniforms, material: THREE.Material) {
-  shader.fragmentShader = HEX_CHUNKS.reduce(
-    (source, [chunk, slot]) => {
-      const include = `#include <${chunk}>`;
-      if (!source.includes(include) && (material as Partial<THREE.MeshStandardMaterial>)[slot])
-        console.warn(
-          `hex tiling: ${slot} of "${material.name}" is not tiled, a shader hook replaced ${include}. Keep the include and add the code after it`,
-        );
-      return source.replace(
-        include,
-        `${THREE.ShaderChunk[chunk].replace(
-          /texture2D\( (\w+), (v\w+Uv) \)/g,
-          (_, sampler, uv) => `${sampler === "map" ? "hexMap" : "hexTex"}( ${sampler}, ${uv} )`,
-        )}\n/*fs-after:${chunk}*/`,
-      );
-    },
-    shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEX_TILING}`),
+fn hexHash(p: vec2f) -> vec2f {
+  return vec2f(hexPcg2d(vec2u(vec2i(floor(p)))) >> vec2u(8u)) * (1.0 / 16777216.0);
+}
+
+fn hexTiles(uv: vec2f) -> mat3x3f {
+  let st = uv * 3.4641016;
+  let skewed = vec2f(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+  let base = floor(skewed);
+  let part = skewed - base;
+  let z = 1.0 - part.x - part.y;
+  let s = step(0.0, -z);
+  let s2 = 2.0 * s - 1.0;
+  let w = max(vec3f(-z * s2, s - part.y * s2, s - part.x * s2), vec3f(0.0));
+  return mat3x3f(
+    vec3f(hexHash(base + vec2f(s)), w.x),
+    vec3f(hexHash(base + vec2f(s, 1.0 - s)), w.y),
+    vec3f(hexHash(base + vec2f(1.0 - s, s)), w.z),
   );
+}
+
+fn hexShares(tiles: mat3x3f, light: vec3f) -> vec3f {
+  let w = mix(vec3f(1.0), light, 0.6) * pow(vec3f(tiles[0].z, tiles[1].z, tiles[2].z), vec3f(7.0));
+  return w / max(w.x + w.y + w.z, 1e-6);
+}
+`);
+
+function hexTiling(): MaterialStages {
+  let shares: NodeOf<"vec3"> | null = null;
+  return {
+    sample(map, uv, name) {
+      const at = uv.toVar();
+      const tiles = hex.hexTiles(at).toVar() as unknown as NodeOf<"mat3"> & {
+        element(column: number): NodeOf<"vec3">;
+      };
+      const [dx, dy] = [dFdx(at), dFdy(at)];
+      const [a, b, c] = [0, 1, 2].map(
+        (i) =>
+          map
+            .sample(at.add(tiles.element(i).xy))
+            .grad(dx, dy)
+            .toVar() as unknown as NodeOf<"vec4">,
+      ) as [NodeOf<"vec4">, NodeOf<"vec4">, NodeOf<"vec4">];
+      if (name === "map") {
+        const luma = vec3(0.299, 0.587, 0.114);
+        const light = vec3(a.rgb.dot(luma), b.rgb.dot(luma), c.rgb.dot(luma));
+        shares = hex.hexShares(tiles, light).toVar() as unknown as NodeOf<"vec3">;
+      }
+      shares ??= hex.hexShares(tiles, vec3(1)).toVar() as unknown as NodeOf<"vec3">;
+      return a.mul(shares.x).add(b.mul(shares.y)).add(c.mul(shares.z));
+    },
+  };
 }
 
 export function applyHexTiling<T extends THREE.Material>(material: T): T {
@@ -2149,9 +2067,7 @@ export function applyHexTiling<T extends THREE.Material>(material: T): T {
     id: "hex-tiling",
     key: "hex-tiling",
     priority: Number.MAX_SAFE_INTEGER,
-    onBeforeCompile(shader, _renderer, _uniforms, compiling) {
-      hexTiling(shader, compiling);
-    },
+    nodes: hexTiling,
   });
   return material;
 }
@@ -2373,7 +2289,7 @@ export async function loadTexture(
       t.flipY = opts.flipY;
     }
     if (!replacedSource && prevSourceVersion > 0) {
-      base.source.version = prevSourceVersion;
+      (base.source as { version: number }).version = prevSourceVersion;
     } else if (t.source.version === 0) {
       t.needsUpdate = true;
     }

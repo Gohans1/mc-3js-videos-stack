@@ -1,10 +1,12 @@
-import * as THREE from "three";
+import { normalGeometry, vertexStage } from "three/tsl";
+import * as THREE from "three/webgpu";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { metreBox, toFloatAttributes } from "./assets";
 import { addMaterialHook } from "./material-hooks";
 import { mulberry32 } from "./random";
+import { wgslLibrary } from "./wgsl-library";
 
 export interface WallHole {
   u0: number;
@@ -588,28 +590,14 @@ export interface InstancedBoxBatch {
 
 const WORLD_METRE_UV_MATERIALS = new WeakSet<THREE.Material>();
 
-const WORLD_METRE_UV_SNIPPET = `
-#include <uv_vertex>
-#ifdef USE_INSTANCING
-vec3 instBoxDims = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-vec2 instFaceSpan = abs(normal.x) > 0.5 ? instBoxDims.zy : abs(normal.y) > 0.5 ? instBoxDims.xz : instBoxDims.xy;
-#ifdef USE_MAP
-vMapUv *= instFaceSpan;
-#endif
-#ifdef USE_NORMALMAP
-vNormalMapUv *= instFaceSpan;
-#endif
-#ifdef USE_ROUGHNESSMAP
-vRoughnessMapUv *= instFaceSpan;
-#endif
-#ifdef USE_METALNESSMAP
-vMetalnessMapUv *= instFaceSpan;
-#endif
-#ifdef USE_AOMAP
-vAoMapUv *= instFaceSpan;
-#endif
-#endif
-`;
+const METRE_UV_MAPS = new Set(["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap"]);
+
+const boxFace = wgslLibrary(`
+fn fsBoxFaceSpan(n: vec3f, place: mat4x4f) -> vec2f {
+  let size = vec3f(length(place[0].xyz), length(place[1].xyz), length(place[2].xyz));
+  return select(select(size.xy, size.xz, abs(n.y) > 0.5), size.zy, abs(n.x) > 0.5);
+}
+`);
 
 function patchWorldMetreUv(material: THREE.Material): void {
   if (WORLD_METRE_UV_MATERIALS.has(material)) return;
@@ -617,12 +605,12 @@ function patchWorldMetreUv(material: THREE.Material): void {
   addMaterialHook(material, {
     id: "world-metre-uv",
     key: "world-metre-uv",
-    onBeforeCompile(shader) {
-      shader.vertexShader = shader.vertexShader.replace(
-        "#include <uv_vertex>",
-        WORLD_METRE_UV_SNIPPET,
-      );
-    },
+    nodes: (_, { object, instanceMatrix }) => ({
+      uv(at, name) {
+        if (!(object instanceof THREE.InstancedMesh) || !METRE_UV_MAPS.has(name)) return at;
+        return at.mul(vertexStage(boxFace.fsBoxFaceSpan(normalGeometry, instanceMatrix)));
+      },
+    }),
   });
 }
 

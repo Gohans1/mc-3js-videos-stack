@@ -1,6 +1,35 @@
-import * as THREE from "three";
+import {
+  attribute,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  modelWorldMatrix,
+  positionGeometry,
+  referenceAttribute,
+  uv,
+  vec4,
+  vertexStage,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { mulberry32 } from "./random";
+import { wgslLibrary } from "./wgsl-library";
+
+const tracer = wgslLibrary(`
+fn tracerPlace(corner: vec3f, place: mat4x4f, eye: vec3f) -> vec3f {
+  let along = place[0].xyz;
+  let toEye = eye - place[3].xyz;
+  let side = normalize(cross(toEye, along));
+  let wide = max(length(place[1].xyz), 0.0016 * length(toEye));
+  return place[3].xyz + along * corner.x + side * corner.y * wide;
+}
+
+fn tracerGlow(at: vec2f, color: vec3f) -> vec4f {
+  let across = 1.0 - abs(at.y * 2.0 - 1.0);
+  let along = smoothstep(0.0, 0.85, at.x) * (1.0 - smoothstep(0.97, 1.0, at.x));
+  return vec4f(color * along * smoothstep(0.0, 0.7, across), 1.0);
+}
+`);
 
 export interface Tracer {
   readonly at: number;
@@ -55,38 +84,17 @@ export function createTracers(listed: readonly Tracer[]): TracersHandle {
   const geometry = new THREE.PlaneGeometry(1, 1);
   const tint = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
   geometry.setAttribute("aColor", tint);
-  const material = new THREE.ShaderMaterial({
-    name: "Tracers",
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    vertexShader: `
-attribute vec3 aColor;
-varying vec3 vColor;
-varying vec2 vAt;
-void main() {
-  vAt = uv;
-  vColor = aColor;
-  mat4 place = modelMatrix * instanceMatrix;
-  vec3 along = place[0].xyz;
-  vec3 toEye = cameraPosition - place[3].xyz;
-  vec3 side = normalize(cross(toEye, along));
-  float wide = max(length(place[1].xyz), 0.0016 * length(toEye));
-  vec3 world = place[3].xyz + along * position.x + side * position.y * wide;
-  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-}
-`,
-    fragmentShader: `
-varying vec3 vColor;
-varying vec2 vAt;
-void main() {
-  float across = 1.0 - abs(vAt.y * 2.0 - 1.0);
-  float along = smoothstep(0.0, 0.85, vAt.x) * (1.0 - smoothstep(0.97, 1.0, vAt.x));
-  gl_FragColor = vec4(vColor * along * smoothstep(0.0, 0.7, across), 1.0);
-}
-`,
-  });
+  const material = new THREE.NodeMaterial();
+  material.name = "Tracers";
+  material.fog = false;
+  material.transparent = true;
+  material.depthWrite = false;
+  material.side = THREE.DoubleSide;
+  material.blending = THREE.AdditiveBlending;
+  const place = modelWorldMatrix.mul(referenceAttribute("instanceMatrix", "mat4") as never);
+  const world = tracer.tracerPlace(positionGeometry, place, cameraPosition);
+  material.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(world, 1));
+  material.fragmentNode = tracer.tracerGlow(uv(), vertexStage(attribute("aColor", "vec3")));
   const mesh = new THREE.InstancedMesh(geometry, material, room);
   mesh.name = "Tracers";
   mesh.frustumCulled = false;

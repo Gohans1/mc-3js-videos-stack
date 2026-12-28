@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 
 export function bc3ByteLength(width: number, height: number): number {
   if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1) {
@@ -427,26 +427,10 @@ export function decodeBC3(blocks: Uint8Array, width: number, height: number): Ui
   return out;
 }
 
-export function supportsBC3(
-  renderer: THREE.WebGLRenderer | null | undefined,
-  srgb = false,
-): boolean {
-  if (!renderer) return false;
-  if (srgb) {
-    if (renderer.extensions?.has?.("WEBGL_compressed_texture_s3tc_srgb")) return true;
-    const withBackend = renderer as unknown as {
-      backend?: { hasFeature?: (feature: string) => boolean };
-    };
-    if (withBackend.backend?.hasFeature?.("texture-compression-bc")) return true;
-    return false;
-  }
-  if (renderer.extensions?.has?.("WEBGL_compressed_texture_s3tc")) return true;
-  const withBackend = renderer as unknown as {
-    backend?: { hasFeature?: (feature: string) => boolean };
-  };
-  if (withBackend.backend?.hasFeature?.("texture-compression-bc")) return true;
-  return false;
-}
+export const supportsBC3 = (renderer: THREE.WebGPURenderer | null | undefined): boolean =>
+  (
+    renderer?.backend as { hasFeature?: (feature: string) => boolean } | undefined
+  )?.hasFeature?.("texture-compression-bc") ?? false;
 
 export interface CompressedOrFallbackTextureOptions {
   premultiplied?: boolean;
@@ -462,7 +446,7 @@ export function createCompressedOrFallbackTexture(
   rgba: Uint8Array | Uint8ClampedArray,
   width: number,
   height: number,
-  renderer?: THREE.WebGLRenderer | null,
+  renderer?: THREE.WebGPURenderer | null,
   opts: CompressedOrFallbackTextureOptions = {},
 ): THREE.CompressedTexture | THREE.DataTexture {
   bc3ByteLength(width, height);
@@ -470,9 +454,7 @@ export function createCompressedOrFallbackTexture(
   if (!(rgba instanceof Uint8Array || rgba instanceof Uint8ClampedArray) || rgba.length !== expected) {
     throw new RangeError("Expected RGBA8 pixel buffer matching width * height * 4");
   }
-  const needsSrgb = opts.colorSpace === THREE.SRGBColorSpace;
-  const canUseBC3 =
-    supportsBC3(renderer, needsSrgb) && width % 4 === 0 && height % 4 === 0;
+  const canUseBC3 = supportsBC3(renderer) && width % 4 === 0 && height % 4 === 0;
   let tex: THREE.CompressedTexture | THREE.DataTexture;
   if (canUseBC3) {
     const encoded = encodeBC3(rgba, width, height, {

@@ -1,6 +1,7 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 
 import { loadModel } from "./assets.ts";
+import { texturesOf } from "./wgsl-material.ts";
 
 export interface WheelSpec {
   x: number;
@@ -289,14 +290,7 @@ function collectUnsharedResources(root: THREE.Object3D): UnsharedResourceSnapsho
     for (const mat of Array.isArray(withMat.material) ? withMat.material : [withMat.material]) {
       if (!mat) continue;
       if (!isSharedResource(mat)) materials.add(mat);
-      for (const val of Object.values(mat)) {
-        if (val instanceof THREE.Texture) visitTexture(val);
-      }
-      if (mat instanceof THREE.ShaderMaterial) {
-        for (const uniform of Object.values(mat.uniforms)) {
-          if (uniform?.value instanceof THREE.Texture) visitTexture(uniform.value);
-        }
-      }
+      for (const texture of texturesOf(mat)) visitTexture(texture);
     }
   });
   return { geometries, materials, textures, skeletons };

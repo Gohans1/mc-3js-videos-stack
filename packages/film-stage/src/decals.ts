@@ -9,10 +9,12 @@ import {
   sampleImpulse,
   seededRandom,
 } from "@abeall/fracture/algorithm";
-import * as THREE from "three";
+import { positionWorld } from "three/tsl";
+import * as THREE from "three/webgpu";
 import { CONTAINED, INTERSECTED, MeshBVH, NOT_INTERSECTED } from "three-mesh-bvh";
 
 import { mulberry32 } from "./random";
+import { WgslMaterial } from "./wgsl-material";
 
 export type DecalVec3 = readonly [number, number, number] | THREE.Vector3;
 
@@ -580,7 +582,7 @@ export interface ImpactVfxBridgeOptions {
 export interface ImpactVfxBridgeHandle {
   group: THREE.Group;
   decalPool: DecalPoolHandle;
-  waterRingsMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  waterRingsMesh: THREE.Mesh<THREE.PlaneGeometry, WgslMaterial>;
   sparksMesh: THREE.InstancedMesh;
   recordImpact: (event: ImpactEvent) => void;
   clearImpacts: () => void;
@@ -590,47 +592,29 @@ export interface ImpactVfxBridgeHandle {
 
 const MAX_BRIDGE_RINGS = 16;
 
-const CAUCHY_RING_VERTEX = `
-out vec3 vWorldPos;
-void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorldPos = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
+const waterRingShader = {
+  name: "impactWaterRings",
+  functions: `
+fn cauchyRing(at: vec2f, time: f32, ring: vec4f, shape: vec2f) -> f32 {
+  let age = time - ring.w;
+  if (age <= 0.0 || age > 4.0) { return 0.0; }
+  let dist = length(at - ring.xz);
+  let wave = (dist - shape.y * age) / max(0.35 + age * 0.45, 0.2);
+  let k = 6.28318 / max(0.42 + age * 0.28, 0.2);
+  let omega = sqrt(9.81 * k);
+  return max(0.0, cos(k * dist - omega * age)) * exp(-(wave * wave)) * exp(-age * 0.95) * shape.x;
 }
-`;
-
-const CAUCHY_RING_FRAGMENT = `
-precision highp float;
-uniform float uTime;
-uniform int uRingCount;
-uniform vec4 uRings[${MAX_BRIDGE_RINGS}];
-uniform vec2 uRingParams[${MAX_BRIDGE_RINGS}];
-in vec3 vWorldPos;
-out vec4 fragColor;
-
-void main() {
-  float accum = 0.0;
-  for (int i = 0; i < ${MAX_BRIDGE_RINGS}; i++) {
-    if (i >= uRingCount) break;
-    vec4 rData = uRings[i];
-    float age = uTime - rData.w;
-    if (age <= 0.0 || age > 4.0) continue;
-    float dist = length(vWorldPos.xz - rData.xz);
-    float amp = uRingParams[i].x;
-    float cSpeed = uRingParams[i].y;
-    float front = cSpeed * age;
-    float dWave = (dist - front) / max(0.35 + age * 0.45, 0.2);
-    float waveEnv = exp(-(dWave * dWave));
-    float k = 6.28318 / max(0.42 + age * 0.28, 0.2);
-    float omega = sqrt(9.81 * k);
-    float ring = max(0.0, cos(k * dist - omega * age)) * waveEnv * exp(-age * 0.95) * amp;
-    accum += ring;
+`,
+  body: `
+  var height = 0.0;
+  for (var i = 0; i < i32(uRingCount); i++) {
+    height += cauchyRing(at, uTime, uRings[i], uRingParams[i]);
   }
-  float a = clamp(accum * 0.72, 0.0, 0.95);
-  if (a < 0.004) discard;
-  fragColor = vec4(vec3(0.86, 0.95, 1.0) * (1.2 + accum * 0.6), a);
-}
-`;
+  let a = clamp(height * 0.72, 0.0, 0.95);
+  if (a < 0.004) { discard; }
+  return vec4f(vec3f(0.86, 0.95, 1.0) * (1.2 + height * 0.6), a);
+`,
+};
 
 interface SparkBurstRecord {
   time: number;
@@ -657,27 +641,29 @@ export function createImpactVfxBridge(
   const decalPool = createDecalPool({ maxDecals: opts.maxDecals ?? 64, seed });
   group.add(decalPool.group);
 
-  const ringVecs = Array.from({ length: MAX_BRIDGE_RINGS }, () => new THREE.Vector4(0, 0, 0, -100));
-  const ringParams = Array.from({ length: MAX_BRIDGE_RINGS }, () => new THREE.Vector2(0, 1.8));
   let ringCount = 0;
 
   const ringGeo = new THREE.PlaneGeometry(120, 120);
   ringGeo.rotateX(-Math.PI / 2);
-  const ringMat = new THREE.ShaderMaterial({
-    name: "impact-cauchy-rings",
-    glslVersion: THREE.GLSL3,
+  const slots = <T>(make: () => T) => Array.from({ length: MAX_BRIDGE_RINGS }, make);
+  const ringVecs = slots(() => new THREE.Vector4(0, 0, 0, -100));
+  const ringParams = slots(() => new THREE.Vector2(0, 1.8));
+  const ringMat = new WgslMaterial({
+    ...waterRingShader,
     uniforms: {
       uTime: { value: 0 },
       uRingCount: { value: 0 },
       uRings: { value: ringVecs },
       uRingParams: { value: ringParams },
     },
-    vertexShader: CAUCHY_RING_VERTEX,
-    fragmentShader: CAUCHY_RING_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    inputs: () => ({ at: positionWorld.xz }),
+    settings: {
+      name: "impact-cauchy-rings",
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    },
   });
   const waterRingsMesh = new THREE.Mesh(ringGeo, ringMat);
   waterRingsMesh.name = "impact-water-rings";

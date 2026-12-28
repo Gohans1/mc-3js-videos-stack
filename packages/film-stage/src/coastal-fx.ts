@@ -1,10 +1,14 @@
-import * as THREE from "three";
+import { mix, positionWorld, vec4 } from "three/tsl";
+import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { createCanvas } from "./canvas";
-import { addMaterialHook, removeMaterialHook } from "./material-hooks";
+import { addMaterialHook, type NodeOf, removeMaterialHook } from "./material-hooks";
 import { jittered, markUnderwater, signedFbm } from "./nature";
 import { mulberry32 } from "./random";
+import { hash } from "./shader-functions";
+import { wgslLibrary } from "./wgsl-library";
+import { WgslMaterial } from "./wgsl-material";
 
 export type TerrainHeightFn = (x: number, z: number) => number;
 
@@ -31,36 +35,41 @@ const STAKES = ["#5f4c38", "#6b6152", "#4b4136", "#7a6a55", "#57503f"] as const;
 const FALLEN = ["#5c4326", "#6f5a34", "#8a7444", "#4a3320", "#4c4a2a", "#5a4430"] as const;
 const DRIFT_TINTS = ["#a98a3c", "#8f6430", "#8d8c3c", "#6f4c28", "#b59a52"] as const;
 
-const COASTAL_NOISE_GLSL = `uint coastPcg(uint v) {
-  uint state = v * 747796405u + 2891336453u;
-  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-  return (word >> 22u) ^ word;
+const coastNoise = wgslLibrary(
+  `
+fn coastHash(p: vec2f) -> f32 {
+  let q = vec2i(floor(p));
+  let h = fsPcg1d(u32(q.x) + fsPcg1d(u32(q.y) + 1013904223u));
+  return f32(h >> 8u) * (1.0 / 16777216.0);
 }
-float coastHash(vec2 p) {
-  ivec2 q = ivec2(floor(p));
-  uint h = coastPcg(uint(q.x) + coastPcg(uint(q.y) + 1013904223u));
-  return float(h >> 8u) * (1.0 / 16777216.0);
-}
-float coastValue(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
+fn coastValue(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(
-    mix(coastHash(i), coastHash(i + vec2(1.0, 0.0)), f.x),
-    mix(coastHash(i + vec2(0.0, 1.0)), coastHash(i + vec2(1.0, 1.0)), f.x),
+    mix(coastHash(i), coastHash(i + vec2f(1.0, 0.0)), f.x),
+    mix(coastHash(i + vec2f(0.0, 1.0)), coastHash(i + vec2f(1.0, 1.0)), f.x),
     f.y
   );
 }
-float coastFbm(vec2 p) {
-  float s = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 4; i++) {
+fn coastFbm(p_in: vec2f) -> f32 {
+  var p = p_in;
+  var s = 0.0;
+  var a = 0.5;
+  for (var i = 0; i < 4; i++) {
     s += a * coastValue(p);
-    p = mat2(1.6, -1.2, 1.2, 1.6) * p + 7.7;
+    p = mat2x2f(1.6, -1.2, 1.2, 1.6) * p + 7.7;
     a *= 0.5;
   }
   return s;
-}`;
+}
+
+fn coastSoak(at: vec3f, waterLevel: f32) -> f32 {
+  return 1.0 - smoothstep(0.02, 0.08, at.y - waterLevel + 0.05 * (coastFbm(at.xz * 9.0) - 0.5));
+}
+`,
+  hash,
+);
 
 function createRootClusterGeometry(seed: number): THREE.BufferGeometry {
   const next = mulberry32(seed);
@@ -456,29 +465,13 @@ export function applySoakedBark(
       id: "soaked-bark",
       key: `film-stage-soaked-bark:${soakedRoughness.toFixed(3)}:${darkTint.toFixed(3)}:${dryTint.toFixed(3)}`,
       uniforms: { uWaterLevel: waterLevelUniform },
-      onBeforeCompile(shader) {
-        if (!shader.vertexShader.includes("#include <project_vertex>")) return;
-        if (!shader.fragmentShader.includes("#include <roughnessmap_fragment>")) return;
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nvarying vec3 vBark;")
-          .replace(
-            "#include <project_vertex>",
-            "#include <project_vertex>\nvBark = (modelMatrix * vec4(transformed, 1.0)).xyz;",
-          );
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            "#include <common>",
-            `#include <common>\nvarying vec3 vBark;\nuniform float uWaterLevel;\n${COASTAL_NOISE_GLSL}`,
-          )
-          .replace(
-            "#include <roughnessmap_fragment>",
-            `#include <roughnessmap_fragment>
-{
-  float soak = 1.0 - smoothstep(0.02, 0.08, vBark.y - uWaterLevel + 0.05 * (coastFbm(vBark.xz * 9.0) - 0.5));
-  roughnessFactor = mix(roughnessFactor, ${soakedRoughness.toFixed(4)}, soak);
-  diffuseColor.rgb *= mix(${dryTint.toFixed(4)}, ${darkTint.toFixed(4)}, soak);
-}`,
-          );
+      nodes: (u) => {
+        let soak: NodeOf<"float"> | null = null;
+        const soaked = () => (soak ??= coastNoise.coastSoak(positionWorld, u.uWaterLevel).toVar());
+        return {
+          color: (c) => vec4(c.rgb.mul(mix(dryTint, darkTint, soaked())), c.a),
+          roughness: (roughness) => mix(roughness, soakedRoughness, soaked()),
+        };
       },
     });
     return target;
@@ -529,7 +522,7 @@ export interface WaterRadarOptions {
 }
 
 export interface WaterRadarHandle {
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  mesh: THREE.Mesh<THREE.BufferGeometry, WgslMaterial>;
   setPulses: (pulses: readonly WaterRadarPulse[]) => void;
   set: {
     (pulses: readonly WaterRadarPulse[]): void;
@@ -540,6 +533,22 @@ export interface WaterRadarHandle {
 
 const RADAR_PULSES = 8;
 
+const waterRadarShader = {
+  name: "waterRadar",
+  body: `
+  var sum = 0.0;
+  for (var k = 0; k < 8; k++) {
+    let p = uPulse[k];
+    if (p.z <= 0.0) { continue; }
+    let edge = p.z * uSpeed;
+    let r = length(vWorld - p.xy);
+    let band = exp(-pow((r - edge) / (0.18 + edge * 0.025), 2.0)) + 0.3 * exp(-pow((r - edge * 0.95) / (0.7 + edge * 0.06), 2.0));
+    sum += band * exp(-edge / uReach) * smoothstep(0.0, 0.1, p.z) * (1.0 - smoothstep(uReach * 1.6, uReach * 2.2, edge));
+  }
+  return vec4f(uColor * sum * uOpacity, 1.0);
+`,
+};
+
 export function createWaterRadar(opts: WaterRadarOptions = {}): WaterRadarHandle {
   const speed = Math.max(0.1, opts.speed ?? 9);
   const reach = Math.max(0.2, opts.reach ?? 9);
@@ -547,41 +556,23 @@ export function createWaterRadar(opts: WaterRadarOptions = {}): WaterRadarHandle
   const pulses = Array.from({ length: RADAR_PULSES }, () => new THREE.Vector3(0, 0, -1));
   const color =
     opts.color !== undefined ? new THREE.Color(opts.color) : new THREE.Color(0.45, 1.5, 1.8);
-  const opacityUniform = { value: 1 };
 
-  const material = new THREE.ShaderMaterial({
-    name: opts.name ?? "Radar rings",
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
+  const material = new WgslMaterial({
+    ...waterRadarShader,
     uniforms: {
       uPulse: { value: pulses },
       uColor: { value: color },
-      uOpacity: opacityUniform,
+      uOpacity: { value: 1 },
+      uSpeed: { value: speed },
+      uReach: { value: reach },
     },
-    vertexShader: `varying vec2 vWorld;
-void main() {
-  vec4 world = modelMatrix * vec4(position, 1.0);
-  vWorld = world.xz;
-  gl_Position = projectionMatrix * viewMatrix * world;
-}`,
-    fragmentShader: `varying vec2 vWorld;
-uniform vec3 uPulse[${RADAR_PULSES}];
-uniform vec3 uColor;
-uniform float uOpacity;
-const float SPEED = ${speed.toFixed(2)}, REACH = ${reach.toFixed(2)};
-void main() {
-  float sum = 0.0;
-  for (int k = 0; k < ${RADAR_PULSES}; k++) {
-    vec3 p = uPulse[k];
-    if (p.z <= 0.0) continue;
-    float edge = p.z * SPEED;
-    float r = length(vWorld - p.xy);
-    float band = exp(-pow((r - edge) / (0.18 + edge * 0.025), 2.0)) + 0.3 * exp(-pow((r - edge * 0.95) / (0.7 + edge * 0.06), 2.0));
-    sum += band * exp(-edge / REACH) * smoothstep(0.0, 0.1, p.z) * (1.0 - smoothstep(REACH * 1.6, REACH * 2.2, edge));
-  }
-  gl_FragColor = vec4(uColor * sum * uOpacity, 1.0);
-}`,
+    inputs: () => ({ vWorld: positionWorld.xz }),
+    settings: {
+      name: opts.name ?? "Radar rings",
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    },
   });
 
   const size = 2 * reach * 2.2 + 4;
@@ -597,7 +588,7 @@ void main() {
 
   const setPulses = (nextPulses: readonly WaterRadarPulse[]) => {
     if (disposed) return;
-    opacityUniform.value = 1;
+    material.uniforms.uOpacity.value = 1;
     const live = nextPulses.filter((p) => p.age > 0).slice(-RADAR_PULSES);
     for (let i = 0; i < RADAR_PULSES; i++) {
       const p = live[i];
@@ -619,7 +610,7 @@ void main() {
     const x = pulsesOrX as number;
     const age = t ?? 0;
     const safeOpacity = Number.isFinite(opacity) ? Math.max(0, opacity) : 1;
-    opacityUniform.value = safeOpacity;
+    material.uniforms.uOpacity.value = safeOpacity;
     for (let i = 0; i < RADAR_PULSES; i++) pulses[i]!.set(0, 0, -1);
     if (age > 0 && safeOpacity > 1e-4) {
       pulses[0]!.set(x, z ?? 0, age);

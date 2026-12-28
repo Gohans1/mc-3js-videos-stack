@@ -1,8 +1,26 @@
-import * as THREE from "three";
+import {
+  cameraViewMatrix,
+  clearcoatRoughness,
+  faceDirection,
+  materialReference,
+  normalGeometry,
+  normalView,
+  positionGeometry,
+  positionView,
+  screenUV,
+  textureMatrix,
+  uv,
+  vec3,
+  vec4,
+  vertexStage,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { addMaterialHook } from "./material-hooks";
 import { mulberry32 } from "./random";
-import { GLSL_CHUNKS } from "./shaders";
+import { floored, bump, hash } from "./shader-functions";
+import { wgslLibrary } from "./wgsl-library";
+import { WgslMaterial, wgslSurface } from "./wgsl-material";
 
 export type ProceduralWoodSpecies = "keyaki" | "sugi" | "hinoki" | "kuri" | "charred";
 export type ProceduralWoodFinish = "raw" | "oil" | "wax" | "urushi";
@@ -26,7 +44,7 @@ export interface ProceduralWoodOptions {
   lacquer?: readonly [number, number, number, number];
   envMap?: THREE.Texture | null;
   envMapIntensity?: number;
-  renderer?: THREE.WebGLRenderer;
+  renderer?: THREE.WebGPURenderer;
   noiseSize?: number;
 }
 
@@ -90,7 +108,7 @@ export interface ProceduralPaperOptions {
   textureSize?: number;
   envMap?: THREE.Texture | null;
   envMapIntensity?: number;
-  renderer?: THREE.WebGLRenderer;
+  renderer?: THREE.WebGPURenderer;
 }
 
 export interface MetalStudioCardsOptions {
@@ -103,41 +121,45 @@ export interface MetalStudioCardsOptions {
 
 export interface MetalStudioCardsHandle {
   texture: THREE.Texture;
-  target: THREE.WebGLRenderTarget;
+  target: THREE.RenderTarget;
   dispose: () => void;
 }
 
-const PROCEDURAL_NOISE_GLSL = `
-float procHash12(vec2 p) {
-  return fsHash12(p + vec2(37.0, 91.0));
+const surfaceNoise = wgslLibrary(
+  `
+fn procHash12(p: vec2f) -> f32 {
+  return fsHash12(p + vec2f(37.0, 91.0));
 }
-vec2 procHash22(vec2 p) {
-  return fsHash22(p + vec2(17.0, 53.0)) * 2.0 - 1.0;
+fn procHash22(p: vec2f) -> vec2f {
+  return fsHash22(p + vec2f(17.0, 53.0)) * 2.0 - 1.0;
 }
-float procGnoise(vec2 x) {
-  vec2 i = floor(x);
-  vec2 w = fract(x);
-  vec2 u = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
-  float a = dot(procHash22(i), w);
-  float b = dot(procHash22(i + vec2(1.0, 0.0)), w - vec2(1.0, 0.0));
-  float c = dot(procHash22(i + vec2(0.0, 1.0)), w - vec2(0.0, 1.0));
-  float d = dot(procHash22(i + vec2(1.0, 1.0)), w - vec2(1.0, 1.0));
+fn procGnoise(x: vec2f) -> f32 {
+  let i = floor(x);
+  let w = fract(x);
+  let u = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
+  let a = dot(procHash22(i), w);
+  let b = dot(procHash22(i + vec2f(1.0, 0.0)), w - vec2f(1.0, 0.0));
+  let c = dot(procHash22(i + vec2f(0.0, 1.0)), w - vec2f(0.0, 1.0));
+  let d = dot(procHash22(i + vec2f(1.0, 1.0)), w - vec2f(1.0, 1.0));
   return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 0.70 + 0.5;
 }
-float procFbm(vec2 p, int oct) {
-  float s = 0.0;
-  float a = 0.5;
-  float n = 0.0;
-  for (int i = 0; i < 6; i++) {
-    if (i >= oct) break;
+fn procFbm(p_in: vec2f, oct: i32) -> f32 {
+  var p = p_in;
+  var s = 0.0;
+  var a = 0.5;
+  var n = 0.0;
+  for (var i = 0; i < 6; i++) {
+    if (i >= oct) { break; }
     s += a * procGnoise(p);
     n += a;
-    p = p * 2.03 + vec2(7.1, 11.3);
+    p = p * 2.03 + vec2f(7.1, 11.3);
     a *= 0.5;
   }
   return s / max(n, 1e-5);
 }
-`;
+`,
+  hash,
+);
 
 const MAX_IDLE_PBR_CACHE_ENTRIES = 24;
 
@@ -282,8 +304,8 @@ function markPbrMapTripleNeedsUpdate(triple: PbrMapTriple): void {
   triple.roughnessMap.needsUpdate = true;
 }
 
-let noiseFieldCache = new WeakMap<THREE.WebGLRenderer, Map<number, THREE.WebGLRenderTarget>>();
-const ALL_NOISE_FIELDS = new Set<WeakRef<THREE.WebGLRenderTarget>>();
+let noiseFieldCache = new WeakMap<THREE.WebGPURenderer, Map<number, THREE.RenderTarget>>();
+const ALL_NOISE_FIELDS = new Set<WeakRef<THREE.RenderTarget>>();
 const CPU_NOISE_CACHE = new RefCountedLruCache<number, THREE.DataTexture>(
   MAX_IDLE_PBR_CACHE_ENTRIES,
   (tex) => tex.dispose(),
@@ -333,7 +355,7 @@ const NOISE_3D_CACHE = new RefCountedLruCache<string, THREE.Data3DTexture>(
 );
 let woodSerialCounter = 0;
 
-function pruneNoiseFieldRefs(exclude?: ReadonlySet<THREE.WebGLRenderTarget>): void {
+function pruneNoiseFieldRefs(exclude?: ReadonlySet<THREE.RenderTarget>): void {
   for (const ref of ALL_NOISE_FIELDS) {
     const rt = ref.deref();
     if (rt === undefined || exclude?.has(rt)) {
@@ -442,8 +464,37 @@ function acquireCpuPeriodicNoiseLease(size = 512): CacheLease<THREE.DataTexture>
   return CPU_NOISE_CACHE.acquire(dim, () => buildCpuPeriodicNoiseTexture(dim));
 }
 
+const noiseFieldShader = {
+  name: "periodicNoiseField",
+  uses: [floored, hash],
+  functions: `
+fn pHash2(p: vec2f) -> vec2f {
+  return fsHash22(p) * 2.0 - 1.0;
+}
+fn periodicNoise(x: vec2f, period: f32) -> f32 {
+  let p = floor(x);
+  let w = fract(x);
+  let u = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
+  let a = dot(pHash2(floorMod2d(p, vec2f(period))), w);
+  let b = dot(pHash2(floorMod2d(p + vec2f(1.0, 0.0), vec2f(period))), w - vec2f(1.0, 0.0));
+  let c = dot(pHash2(floorMod2d(p + vec2f(0.0, 1.0), vec2f(period))), w - vec2f(0.0, 1.0));
+  let d = dot(pHash2(floorMod2d(p + vec2f(1.0, 1.0), vec2f(period))), w - vec2f(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 0.70 + 0.5;
+}
+`,
+  body: `
+  let p = vUv * 64.0;
+  let n = periodicNoise(p, 64.0);
+  let f = n * 0.60
+  + periodicNoise(p * 2.0 + 9.0, 128.0) * 0.27
+  + periodicNoise(p * 4.0 + 27.0, 256.0) * 0.13;
+  let b = periodicNoise(p + vec2f(31.7, 11.9), 64.0);
+  return vec4f(n, f, b, 1.0);
+`,
+};
+
 function acquireProceduralNoiseFieldLease(
-  renderer?: THREE.WebGLRenderer,
+  renderer?: THREE.WebGPURenderer,
   size = 1024,
 ): { texture: THREE.Texture; lease: CacheLease<THREE.DataTexture> | null } {
   const dim = Math.max(64, Math.min(2048, Math.round(size)));
@@ -455,7 +506,7 @@ function acquireProceduralNoiseFieldLease(
 }
 
 export function acquireProceduralNoiseField(
-  renderer?: THREE.WebGLRenderer,
+  renderer?: THREE.WebGPURenderer,
   size = 1024,
 ): THREE.Texture {
   const dim = Math.max(64, Math.min(2048, Math.round(size)));
@@ -470,7 +521,7 @@ export function acquireProceduralNoiseField(
   const existing = bySize.get(dim);
   if (existing) return existing.texture;
 
-  const rt = new THREE.WebGLRenderTarget(dim, dim, {
+  const rt = new THREE.RenderTarget(dim, dim, {
     type: THREE.UnsignedByteType,
     depthBuffer: false,
     stencilBuffer: false,
@@ -485,53 +536,22 @@ export function acquireProceduralNoiseField(
   rt.texture.colorSpace = THREE.NoColorSpace;
   rt.texture.userData = { ...rt.texture.userData, shared: true };
 
-  const quadGeo = new THREE.PlaneGeometry(2, 2);
-  const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const bakeMat = new THREE.ShaderMaterial({
-    depthTest: false,
-    depthWrite: false,
-    vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-    fragmentShader: `${GLSL_CHUNKS.pcgHash}
-varying vec2 vUv;
-vec2 pHash2(vec2 p) {
-  return fsHash22(p) * 2.0 - 1.0;
-}
-float periodicNoise(vec2 x, float period) {
-  vec2 p = floor(x);
-  vec2 w = fract(x);
-  vec2 u = w * w * w * (w * (w * 6.0 - 15.0) + 10.0);
-  float a = dot(pHash2(mod(p, period)), w);
-  float b = dot(pHash2(mod(p + vec2(1.0, 0.0), period)), w - vec2(1.0, 0.0));
-  float c = dot(pHash2(mod(p + vec2(0.0, 1.0), period)), w - vec2(0.0, 1.0));
-  float d = dot(pHash2(mod(p + vec2(1.0, 1.0), period)), w - vec2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 0.70 + 0.5;
-}
-void main() {
-  vec2 p = vUv * 64.0;
-  float n = periodicNoise(p, 64.0);
-  float f = n * 0.60
-          + periodicNoise(p * 2.0 + 9.0, 128.0) * 0.27
-          + periodicNoise(p * 4.0 + 27.0, 256.0) * 0.13;
-  float b = periodicNoise(p + vec2(31.7, 11.9), 64.0);
-  gl_FragColor = vec4(n, f, b, 1.0);
-}`,
+  const material = new WgslMaterial({
+    ...noiseFieldShader,
+    inputs: () => ({ vUv: screenUV }),
+    settings: { depthTest: false, depthWrite: false },
   });
-  const quadScene = new THREE.Scene();
-  const quadMesh = new THREE.Mesh(quadGeo, bakeMat);
-  quadMesh.frustumCulled = false;
-  quadScene.add(quadMesh);
-
+  const quad = new THREE.QuadMesh(material);
   const prevTarget = renderer.getRenderTarget();
   try {
     renderer.setRenderTarget(rt);
-    renderer.render(quadScene, quadCam);
+    quad.render(renderer);
   } catch (err) {
     rt.dispose();
     throw err;
   } finally {
     renderer.setRenderTarget(prevTarget);
-    quadGeo.dispose();
-    bakeMat.dispose();
+    material.dispose();
   }
 
   bySize.set(dim, rt);
@@ -540,7 +560,7 @@ void main() {
   return rt.texture;
 }
 
-export function disposeProceduralNoiseField(renderer?: THREE.WebGLRenderer): void {
+export function disposeProceduralNoiseField(renderer?: THREE.WebGPURenderer): void {
   if (renderer) {
     const bySize = noiseFieldCache.get(renderer);
     if (bySize) {
@@ -562,7 +582,7 @@ export function disposeProceduralNoiseField(renderer?: THREE.WebGLRenderer): voi
   CPU_NOISE_CACHE.clearAndDispose();
 }
 
-export function disposeProceduralPbrCaches(renderer?: THREE.WebGLRenderer): void {
+export function disposeProceduralPbrCaches(renderer?: THREE.WebGPURenderer): void {
   disposeProceduralNoiseField(renderer);
   if (!renderer) {
     CLOTH_TEX_CACHE.clearAndDispose();
@@ -659,73 +679,78 @@ const WOOD_FINISHES: Readonly<
   urushi: { clearcoat: 0.42, clearcoatRoughness: 0.4, mode: 3 },
 };
 
-const WOOD_GLSL = `
-struct ProcWood { vec3 col; float rough; float h; };
-vec3 procTimberField(vec2 p) { return texture2D(uWoodField, p / 64.0).rgb; }
-float procTimberN(vec2 p) { return procTimberField(p).r; }
-ProcWood procWoodSample(vec3 p) {
-  vec3 q = p * uGrainScale;
-  vec2 cross2 = (uAxis < 0.5) ? q.yz : (uAxis < 1.5 ? q.xz : q.xy);
-  float along = (uAxis < 0.5) ? q.x : (uAxis < 1.5 ? q.y : q.z);
-  vec3 grainAxis = (uAxis < 0.5) ? vec3(1.0, 0.0, 0.0) : (uAxis < 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
-  float endgrain = pow(abs(dot(normalize(vWoodNormal), grainAxis)), 6.0);
-  vec2 seed = vec2(uWoodSeed, uWoodSeed * 0.637);
-  float across = cross2.x + cross2.y * 0.63;
-  vec2 grainP = vec2(across, along);
-  vec3 broad = procTimberField(grainP * vec2(0.92, 0.22) + seed);
-  vec3 curl = procTimberField(grainP * vec2(2.3, 0.38) + seed + 17.0);
+const mapUv = (map: THREE.Texture) => textureMatrix(map).mul(vec3(uv(map.channel), 1)).xy;
 
-  vec2 kg = grainP / vec2(1.85, 4.6) + seed * 0.19;
-  vec2 ki = floor(kg);
-  vec2 kr = procHash22(ki + seed);
-  vec2 kp = (fract(kg) - 0.5 - kr * 0.23) * vec2(1.85, 4.6);
-  float hasKnot = step(0.71, procHash12(ki + seed * 2.7));
-  float knotR = length(kp * vec2(1.0, 0.30));
-  vec2 edgeFade = smoothstep(vec2(0.0), vec2(0.15), fract(kg))
-                * smoothstep(vec2(0.0), vec2(0.15), 1.0 - fract(kg));
-  float knotFlow = hasKnot * exp(-knotR * knotR * 21.0) * edgeFade.x * edgeFade.y;
-  float knotCore = hasKnot * (1.0 - smoothstep(0.026, 0.080, knotR));
+const woodShader = {
+  name: "proceduralWood",
+  uses: [hash, surfaceNoise],
+  functions: `
+struct ProcWood { col: vec3f, rough: f32, h: f32, }
+fn procTimberField(p: vec2f) -> vec3f { return textureSample(uWoodField, uWoodFieldSampler, p / 64.0).rgb; }
+fn procTimberN(p: vec2f) -> f32 { return procTimberField(p).r; }
+fn procWoodSample(p: vec3f) -> ProcWood {
+  let q = p * uGrainScale;
+  let cross2 = select(select(q.xy, q.xz, uAxis < 1.5), q.yz, uAxis < 0.5);
+  let along = select(select(q.z, q.y, uAxis < 1.5), q.x, uAxis < 0.5);
+  let grainAxis = select(select(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), uAxis < 1.5), vec3f(1.0, 0.0, 0.0), uAxis < 0.5);
+  let endgrain = pow(abs(dot(normalize(vWoodNormal), grainAxis)), 6.0);
+  let seed = vec2f(uWoodSeed, uWoodSeed * 0.637);
+  let across = cross2.x + cross2.y * 0.63;
+  let grainP = vec2f(across, along);
+  let broad = procTimberField(grainP * vec2f(0.92, 0.22) + seed);
+  let curl = procTimberField(grainP * vec2f(2.3, 0.38) + seed + 17.0);
 
-  float pithDrift = (broad.r - 0.5) * 0.72 + (curl.r - 0.5) * 0.19;
-  vec2 radial = cross2 + vec2(-pithDrift, uOffAxis + 0.48);
+  let kg = grainP / vec2f(1.85, 4.6) + seed * 0.19;
+  let ki = floor(kg);
+  let kr = procHash22(ki + seed);
+  let kp = (fract(kg) - 0.5 - kr * 0.23) * vec2f(1.85, 4.6);
+  let hasKnot = step(0.71, procHash12(ki + seed * 2.7));
+  let knotR = length(kp * vec2f(1.0, 0.30));
+  let edgeFade = smoothstep(vec2f(0.0), vec2f(0.15), fract(kg))
+                * smoothstep(vec2f(0.0), vec2f(0.15), 1.0 - fract(kg));
+  let knotFlow = hasKnot * exp(-knotR * knotR * 21.0) * edgeFade.x * edgeFade.y;
+  let knotCore = hasKnot * (1.0 - smoothstep(0.026, 0.080, knotR));
+
+  let pithDrift = (broad.r - 0.5) * 0.72 + (curl.r - 0.5) * 0.19;
+  var radial = cross2 + vec2f(-pithDrift, uOffAxis + 0.48);
   radial.x += knotFlow * kp.x * 0.85;
-  float radius = length(radial * vec2(1.0, 0.56));
-  float growth = radius * uRingFreq;
-  growth += (procTimberN(vec2(growth * 0.31, uWoodSeed + 4.2)) - 0.5) * 2.5;
+  let radius = length(radial * vec2f(1.0, 0.56));
+  var growth = radius * uRingFreq;
+  growth += (procTimberN(vec2f(growth * 0.31, uWoodSeed + 4.2)) - 0.5) * 2.5;
   growth += (curl.g - 0.5) * 0.80 + knotFlow * 0.60;
-  float ring = floor(growth);
-  float phase = fract(growth);
-  float annual = procTimberN(vec2(ring * 0.73, uWoodSeed + 25.0));
-  float lateWidth = 0.065 + annual * 0.21;
-  float late = smoothstep(0.94 - lateWidth, 0.97 - lateWidth, phase)
+  let ring = floor(growth);
+  let phase = fract(growth);
+  let annual = procTimberN(vec2f(ring * 0.73, uWoodSeed + 25.0));
+  let lateWidth = 0.065 + annual * 0.21;
+  var late = smoothstep(0.94 - lateWidth, 0.97 - lateWidth, phase)
              * (1.0 - smoothstep(0.965, 1.0, phase));
-  float ringPx = fwidth(growth);
+  let ringPx = fwidth(growth);
   late = mix(late, lateWidth * 0.65, smoothstep(0.16, 0.72, ringPx));
-  float early = pow(clamp(phase, 0.0, 1.0), 1.6);
+  var early = pow(saturate(phase), 1.6);
   early = mix(early, 0.38, smoothstep(0.18, 0.72, ringPx));
 
-  float fiberX = across + pithDrift * 0.25 + knotFlow * kp.x * 0.38;
-  vec2 vesselP = mix(vec2(fiberX * 96.0, along * 7.5), cross2 * 88.0, endgrain);
-  vec3 vessels = procTimberField(vesselP + seed);
-  float vesselPx = max(length(dFdx(vesselP)), length(dFdy(vesselP)));
-  float pores = smoothstep(0.59, 0.75, vessels.r) * smoothstep(0.40, 0.65, vessels.b);
+  let fiberX = across + pithDrift * 0.25 + knotFlow * kp.x * 0.38;
+  let vesselP = mix(vec2f(fiberX * 96.0, along * 7.5), cross2 * 88.0, endgrain);
+  let vessels = procTimberField(vesselP + seed);
+  let vesselPx = max(length(dpdx(vesselP)), length(dpdy(vesselP)));
+  var pores = smoothstep(0.59, 0.75, vessels.r) * smoothstep(0.40, 0.65, vessels.b);
   pores *= 1.0 - smoothstep(0.22, 0.90, vesselPx);
-  vec2 fibreP = vec2(fiberX * 230.0, along * 2.4) + seed;
-  float fibres = (procTimberN(fibreP) - 0.5) * (1.0 - endgrain * 0.75);
-  float fibrePx = max(length(dFdx(fibreP)), length(dFdy(fibreP)));
+  let fibreP = vec2f(fiberX * 230.0, along * 2.4) + seed;
+  var fibres = (procTimberN(fibreP) - 0.5) * (1.0 - endgrain * 0.75);
+  let fibrePx = max(length(dpdx(fibreP)), length(dpdy(fibreP)));
   fibres *= 1.0 - smoothstep(0.18, 0.85, fibrePx);
-  vec2 rayP = vec2(across * 13.0, along * 115.0) + seed + 31.0;
-  vec3 rayField = procTimberField(rayP);
-  float rays = smoothstep(0.64, 0.78, rayField.r) * smoothstep(0.42, 0.66, rayField.b) * uRays;
-  float rayPx = max(length(dFdx(rayP)), length(dFdy(rayP)));
+  let rayP = vec2f(across * 13.0, along * 115.0) + seed + 31.0;
+  let rayField = procTimberField(rayP);
+  var rays = smoothstep(0.64, 0.78, rayField.r) * smoothstep(0.42, 0.66, rayField.b) * uRays;
+  let rayPx = max(length(dpdx(rayP)), length(dpdy(rayP)));
   rays *= 1.0 - smoothstep(0.15, 0.65, rayPx);
-  float checks = smoothstep(0.70, 0.82, curl.b) * uChecks;
+  var checks = smoothstep(0.70, 0.82, curl.b) * uChecks;
   checks *= smoothstep(0.46, 0.66, vessels.b) * (1.0 - endgrain * 0.5);
   checks *= 1.0 - smoothstep(0.16, 0.65, vesselPx);
 
-  float tone = 0.075 + late * 0.40 + early * 0.070 + pores * 0.25 - fibres * 0.16
+  let tone = 0.075 + late * 0.40 + early * 0.070 + pores * 0.25 - fibres * 0.16
              + (broad.g - 0.5) * 0.23 + knotCore * 0.44 + knotFlow * 0.075;
-  ProcWood w;
+  var w: ProcWood;
   w.col = mix(uPale, uDark, clamp(tone, 0.035, 0.83));
   w.col *= 0.93 + annual * 0.095 + (curl.b - 0.5) * 0.045;
   w.col = mix(w.col, uDark * 0.68, checks * 0.33);
@@ -733,14 +758,37 @@ ProcWood procWoodSample(vec3 p) {
   w.col *= 1.0 - endgrain * (0.045 + pores * 0.10);
   w.rough = 0.91 + late * 0.13 + pores * 0.19 + (broad.b - 0.5) * 0.20
           - rays * 0.075 + knotCore * 0.10 + endgrain * 0.14;
-  float ringRelief = 1.0 - smoothstep(0.07, 0.24, ringPx);
-  float poreRelief = 1.0 - smoothstep(0.05, 0.18, vesselPx);
-  float tool = (procTimberN(vec2(along * 17.0, across * 0.4) + seed) - 0.5) * uTool;
+  let ringRelief = 1.0 - smoothstep(0.07, 0.24, ringPx);
+  let poreRelief = 1.0 - smoothstep(0.05, 0.18, vesselPx);
+  let tool = (procTimberN(vec2f(along * 17.0, across * 0.4) + seed) - 0.5) * uTool;
   w.h = late * 0.20 * ringRelief - pores * 0.42 * poreRelief + fibres * 0.09
       + rays * 0.06 + tool * 0.045 - checks * 0.20;
   return w;
 }
-`;
+`,
+  body: `
+  var diffuse = vec4f(base, 1.0);
+  var procW = procWoodSample(vWoodOP);
+  diffuse = vec4f(diffuse.rgb * procW.col, diffuse.w);
+  if (uWoodFinish > 0.5 && uWoodFinish < 1.5) {
+    diffuse = vec4f(pow(max(diffuse.rgb, vec3f(0.0)), vec3f(1.16)), diffuse.w);
+    procW.rough *= 0.88;
+  } else if (uWoodFinish > 2.5) {
+    let an = abs(normalize(vWoodNormal));
+    let ga = select(select(vec3f(0.0, 0.0, 1.0), vec3f(0.0, 1.0, 0.0), uAxis < 1.5), vec3f(1.0, 0.0, 0.0), uAxis < 0.5);
+    let eg = pow(dot(an, ga), 6.0);
+    let arris = smoothstep(0.03, 0.17, 1.0 - max(an.x, max(an.y, an.z)));
+    let rub = arris * smoothstep(-0.12, 0.30, procGnoise(vWoodOP.xy * 31.0 + vWoodOP.zx * 17.0) - 0.5);
+    var lc = diffuse.rgb;
+    let lumaRatio = dot(lc, vec3f(0.3, 0.55, 0.15)) / max(dot(uPale, vec3f(0.3, 0.55, 0.15)), 1e-4);
+    lc *= pow(clamp(lumaRatio, 0.03, 1.2), uLac.x) * (1.0 - eg * uLac.y);
+    lc *= mix(vec3f(1.0), vec3f(1.0, 0.88, 0.76), uLac.z);
+    diffuse = vec4f(mix(lc, uPale * 0.95, rub * uLac.w), diffuse.w);
+    procW.rough = mix(procW.rough, 1.35, rub * 0.6);
+  }
+  return mat3x3f(diffuse.rgb, vec3f(procW.rough, procW.h, 0.0), vec3f(0.0));
+`,
+};
 
 export function createProceduralWood(
   opts: ProceduralWoodOptions = {},
@@ -796,86 +844,22 @@ export function createProceduralWood(
       uFig: { value: new THREE.Vector4(fig[0], fig[1], fig[2], fig[3]) },
       uLac: { value: new THREE.Vector4(lac[0], lac[1], lac[2], lac[3]) },
     },
-    onBeforeCompile(shader) {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          "#include <common>",
-          "#include <common>\nuniform vec4 uFig;\nvarying vec3 vWoodOP;\nvarying vec3 vWoodNormal;",
-        )
-        .replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>
-vWoodOP = position + vec3(0.0, uFig.z + position.x * uFig.x, uFig.w + position.x * uFig.y);
-vWoodNormal = normal;`,
-        );
-
-      let frag = shader.fragmentShader;
-      const neededChunks = [GLSL_CHUNKS.pcgHash, GLSL_CHUNKS.mikkelsenBump].filter(
-        (c, i) => !frag.includes(i === 0 ? "FS_CHUNK_PCG_HASH" : "FS_CHUNK_MIKKELSEN_BUMP"),
-      );
-      frag = frag.replace(
-        "#include <common>",
-        `#include <common>
-${neededChunks.join("\n")}
-varying vec3 vWoodOP;
-varying vec3 vWoodNormal;
-uniform sampler2D uWoodField;
-uniform vec3 uPale;
-uniform vec3 uDark;
-uniform float uGrainScale;
-uniform float uAxis;
-uniform float uRingFreq;
-uniform float uOffAxis;
-uniform float uBump;
-uniform float uRays;
-uniform float uChecks;
-uniform float uTool;
-uniform float uWoodSeed;
-uniform float uWoodFinish;
-uniform vec4 uLac;
-${PROCEDURAL_NOISE_GLSL}
-${WOOD_GLSL}`,
-      );
-      frag = frag.replace(
-        "#include <map_fragment>",
-        `#include <map_fragment>
-ProcWood procW = procWoodSample(vWoodOP);
-diffuseColor.rgb *= procW.col;
-if (uWoodFinish > 0.5 && uWoodFinish < 1.5) {
-  diffuseColor.rgb = pow(max(diffuseColor.rgb, vec3(0.0)), vec3(1.16));
-  procW.rough *= 0.88;
-} else if (uWoodFinish > 2.5) {
-  vec3 an = abs(normalize(vWoodNormal));
-  vec3 ga = uAxis < 0.5 ? vec3(1.0, 0.0, 0.0) : (uAxis < 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
-  float eg = pow(dot(an, ga), 6.0);
-  float arris = smoothstep(0.03, 0.17, 1.0 - max(an.x, max(an.y, an.z)));
-  float rub = arris * smoothstep(-0.12, 0.30, procGnoise(vWoodOP.xy * 31.0 + vWoodOP.zx * 17.0) - 0.5);
-  vec3 lc = diffuseColor.rgb;
-  float lumaRatio = dot(lc, vec3(0.3, 0.55, 0.15)) / max(dot(uPale, vec3(0.3, 0.55, 0.15)), 1e-4);
-  lc *= pow(clamp(lumaRatio, 0.03, 1.2), uLac.x) * (1.0 - eg * uLac.y);
-  lc *= mix(vec3(1.0), vec3(1.0, 0.88, 0.76), uLac.z);
-  diffuseColor.rgb = mix(lc, uPale * 0.95, rub * uLac.w);
-  procW.rough = mix(procW.rough, 1.35, rub * 0.6);
-}`,
-      );
-      frag = frag.replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughness * procW.rough, 0.35, 1.0);`,
-      );
-      frag = frag.replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-normal = fsMikkelsenPerturbNormal(-vViewPosition, normal, procW.h, uBump, faceDirection);`,
-      );
-      frag = frag.replace(
-        "#include <lights_physical_fragment>",
-        `#include <lights_physical_fragment>
-#ifdef USE_CLEARCOAT
-material.clearcoatRoughness = clamp(material.clearcoatRoughness * (0.4 + 0.6 * pow(clamp(procW.rough, 0.0, 1.2), 3.0)), 0.04, 1.0);
-#endif`,
-      );
-      shader.fragmentShader = frag;
+    nodes: (u) => {
+      const shift = vec3(0, u.uFig.zw.add(u.uFig.xy.mul(positionGeometry.x)));
+      const at = vertexStage(positionGeometry.add(shift));
+      const inputs = { ...u, vWoodOP: at, vWoodNormal: vertexStage(normalGeometry) };
+      const wood = wgslSurface(woodShader, inputs);
+      const rough = () => wood()[1].x;
+      return {
+        color: (c) => vec4(wood(c.rgb)[0], c.a),
+        roughness: (roughness) => roughness.mul(rough()).clamp(0.35, 1),
+        normal: (n) =>
+          bump.fsMikkelsenPerturbNormal(positionView, n, wood()[1].y, u.uBump, faceDirection),
+        surface: () => {
+          const worn = rough().clamp(0, 1.2).pow(3).mul(0.6).add(0.4);
+          clearcoatRoughness.assign(clearcoatRoughness.mul(worn).clamp(0.04, 1));
+        },
+      };
     },
   });
 
@@ -902,6 +886,60 @@ const METAL_FINISH_DEFAULTS: Readonly<
   polished: { rough: 0.09, env: 1.0, mode: 0 },
   brushed: { rough: 0.26, env: 0.72, mode: 1 },
   aged: { rough: 0.36, env: 0.85, mode: 2 },
+};
+
+const metalShader = {
+  name: "proceduralMetal",
+  uses: [surfaceNoise],
+  body: `
+  var diffuse = vec4f(base, 1.0);
+  let sp = vStP.xy + vStP.z * vec2f(0.31, 0.17);
+  let spw = max(length(dpdx(sp)), length(dpdy(sp)));
+  let forge = mix(procGnoise(sp * 24.0), 0.5, smoothstep(0.18, 0.60, spw * 24.0));
+  let polish = mix(procGnoise(vec2f(sp.x * 420.0, sp.y * 4.0)), 0.5, smoothstep(0.15, 0.55, spw * 420.0));
+  let lamination = smoothstep(0.38, 0.63, procGnoise(sp * vec2f(3.0, 12.0)));
+  diffuse = vec4f(diffuse.rgb * ((0.96 + forge * 0.06) * (0.97 + lamination * 0.03)), diffuse.w);
+  let stRough = clamp(roughness + (forge - 0.5) * 0.075 + (polish - 0.5) * 0.13 + (1.0 - lamination) * 0.035, uMetalFloor, max(0.86, uMetalFloor));
+  let dev = stRough - roughness;
+  let fw = max(length(dpdx(vStP)), length(dpdy(vStP)));
+  let edgeK = uMetalEdgeWear * smoothstep(0.03, 0.30, 1.0 - max(max(abs(vStN.x), abs(vStN.y)), abs(vStN.z)));
+  let smear = smoothstep(0.52, 0.78, procFbm(vStP.xy * vec2f(11.0, 9.0) + vStP.z * 7.0 + 3.0, 3));
+  let s1 = vec2f(vStP.x * 0.83 + vStP.y * 0.56, vStP.z * 0.9 - vStP.y * 0.4 + vStP.x * 0.2);
+  let s2 = vec2f(vStP.x * 0.30 - vStP.y * 0.95, vStP.z * 0.8 + vStP.x * 0.6);
+  let sc1 = smoothstep(0.80, 0.93, procGnoise(vec2f(s1.x * 640.0, s1.y * 7.0)));
+  let sc2 = smoothstep(0.82, 0.94, procGnoise(vec2f(s2.x * 900.0, s2.y * 11.0)));
+  let scr = max(sc1, sc2) * (1.0 - smoothstep(0.2, 0.8, fw * 640.0));
+  let mg = mix(0.5, procGnoise(vec2f((vStP.y + vStP.z * 0.7) * 2600.0, vStP.x * 160.0)), 1.0 - smoothstep(0.15, 0.7, fw * 2600.0));
+  var agedPat = 0.0;
+  var agedH = 0.0;
+  if (uMetalFinish > 1.5) {
+    let patBig = smoothstep(0.38, 0.66, procFbm(vStP.xy * vec2f(4.0, 3.5) + vStP.zy * 2.0 + 1.3, 3));
+    let patFine = smoothstep(0.52, 0.70, procFbm(vStP.xy * vec2f(70.0, 55.0) + vStP.zy * 30.0 + 7.1, 5));
+    let patDust = mix(1.0, smoothstep(0.30, 0.72, procGnoise(vStP.zy * vec2f(900.0, 700.0) + vStP.x * 300.0)), 1.0 - smoothstep(0.2, 0.8, fw * 900.0));
+    var pat = patBig * patFine * patDust;
+    let pit = procFbm(vStP.zy * vec2f(120.0, 90.0) + vStP.x * 60.0, 3);
+    pat = saturate(pat * (1.0 - edgeK * 0.92) * 1.15 + smear * 0.06 * (1.0 - edgeK));
+    diffuse = vec4f(diffuse.rgb * mix(1.0, 0.66, pat * 0.6), diffuse.w);
+    diffuse = vec4f(mix(diffuse.rgb, uMetalPatina * (0.75 + pit * 0.5), pat * 0.85), diffuse.w);
+    agedPat = pat;
+    agedH = (pit - 0.5) * 0.00006 * pat + (procFbm(vStP.zy * vec2f(380.0, 300.0), 2) - 0.5) * 0.000012;
+  }
+  var roughnessFactor: f32;
+  if (uMetalFinish < 0.5) {
+    let mMin = max(uMetalFloor, 0.045);
+    roughnessFactor = clamp(roughness + dev * 0.30 + smear * 0.11 + scr * 0.24 + (mg - 0.5) * 0.05, mMin, max(0.60, mMin));
+  } else if (uMetalFinish < 1.5) {
+    let bw = 1.0 - smoothstep(0.2, 0.8, fw * 520.0);
+    let st1 = mix(0.5, procGnoise(vec2f((vStP.y + vStP.z) * 520.0, vStP.x * 5.0)), bw);
+    let st2 = mix(0.5, procGnoise(vec2f((vStP.y * 0.7 - vStP.z) * 1500.0, vStP.x * 9.0 + 4.0)), 1.0 - smoothstep(0.2, 0.8, fw * 1500.0));
+    let mMin = max(uMetalFloor, 0.10);
+    roughnessFactor = clamp(roughness + dev * 0.30 + (st1 - 0.5) * 0.18 + (st2 - 0.5) * 0.10 + smear * 0.07 + scr * 0.16 + (mg - 0.5) * 0.10 - edgeK * 0.08, mMin, max(0.75, mMin));
+  } else {
+    let mMin = max(uMetalFloor, 0.10);
+    roughnessFactor = clamp(roughness + dev * 1.30 + agedPat * 0.42 + smear * 0.08 + scr * 0.22 + (mg - 0.5) * 0.14 - edgeK * 0.26, mMin, max(0.95, mMin));
+  }
+  return mat3x3f(diffuse.rgb, vec3f(roughnessFactor, 1.0 - agedPat * 0.72, agedH), vec3f(0.0));
+`,
 };
 
 export function createProceduralMetal(
@@ -952,95 +990,23 @@ export function createProceduralMetal(
       uMetalEdgeWear: { value: edgeWear },
       uMetalPatina: { value: patColor },
     },
-    onBeforeCompile(shader) {
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vStP;\nvarying vec3 vStN;")
-        .replace(
-          "#include <begin_vertex>",
-          "#include <begin_vertex>\nvStP = position;\nvStN = normal;",
-        );
-
-      let frag = shader.fragmentShader;
-      const neededChunks = [GLSL_CHUNKS.pcgHash, GLSL_CHUNKS.mikkelsenBump].filter(
-        (c, i) => !frag.includes(i === 0 ? "FS_CHUNK_PCG_HASH" : "FS_CHUNK_MIKKELSEN_BUMP"),
-      );
-      frag = frag.replace(
-        "#include <common>",
-        `#include <common>
-${neededChunks.join("\n")}
-varying vec3 vStP;
-varying vec3 vStN;
-uniform float uMetalFinish;
-uniform float uMetalFloor;
-uniform float uMetalEdgeWear;
-uniform vec3 uMetalPatina;
-${PROCEDURAL_NOISE_GLSL}`,
-      );
-      frag = frag.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-vec2 sp = vStP.xy + vStP.z * vec2(0.31, 0.17);
-float spw = max(length(dFdx(sp)), length(dFdy(sp)));
-float forge = mix(procGnoise(sp * 24.0), 0.5, smoothstep(0.18, 0.60, spw * 24.0));
-float polish = mix(procGnoise(vec2(sp.x * 420.0, sp.y * 4.0)), 0.5, smoothstep(0.15, 0.55, spw * 420.0));
-float lamination = smoothstep(0.38, 0.63, procGnoise(sp * vec2(3.0, 12.0)));
-diffuseColor.rgb *= (0.96 + forge * 0.06) * (0.97 + lamination * 0.03);
-float stRough = clamp(roughness + (forge - 0.5) * 0.075 + (polish - 0.5) * 0.13 + (1.0 - lamination) * 0.035, uMetalFloor, max(0.86, uMetalFloor));
-float dev = stRough - roughness;
-float fw = max(length(dFdx(vStP)), length(dFdy(vStP)));
-float edgeK = uMetalEdgeWear * smoothstep(0.03, 0.30, 1.0 - max(max(abs(vStN.x), abs(vStN.y)), abs(vStN.z)));
-float smear = smoothstep(0.52, 0.78, procFbm(vStP.xy * vec2(11.0, 9.0) + vStP.z * 7.0 + 3.0, 3));
-vec2 s1 = vec2(vStP.x * 0.83 + vStP.y * 0.56, vStP.z * 0.9 - vStP.y * 0.4 + vStP.x * 0.2);
-vec2 s2 = vec2(vStP.x * 0.30 - vStP.y * 0.95, vStP.z * 0.8 + vStP.x * 0.6);
-float sc1 = smoothstep(0.80, 0.93, procGnoise(vec2(s1.x * 640.0, s1.y * 7.0)));
-float sc2 = smoothstep(0.82, 0.94, procGnoise(vec2(s2.x * 900.0, s2.y * 11.0)));
-float scr = max(sc1, sc2) * (1.0 - smoothstep(0.2, 0.8, fw * 640.0));
-float mg = mix(0.5, procGnoise(vec2((vStP.y + vStP.z * 0.7) * 2600.0, vStP.x * 160.0)), 1.0 - smoothstep(0.15, 0.7, fw * 2600.0));
-float agedPat = 0.0;
-float agedH = 0.0;
-if (uMetalFinish > 1.5) {
-  float patBig = smoothstep(0.38, 0.66, procFbm(vStP.xy * vec2(4.0, 3.5) + vStP.zy * 2.0 + 1.3, 3));
-  float patFine = smoothstep(0.52, 0.70, procFbm(vStP.xy * vec2(70.0, 55.0) + vStP.zy * 30.0 + 7.1, 5));
-  float patDust = mix(1.0, smoothstep(0.30, 0.72, procGnoise(vStP.zy * vec2(900.0, 700.0) + vStP.x * 300.0)), 1.0 - smoothstep(0.2, 0.8, fw * 900.0));
-  float pat = patBig * patFine * patDust;
-  float pit = procFbm(vStP.zy * vec2(120.0, 90.0) + vStP.x * 60.0, 3);
-  pat = clamp(pat * (1.0 - edgeK * 0.92) * 1.15 + smear * 0.06 * (1.0 - edgeK), 0.0, 1.0);
-  diffuseColor.rgb *= mix(1.0, 0.66, pat * 0.6);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uMetalPatina * (0.75 + pit * 0.5), pat * 0.85);
-  agedPat = pat;
-  agedH = (pit - 0.5) * 0.00006 * pat + (procFbm(vStP.zy * vec2(380.0, 300.0), 2) - 0.5) * 0.000012;
-}`,
-      );
-      frag = frag.replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>
-if (uMetalFinish < 0.5) {
-  float mMin = max(uMetalFloor, 0.045);
-  roughnessFactor = clamp(roughness + dev * 0.30 + smear * 0.11 + scr * 0.24 + (mg - 0.5) * 0.05, mMin, max(0.60, mMin));
-} else if (uMetalFinish < 1.5) {
-  float bw = 1.0 - smoothstep(0.2, 0.8, fw * 520.0);
-  float st1 = mix(0.5, procGnoise(vec2((vStP.y + vStP.z) * 520.0, vStP.x * 5.0)), bw);
-  float st2 = mix(0.5, procGnoise(vec2((vStP.y * 0.7 - vStP.z) * 1500.0, vStP.x * 9.0 + 4.0)), 1.0 - smoothstep(0.2, 0.8, fw * 1500.0));
-  float mMin = max(uMetalFloor, 0.10);
-  roughnessFactor = clamp(roughness + dev * 0.30 + (st1 - 0.5) * 0.18 + (st2 - 0.5) * 0.10 + smear * 0.07 + scr * 0.16 + (mg - 0.5) * 0.10 - edgeK * 0.08, mMin, max(0.75, mMin));
-} else {
-  float mMin = max(uMetalFloor, 0.10);
-  roughnessFactor = clamp(roughness + dev * 1.30 + agedPat * 0.42 + smear * 0.08 + scr * 0.22 + (mg - 0.5) * 0.14 - edgeK * 0.26, mMin, max(0.95, mMin));
-}`,
-      );
-      frag = frag.replace(
-        "#include <metalnessmap_fragment>",
-        `#include <metalnessmap_fragment>
-metalnessFactor = 1.0 - agedPat * 0.72;`,
-      );
-      frag = frag.replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-if (uMetalFinish > 1.5) {
-  normal = fsMikkelsenPerturbNormal(-vViewPosition, normal, agedH, 0.9, faceDirection);
-}`,
-      );
-      shader.fragmentShader = frag;
+    nodes: (u) => {
+      const inputs = {
+        ...u,
+        vStP: vertexStage(positionGeometry),
+        vStN: vertexStage(normalGeometry),
+        roughness: materialReference("roughness", "float"),
+      };
+      const metal = wgslSurface(metalShader, inputs);
+      return {
+        color: (c) => vec4(metal(c.rgb)[0], c.a),
+        roughness: () => metal()[1].x,
+        metalness: () => metal()[1].y,
+        normal: (n) =>
+          finishId === "aged"
+            ? bump.fsMikkelsenPerturbNormal(positionView, n, metal()[1].z, 0.9, faceDirection)
+            : n,
+      };
     },
   });
 
@@ -1233,6 +1199,36 @@ function bakeWeaveTextures(params: {
   });
 }
 
+const clothShader = {
+  name: "proceduralCloth",
+  uses: [surfaceNoise],
+  body: `
+  var diffuse = vec4f(base, 1.0);
+  let wv = textureSample(uWeaveInfo, uWeaveInfoSampler, vWeaveUv);
+  let wvPx = max(length(dpdx(vWeaveUv)), length(dpdy(vWeaveUv)));
+  let wvFade = 1.0 - smoothstep(0.18, 0.75, wvPx * 32.0);
+  let blot = procFbm(vClothUv * vec2f(2.3, 1.9) + 1.7, 3);
+  let strk = procGnoise(vec2f(vClothUv.x / max(uPitch, 1e-4) * 0.5, vClothUv.y * 1.4));
+  var dye = mix(uDye0, uDye1, wv.b * uShot);
+  dye *= 1.0 + uVar * ((blot - 0.5) * 0.62 + (strk - 0.5) * 0.22);
+  let tone = mix(0.86, 1.14, mix(0.5, wv.g, wvFade));
+  let cav = mix(0.5, 1.0, smoothstep(0.05, 0.85, mix(0.7, wv.r, wvFade)));
+  let wear = saturate((procFbm(vClothUv * 5.0 + 3.1, 3) - 0.25) * 0.5 * (0.25 + wv.r)) * uWearK;
+  dye = mix(dye, uWearCol, wear * wv.r);
+  diffuse = vec4f(diffuse.rgb * (dye * tone * cav), diffuse.w);
+  let hC = procFbm(vec2f(vClothUv.x * 7.0, vClothUv.y * 2.6) + 11.0, 3) * 0.8 + procGnoise(vec2f(vClothUv.x * 16.5, vClothUv.y * 4.5)) * 0.2;
+  let hCPx = length(fwidth(vClothUv * vec2f(16.5, 4.5)));
+  let creaseFade = 1.0 - smoothstep(0.18, 0.72, hCPx);
+  let clothGap = mix(1.0, 0.42, smoothstep(0.25, 0.9, wv.r));
+  let clothThin = 0.72 + 0.56 * procFbm(vClothUv * vec2f(3.1, 2.4) + 5.0, 3);
+  return mat3x3f(
+    diffuse.rgb,
+    vec3f(mix(1.04, 0.90, mix(0.5, wv.r, wvFade)), hC * creaseFade, clothGap * clothThin),
+    dye,
+  );
+`,
+};
+
 export function createProceduralCloth(
   opts: ProceduralClothOptions = {},
 ): THREE.MeshPhysicalMaterial {
@@ -1291,73 +1287,27 @@ export function createProceduralCloth(
       uBackDir: { value: new THREE.Vector3(0.55, 0.3, -0.78).normalize() },
       uBackCol: { value: new THREE.Color(1, 0.72, 0.4) },
     },
-    onBeforeCompile(shader) {
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vClothUv;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvClothUv = uv;");
-
-      let frag = shader.fragmentShader;
-      const neededChunks = [GLSL_CHUNKS.pcgHash, GLSL_CHUNKS.mikkelsenBump].filter(
-        (c, i) => !frag.includes(i === 0 ? "FS_CHUNK_PCG_HASH" : "FS_CHUNK_MIKKELSEN_BUMP"),
-      );
-      frag = frag.replace(
-        "#include <common>",
-        `#include <common>
-${neededChunks.join("\n")}
-varying vec2 vClothUv;
-uniform sampler2D uWeaveInfo;
-uniform vec3 uDye0;
-uniform vec3 uDye1;
-uniform vec3 uWearCol;
-uniform vec3 uBackDir;
-uniform vec3 uBackCol;
-uniform float uShot;
-uniform float uVar;
-uniform float uWearK;
-uniform float uCrease;
-uniform float uTrans;
-uniform float uPitch;
-${PROCEDURAL_NOISE_GLSL}`,
-      );
-      frag = frag.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-vec4 wv = texture2D(uWeaveInfo, vNormalMapUv);
-float wvPx = max(length(dFdx(vNormalMapUv)), length(dFdy(vNormalMapUv)));
-float wvFade = 1.0 - smoothstep(0.18, 0.75, wvPx * 32.0);
-float blot = procFbm(vClothUv * vec2(2.3, 1.9) + 1.7, 3);
-float strk = procGnoise(vec2(vClothUv.x / max(uPitch, 1e-4) * 0.5, vClothUv.y * 1.4));
-vec3 dye = mix(uDye0, uDye1, wv.b * uShot);
-dye *= 1.0 + uVar * ((blot - 0.5) * 0.62 + (strk - 0.5) * 0.22);
-float tone = mix(0.86, 1.14, mix(0.5, wv.g, wvFade));
-float cav = mix(0.5, 1.0, smoothstep(0.05, 0.85, mix(0.7, wv.r, wvFade)));
-float wear = clamp((procFbm(vClothUv * 5.0 + 3.1, 3) - 0.25) * 0.5 * (0.25 + wv.r), 0.0, 1.0) * uWearK;
-dye = mix(dye, uWearCol, wear * wv.r);
-diffuseColor.rgb *= dye * tone * cav;`,
-      );
-      frag = frag.replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor * mix(1.04, 0.90, mix(0.5, wv.r, wvFade)), 0.05, 1.0);`,
-      );
-      frag = frag.replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-float hC = procFbm(vec2(vClothUv.x * 7.0, vClothUv.y * 2.6) + 11.0, 3) * 0.8 + procGnoise(vec2(vClothUv.x * 16.5, vClothUv.y * 4.5)) * 0.2;
-float hCPx = length(fwidth(vClothUv * vec2(16.5, 4.5)));
-float creaseFade = 1.0 - smoothstep(0.18, 0.72, hCPx);
-normal = fsMikkelsenPerturbNormal(-vViewPosition, normal, hC * creaseFade, uCrease * 0.016, faceDirection);`,
-      );
-      frag = frag.replace(
-        "#include <emissivemap_fragment>",
-        `#include <emissivemap_fragment>
-vec3 clothBackL = normalize((viewMatrix * vec4(uBackDir, 0.0)).xyz);
-float clothTr = max(0.0, -dot(normal, clothBackL));
-float clothGap = mix(1.0, 0.42, smoothstep(0.25, 0.9, wv.r));
-float clothThin = 0.72 + 0.56 * procFbm(vClothUv * vec2(3.1, 2.4) + 5.0, 3);
-totalEmissiveRadiance += uTrans * uBackCol * (dye * vec3(1.7, 1.2, 0.85)) * pow(clothTr, 1.15) * clothGap * clothThin * 0.25;`,
-      );
-      shader.fragmentShader = frag;
+    nodes: (u) => {
+      const inputs = { ...u, vClothUv: uv(), vWeaveUv: mapUv(baked.normal) };
+      const cloth = wgslSurface(clothShader, inputs);
+      return {
+        color: (c) => vec4(cloth(c.rgb)[0], c.a),
+        roughness: (roughness) => roughness.mul(cloth()[1].x).clamp(0.05, 1),
+        normal: (n) =>
+          bump.fsMikkelsenPerturbNormal(
+            positionView,
+            n,
+            cloth()[1].y,
+            u.uCrease.mul(0.016),
+            faceDirection,
+          ),
+        emissive: (glow) => {
+          const back = cameraViewMatrix.transformDirection(u.uBackDir);
+          const through = normalView.dot(back).negate().max(0).pow(1.15);
+          const lit = cloth()[2].mul(vec3(1.7, 1.2, 0.85)).mul(u.uBackCol).mul(u.uTrans);
+          return glow.add(lit.mul(through).mul(cloth()[1].z).mul(0.25));
+        },
+      };
     },
   });
 
@@ -1484,6 +1434,30 @@ function bakePaperFiberTexture(
   });
 }
 
+const paperShader = {
+  name: "proceduralPaper",
+  uses: [surfaceNoise],
+  body: `
+  var diffuse = vec4f(base, 1.0);
+  let pF = textureSample(uPaperField, uPaperFieldSampler, vPaperUv);
+  let paperPx = max(length(dpdx(vPaperUv)), length(dpdy(vPaperUv)));
+  let paperDetailFade = 1.0 - smoothstep(0.12, 0.65, paperPx * 64.0);
+  let fox = smoothstep(0.78, 0.90, procFbm(vPaperUv * 13.0 + 3.0, 3)) * uPaperAge * 0.55;
+  let pd = 0.92 + (pF.g - 0.5) * 0.28 + pF.b * 0.10;
+  var pAlb = uPaperTint * pd;
+  pAlb = mix(pAlb, vec3f(0.30, 0.22, 0.14) * uPaperTint * 2.2, clamp(pF.a * 0.7 * paperDetailFade, 0.0, 0.8));
+  pAlb = mix(pAlb, pAlb * vec3f(0.68, 0.50, 0.30), saturate(fox));
+  diffuse = vec4f(diffuse.rgb * pAlb, diffuse.w);
+  let pEdge = smoothstep(0.0, 0.24, min(min(vPaperUv.x, 1.0 - vPaperUv.x), min(vPaperUv.y, 1.0 - vPaperUv.y)));
+  let pTrans = max(0.0, 0.74 + (0.5 - pF.g) * 0.85 - pF.b * 0.22 - pF.a * 0.45) * uPaperTrans * (0.55 + 0.45 * pEdge);
+  return mat3x3f(
+    diffuse.rgb,
+    vec3f((0.5 - pF.x) * 0.28, pF.x * paperDetailFade, pTrans * 0.08),
+    vec3f(0.0),
+  );
+`,
+};
+
 export function createProceduralPaper(
   opts: ProceduralPaperOptions = {},
 ): THREE.MeshPhysicalMaterial {
@@ -1523,59 +1497,22 @@ export function createProceduralPaper(
       uPaperAge: { value: THREE.MathUtils.clamp(opts.age ?? 0.25, 0, 1) },
       uPaperTrans: { value: Math.max(0, opts.translucency ?? spec.trans) },
     },
-    onBeforeCompile(shader) {
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vPaperUv;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPaperUv = uv;");
-
-      let frag = shader.fragmentShader;
-      const neededChunks = [GLSL_CHUNKS.pcgHash, GLSL_CHUNKS.mikkelsenBump].filter(
-        (c, i) => !frag.includes(i === 0 ? "FS_CHUNK_PCG_HASH" : "FS_CHUNK_MIKKELSEN_BUMP"),
-      );
-      frag = frag.replace(
-        "#include <common>",
-        `#include <common>
-${neededChunks.join("\n")}
-varying vec2 vPaperUv;
-uniform sampler2D uPaperField;
-uniform vec3 uPaperTint;
-uniform vec3 uPaperEdgeTone;
-uniform float uPaperHeight;
-uniform float uPaperAge;
-uniform float uPaperTrans;
-${PROCEDURAL_NOISE_GLSL}`,
-      );
-      frag = frag.replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
-vec4 pF = texture2D(uPaperField, vPaperUv);
-float paperPx = max(length(dFdx(vPaperUv)), length(dFdy(vPaperUv)));
-float paperDetailFade = 1.0 - smoothstep(0.12, 0.65, paperPx * 64.0);
-float fox = smoothstep(0.78, 0.90, procFbm(vPaperUv * 13.0 + 3.0, 3)) * uPaperAge * 0.55;
-float pd = 0.92 + (pF.g - 0.5) * 0.28 + pF.b * 0.10;
-vec3 pAlb = uPaperTint * pd;
-pAlb = mix(pAlb, vec3(0.30, 0.22, 0.14) * uPaperTint * 2.2, clamp(pF.a * 0.7 * paperDetailFade, 0.0, 0.8));
-pAlb = mix(pAlb, pAlb * vec3(0.68, 0.50, 0.30), clamp(fox, 0.0, 1.0));
-diffuseColor.rgb *= pAlb;`,
-      );
-      frag = frag.replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + (0.5 - pF.x) * 0.28, 0.3, 1.0);`,
-      );
-      frag = frag.replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-normal = fsMikkelsenPerturbNormal(-vViewPosition, normal, pF.x * paperDetailFade, uPaperHeight, faceDirection);`,
-      );
-      frag = frag.replace(
-        "#include <emissivemap_fragment>",
-        `#include <emissivemap_fragment>
-float pEdge = smoothstep(0.0, 0.24, min(min(vPaperUv.x, 1.0 - vPaperUv.x), min(vPaperUv.y, 1.0 - vPaperUv.y)));
-float pTrans = max(0.0, 0.74 + (0.5 - pF.g) * 0.85 - pF.b * 0.22 - pF.a * 0.45) * uPaperTrans * (0.55 + 0.45 * pEdge);
-totalEmissiveRadiance += uPaperEdgeTone * (pTrans * 0.08);`,
-      );
-      shader.fragmentShader = frag;
+    nodes: (u) => {
+      const inputs = { ...u, vPaperUv: uv() };
+      const paper = wgslSurface(paperShader, inputs);
+      return {
+        color: (c) => vec4(paper(c.rgb)[0], c.a),
+        roughness: (roughness) => roughness.add(paper()[1].x).clamp(0.3, 1),
+        normal: (n) =>
+          bump.fsMikkelsenPerturbNormal(
+            positionView,
+            n,
+            paper()[1].y,
+            u.uPaperHeight,
+            faceDirection,
+          ),
+        emissive: (glow) => glow.add(u.uPaperEdgeTone.mul(paper()[1].z)),
+      };
     },
   });
 
@@ -1583,7 +1520,7 @@ totalEmissiveRadiance += uPaperEdgeTone * (pTrans * 0.08);`,
 }
 
 export function createMetalStudioCards(
-  renderer: THREE.WebGLRenderer,
+  renderer: THREE.WebGPURenderer,
   opts: MetalStudioCardsOptions = {},
 ): MetalStudioCardsHandle {
   const studio = new THREE.Scene();
@@ -1641,7 +1578,7 @@ export function createMetalStudioCards(
   const near = opts.near ?? 0.1;
   const far = opts.far ?? 40;
   const pmrem = new THREE.PMREMGenerator(renderer);
-  let target: THREE.WebGLRenderTarget;
+  let target: THREE.RenderTarget;
   try {
     target = pmrem.fromScene(studio, sigma, near, far);
   } finally {
