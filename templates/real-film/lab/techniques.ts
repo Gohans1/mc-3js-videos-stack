@@ -36,7 +36,6 @@ function makeStage() {
     camera,
     draft: true,
     profile: "explainer-clean",
-    environment: { preset: "studio" },
   });
   const fill = new THREE.HemisphereLight(0xe4f4ff, 0x9e8274, 1.7);
   const key = new THREE.DirectionalLight(0xffe8d1, 2.6);

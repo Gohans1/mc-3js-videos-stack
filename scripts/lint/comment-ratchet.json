@@ -44,7 +44,7 @@
     "packages/live-studio/src/history.mjs": 1,
     "packages/live-studio/src/live.mjs": 1,
     "packages/live-studio/src/notes.mjs": 1,
-    "packages/live-studio/src/page.mjs": 3,
+    "packages/live-studio/src/page.mjs": 1,
     "packages/live-studio/src/timing-state.mjs": 1,
     "packages/live-studio/src/timing.mjs": 1,
     "packages/live-studio/src/vite_film.mjs": 2,

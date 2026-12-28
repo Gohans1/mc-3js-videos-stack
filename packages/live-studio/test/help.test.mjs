@@ -16,13 +16,13 @@ test("JSON lookup can describe the help command itself", () => {
 
 test("a direct tool's printed help command runs from the stated film directory", () => {
   const cwd = join(import.meta.dir, "../../../templates/real-film");
-  const result = spawnSync("bun", [HELP, "timeline:fmt-py"], { cwd, encoding: "utf8", timeout: 10000 });
+  const result = spawnSync("bun", [HELP, "studio:stale"], { cwd, encoding: "utf8", timeout: 10000 });
   expect(result.status, result.stderr).toBe(0);
   const command = result.stdout.match(/run in film[^:]*: (.+)/)?.[1];
   expect(command).toBeTruthy();
   const help = spawnSync("bun", ["exec", command], { cwd, encoding: "utf8", timeout: 10000 });
   expect(help.status, help.stderr).toBe(0);
-  expect(help.stdout).toContain("usage: timeline_fmt.py");
+  expect(help.stdout).toContain("predates its film inputs");
 });
 
 test("direct help also locates repo tools from a standalone film outside the monorepo", () => {
@@ -30,7 +30,7 @@ test("direct help also locates repo tools from a standalone film outside the mon
   try {
     mkdirSync(join(cwd, "src"));
     writeFileSync(join(cwd, "src/scene.ts"), "");
-    const result = spawnSync("bun", [HELP, "timeline:fmt-py"], {
+    const result = spawnSync("bun", [HELP, "studio:stale"], {
       cwd,
       encoding: "utf8",
       timeout: 10000,
@@ -40,7 +40,7 @@ test("direct help also locates repo tools from a standalone film outside the mon
     expect(command).toBeTruthy();
     const help = spawnSync("bun", ["exec", command], { cwd, encoding: "utf8", timeout: 10000 });
     expect(help.status, help.stderr).toBe(0);
-    expect(help.stdout).toContain("usage: timeline_fmt.py");
+    expect(help.stdout).toContain("predates its film inputs");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
