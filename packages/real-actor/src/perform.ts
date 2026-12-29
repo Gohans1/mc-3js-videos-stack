@@ -21,6 +21,7 @@ import { cloneRealisticEyes } from "./eyes";
 import { findLegs } from "./foot-leg";
 import { flight, type Flight, hipsSinker, leavesGround } from "./flight";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
+import { fatArms } from "./fat-arms";
 import { createJumpReader } from "./jump";
 import { createGroundRest, surfaceUnder } from "./ground-rest";
 import { type Beat, createActing } from "./natural-acting";
@@ -1596,6 +1597,7 @@ export function perform(
   };
   acting?.start(specAt, turningAt, cuts);
 
+  const keptOut = natural ? fatArms(person) : null;
   const here = new THREE.Vector3();
   let lastT = sorted[0]!.t;
   const draw = (t: number) => {
@@ -1606,6 +1608,7 @@ export function perform(
     const into = spec.into;
     const clampedT = Math.max(t, leg.cue.t);
     const nowTime = spec.time;
+    keptOut?.undo();
     person.visible = spec.shown;
     person.rotation.set(0, spec.yaw, 0);
     person.position.copy(here);
@@ -1661,6 +1664,7 @@ export function perform(
     settle();
     const spec = draw(t);
     acting?.apply(t, spec);
+    if (spec.shown) keptOut?.apply();
   };
 
   const toes = Object.fromEntries(

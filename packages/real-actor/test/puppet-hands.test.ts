@@ -80,11 +80,14 @@ describe("puppet hands", () => {
     const hand = puppet(person).hands.Left;
     const before = at(person, "LeftHand");
 
-    hand.orient(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0));
+    const along = new THREE.Vector3(Math.sqrt(3) / 2, 0, 0.5);
+    const palm = new THREE.Vector3(0, -0.5, Math.sqrt(3) / 2).projectOnPlane(along).normalize();
+
+    hand.orient(along, palm);
     const now = hand.basis();
 
-    expect(now.along.angleTo(new THREE.Vector3(0, 0, 1))).toBeLessThan(0.01);
-    expect(now.palm.angleTo(new THREE.Vector3(0, 1, 0))).toBeLessThan(0.01);
+    expect(now.along.angleTo(along)).toBeLessThan(0.01);
+    expect(now.palm.angleTo(palm)).toBeLessThan(0.01);
     expect(now.at.distanceTo(before)).toBeLessThan(1e-6);
   });
 });

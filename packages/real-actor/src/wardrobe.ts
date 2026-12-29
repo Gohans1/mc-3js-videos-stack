@@ -1046,6 +1046,14 @@ const FATTEN_CALF: CurvePoints = [
   [1, 0.1],
 ];
 
+export function fattenGrowth(h: number) {
+  return {
+    side: evalCurve(FATTEN_SIDE, h),
+    front: evalCurve(FATTEN_FRONT, h),
+    back: evalCurve(FATTEN_BACK, h),
+  };
+}
+
 export function fatten(
   person: THREE.Object3D,
   amountOrOpts: number | FattenOptions = {},
@@ -1057,6 +1065,7 @@ export function fatten(
       : amountOrOpts;
   const amount = opts.amount ?? 1;
   const face = opts.face ?? amount;
+  person.userData.fattened = amount;
   const prefix = opts.bonePrefix ?? "mixamorig";
 
   person.updateMatrixWorld(true);
