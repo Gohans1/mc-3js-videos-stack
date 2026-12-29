@@ -2,6 +2,8 @@
 
 The orchestrator updates this after every change. Branches are merged into `blood-port` after the orchestrator's own check (solo mode). The WebGPU board is `docs/port/webgpu/STATUS.md` on the `webgpu-port` branch.
 
+**2026-12-29, where Blood stands at the move to the owner's own computer:** finished and merged into `blood-port` (aaf87af9). It waits for the owner's yes to the pull request. The Minecraft removal is written on `t3/minecraft-removal` (daaec8c4) with its tests run; the checks by hand are left. Everything below is the record as it was on 2026-12-28; `C:/Users/PC` and `E:/` are the old computer, and the quiet hours, the job queue and `alone.txt` existed only because that computer was shared.
+
 **2026-12-27 14:47 — solo mode (owner's order):** one orchestrator alone owns the whole 3js project (Blood + WebGPU), running Opus 5.6 medium. No delegates, new threads or reviewers; one subagent (Opus 5.6, medium) only for Blood and Bloodshot issue drafts. Before each merge the orchestrator reads the whole diff as a stranger, runs check, lint and tests, compares with the original, tries the real program, and writes what it checked, the numbers and what it could not check.
 
 **2026-12-27, the owner on Live Studio:** the full Live Studio is not ported; it stays as it is and must keep working (live-render, live-server, live-ui, live-checks, live-studio-spec, studio-rooms are out of scope, ledger `keep`). Live Studio Lite goes into Blood Studio (live-lite, studio-films) right after blood-studio, with every function, on the phone too. Everything else is still Blood and WebGPU (WGSL, TSL).

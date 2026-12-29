@@ -17,6 +17,13 @@ Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. 
 
 **2026-12-28 08:50, room on E: (order from the boss thread):** the Blood build cache in `E:/mc-webgpu/toolchain/cache` had grown to 31 GB. The caches of 128 workspaces that no longer exist or were tests are removed: 22.5 GB freed, 8.8 GB left, 28 GB free on E:. From now on `E:/mc-webgpu/scratch/solo/trim-cache.py` runs before every queued job and keeps it at 15 GB or less.
 
+**2026-12-29, the state at the move to the owner's own computer:** every branch is on GitHub (`Gohans1/mc-3js-videos-stack`). The run scripts and the original golden pictures are in the owner's private handover repository; paths with `E:/` or `C:/Users/PC` below are those of the old computer.
+
+- golden (`t3/build-golden-visual-comparison-tool`, 9cb21ff3): `manifest.json` holds 288 scenes, 241 of them captured. That is a work state: a full capture with its self-check is still to run.
+- shader-skill (`t3/port-shader-skill-wgsl`, 77b8dcf4): `webgpu-port` is merged into it. Its check passes, 32 tests pass, 232 of 238 picture pairs score 93 or more. Still to do: read the rest of the diff, lint, types, the command list test, the setup tests, and `references/mc-films-threejs-bridge.md` with the new names of film-stage.
+- film-stage light and materials (`t3/webgpu-film-stage-light`, fde9e4b6, on top of gpu-core): written, but never compiled on a graphics card and never drawn. Done: hook stages and `WgslMaterial`, sky, day and night, clouds from files, volumetrics, procedural PBR, decals, vehicles, birds, forest, grass, impostors, particles, lights, shadows, bounce, gobo. Half done: `surfaces.ts` (its commit message says what is missing). Not started: `water-fft.ts`, `nature.ts`, transitions, the GLSL list in `shaders.ts`, and all callers and tests.
+- Decided there: bakes and `createForest` are asynchronous and need the renderer; `createTreeImpostorAtlas` is removed, `createForest` uses the octahedral pictures, which take the sun and shadows of the scene; the two faults of `forest.ts` in the list below are fixed with that. `material.clippingPlanes` does nothing in WebGPU, so `clip-planes.ts` cuts in the material; mirrors go through `reflection.ts`.
+
 **Next steps:** 1 golden full capture; 2 gpu-core 28 steps, then merge; 3 `light-truth` (charter) before any other picture category; 4 shader-skill: run, then the self-check; 5 the rest below.
 
 **Still missing (owner's list, 2026-12-27):**
