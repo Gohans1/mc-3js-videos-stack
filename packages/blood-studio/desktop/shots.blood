@@ -164,13 +164,13 @@ pub fn picked_files(paths: Vec<str>) -> room.News needs { std.sys.Fs } {
     let pictures: Vec<str> = []
     let unread: Vec<str> = []
     for path in paths {
-        try { pictures.push(shrunk(std.sys.Fs.read(path)?.view_of())?) } catch { _ => unread.push(js.path.name(js.path.posix(path))) }
+        try { pictures.push(shrunk(std.sys.Fs.read(path)?.view_of())?) } catch { std.sys.IoError { .. } | image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => unread.push(js.path.name(js.path.posix(path))) }
     }
     .Picked { pictures, unread }
 }
 
 /// Lets the person choose pictures of this computer.
-pub fn chosen() -> Vec<str> needs { ui.desktop.Host } {
+pub fn chosen() -> Vec<str> needs { ui.desktop.Host } fails { ui.desktop.Error } {
     let options = ui.desktop.OpenFileOptions { title: .Some("Pictures for the note"), allows_multiple: true, allowed_extensions: ["jpg", "jpeg", "png", "webp", "gif", "bmp"] }
-    try { ui.desktop.open_files(options)? ?? [] } catch { _ => [] }
+    ui.desktop.open_files(options)? ?? []
 }

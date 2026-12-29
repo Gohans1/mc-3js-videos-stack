@@ -72,7 +72,7 @@ pub fn Rooms.perform(mut r: desktop.Rooms, order: room.Order, mut shots: desktop
         .Prepare { film, path, version } => { let _ = slow.try_send(.Prepare { film: film.clone(), path: path.clone(), version: version.clone() }) }
         .Send { id, film, note, body } => { let _ = jobs.try_send(.Send { id: id.clone(), film: film.clone(), note: note.clone(), body: body.clone() }) }
         .Choose => {
-            let paths = chosen()
+            let paths = chosen() catch { e => return .Some(.Trouble { text: "The window to choose pictures does not open: $e" }) }
             if !paths.is_empty() { let _ = slow.try_send(.TakeFiles { paths }) }
         }
         .Field { id, text, fresh, focus, keys, open, .. } => {
@@ -192,7 +192,8 @@ pub fn send_note(base: str, id: str, film: str, note: str, body: str) -> room.Ne
             if status >= 500 || status == 404 || status == 408 || status == 429 { return .Unsent { id: id.clone() } }
             .Refused { id: id.clone(), status: status.to_u64(), why: reason(status, std.text.from_utf8_lossy(said.view_of())) }
         }
-        _ => .Unsent { id: id.clone() }
+        http.ClientError.Request { .. } => .Unsent { id: id.clone() }
+        bad_header => .Refused { id: id.clone(), status: 0, why: "$bad_header" }
     }
 }
 

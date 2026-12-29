@@ -375,7 +375,7 @@ priv fn window_loop(args: Args, base: str, zone: i64, jobs: std.sync.Channel<des
                             if speaker.made_of(uid, wav, wishes) is .Some(failed) { app.receive(mut model, failed) }
                         }
                         .Stored { file } => match file {
-                            .Ok(path) => ui.desktop.reveal_file(path) catch { _ => {} }
+                            .Ok(path) => ui.desktop.reveal_file(path) catch { e => app.receive(mut model, .Trouble { text: "The folder of $path does not open: $e" }) }
                             .Err(NotStored { why }) => app.receive(mut model, .Trouble { text: why })
                         }
                         .Room { turn, news } => if turn == rooms.asked_room { app.receive(mut model, .Film { news }) }
