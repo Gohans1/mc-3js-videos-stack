@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -353,73 +353,71 @@ export async function buildScene(canvas, W, H, _draft, log) {
 });
 
 describe("WebGL context lifecycle in SwiftShader WebView (Bug 1 & Bug 3)", () => {
-  test("disposeFinal replaces lost canvas for 2nd WebGLRenderer build and disposes cancelled mid-build renderers", async () => {
-    const page = await openWave3Page();
-    try {
-      const result = await page.run<{
-        firstReady: boolean;
-        afterFirstDispose: {
-          idle: boolean;
-          oldContextLost: boolean;
-          canvasReplaced: boolean;
-          sameHost: boolean;
-          hidden: boolean;
-        };
-        secondReady: boolean;
-        raceResult: {
-          wasBuilding: boolean;
-          afterCancelCanvasSwapped: boolean;
-          p1Cancelled: boolean;
-          staleSpies: { draw: number; composer: number; post: number; renderer: number };
-          staleContextLost: boolean;
-          freshStored: boolean;
-          freshAlive: boolean;
-          loadingCleared: boolean;
-        };
-      }>("testFinalToggleAndMidBuildRace()");
+  let page: Awaited<ReturnType<typeof openWave3Page>>;
+  beforeAll(async () => {
+    page = await openWave3Page();
+  }, 45_000);
+  afterAll(() => {
+    page?.close();
+  });
 
-      expect(result.firstReady).toBe(true);
-      expect(result.afterFirstDispose).toEqual({
-        idle: true,
-        oldContextLost: true,
-        canvasReplaced: true,
-        sameHost: true,
-        hidden: true,
-      });
-      expect(result.secondReady).toBe(true);
-      expect(result.raceResult).toEqual({
-        wasBuilding: true,
-        afterCancelCanvasSwapped: true,
-        p1Cancelled: true,
-        staleSpies: { draw: 1, composer: 1, post: 1, renderer: 1 },
-        staleContextLost: true,
-        freshStored: true,
-        freshAlive: true,
-        loadingCleared: true,
-      });
-    } finally {
-      page.close();
-    }
+  test("disposeFinal replaces lost canvas for 2nd WebGLRenderer build and disposes cancelled mid-build renderers", async () => {
+    const result = await page.run<{
+      firstReady: boolean;
+      afterFirstDispose: {
+        idle: boolean;
+        oldContextLost: boolean;
+        canvasReplaced: boolean;
+        sameHost: boolean;
+        hidden: boolean;
+      };
+      secondReady: boolean;
+      raceResult: {
+        wasBuilding: boolean;
+        afterCancelCanvasSwapped: boolean;
+        p1Cancelled: boolean;
+        staleSpies: { draw: number; composer: number; post: number; renderer: number };
+        staleContextLost: boolean;
+        freshStored: boolean;
+        freshAlive: boolean;
+        loadingCleared: boolean;
+      };
+    }>("testFinalToggleAndMidBuildRace()");
+
+    expect(result.firstReady).toBe(true);
+    expect(result.afterFirstDispose).toEqual({
+      idle: true,
+      oldContextLost: true,
+      canvasReplaced: true,
+      sameHost: true,
+      hidden: true,
+    });
+    expect(result.secondReady).toBe(true);
+    expect(result.raceResult).toEqual({
+      wasBuilding: true,
+      afterCancelCanvasSwapped: true,
+      p1Cancelled: true,
+      staleSpies: { draw: 1, composer: 1, post: 1, renderer: 1 },
+      staleContextLost: true,
+      freshStored: true,
+      freshAlive: true,
+      loadingCleared: true,
+    });
   }, 45_000);
 
   test("OpenFilmPreview reuses one WebGLRenderer across props edits and releases contexts across 20 mounts without evicting main viewport", async () => {
-    const page = await openWave3Page();
-    try {
-      const result = await page.run<{
-        sameCanvasAcrossProps: boolean;
-        releasedAfterUnmount: boolean;
-        cyclesPassed: number;
-        mainViewportAlive: boolean;
-      }>("testOpenFilmPreviewContextLifecycle()");
+    const result = await page.run<{
+      sameCanvasAcrossProps: boolean;
+      releasedAfterUnmount: boolean;
+      cyclesPassed: number;
+      mainViewportAlive: boolean;
+    }>("testOpenFilmPreviewContextLifecycle()");
 
-      expect(result).toEqual({
-        sameCanvasAcrossProps: true,
-        releasedAfterUnmount: true,
-        cyclesPassed: 20,
-        mainViewportAlive: true,
-      });
-    } finally {
-      page.close();
-    }
+    expect(result).toEqual({
+      sameCanvasAcrossProps: true,
+      releasedAfterUnmount: true,
+      cyclesPassed: 20,
+      mainViewportAlive: true,
+    });
   }, 45_000);
 });
