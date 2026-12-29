@@ -104,7 +104,7 @@ export function fitDeer(herd: KuduActor[], elk: KuduActor[]) {
 
 export async function castCougar(i: number) {
   const lion = await castLion(`Mountain lion ${i + 1}`, { modelUrl: asset("models/lion.glb"), textureBase: asset("textures/cougar"), mane: 1, nape: 1, body: 1, face: 0, seed: 7 + i * 5 });
-  for (const coat of lion.coats) if (/^(Mane|Nape mane|Body fur|Face fur)$/.test(coat.name)) coat.visible = false;
+  for (const coat of lion.coats) if (/^(Mane|Nape mane|Body fur|Face fur)$/.test(coat.name)) coat.removeFromParent();
   lion.root.scale.setScalar(COUGAR_SCALE);
   return lion;
 }
