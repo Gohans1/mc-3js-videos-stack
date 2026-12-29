@@ -21,7 +21,7 @@ const answers: Record<string, (ask: any) => unknown> = {
   "wire-alpha": async ({ path, folder, alphas }) =>
     (await import("./compress")).wireModelAlphaFiles(path, folder, alphas),
   "unity-sheet": async ({ zip, effect, to }) => {
-    const { webp, ...made } = await (await import("./unity")).unitySheet(readFileSync(zip), effect);
+    const { webp, ...made } = await (await import("./unity")).unitySheet(new Uint8Array(readFileSync(zip)), effect);
     writeFileSync(to, webp);
     return made;
   },
