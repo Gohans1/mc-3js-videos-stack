@@ -2,6 +2,7 @@
 namespace sound
 
 /// What a build is asked for.
+@derive(Copy)
 pub struct How {
     /// The old single voice file plays too.
     voice: bool = true
@@ -141,7 +142,7 @@ priv fn reading(said: str, inputs: Vec<str>) -> str {
 }
 
 /// Every sound of the mix, in the order it is added up.
-priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Value>, with_voice: bool) -> Vec<Clip> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, Fault } {
+priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Value>, with_voice: bool) -> Vec<Clip> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, Fault } {
     let out: Vec<Clip> = []
     if with_voice && s.has_voice_file() {
         out.push(Clip {
@@ -277,7 +278,7 @@ pub fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene, 
 
 /// The clip with its filters, then where it stands, then its room: a WAV file.
 priv fn Score.in_place(mut s: Score, mut desk: Desk, path: str, filters: Vec<str>, c: Clip, length: Option<f64>, end: f64, place: Option<Placement>, scene: Scene, mut used: Used) -> Vec<u8>
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault } {
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault } {
     let dry = js.path.resolve(desk.folder, "dry.wav")
     let script = js.path.resolve(desk.folder, "dry.graph.txt")
     try { std.sys.Fs.write_atomic(script, "[0:a]${std.text.join(filters, ",")}[p]")? } catch { std.sys.IoError { kind, path: at } => fail disk(kind, at) }
@@ -331,7 +332,7 @@ priv fn Score.make(mut s: Score, mut desk: Desk, path: str) needs { std.sys.Cloc
     let .Some(job) = desk.unmade.lookup(path) else { return }
     let _ = desk.unmade.remove(path)
     if s.cache.take(job.entry, path) { return }
-    let band = if wants_band(job.settings) { try { rubberband()? } catch { f => fail stop(f.why) } } else { "" }
+    let band: Option<str> = if wants_band(job.settings) { try { .Some(rubberband()?) } catch { f => fail stop(f.why) } } else { .None }
     let folder = new_folder("studio-audio-process-")?
     defer remove_folder(folder)
     if attempt(job, path, band, folder) is .Some(why) { fail stop(why) }
@@ -345,11 +346,11 @@ priv fn wants_band(settings: std.json.Value) -> bool {
 }
 
 /// What stopped the clip from being made.
-priv fn attempt(job: Unmade, path: str, band: str, folder: str) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+priv fn attempt(job: Unmade, path: str, band: Option<str>, folder: str) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     try { process_with(job.source, path, job.settings, 32, band, folder)?; .None } catch { f => .Some("audio processing failed for ${job.label}: ${f.why}") }
 }
 
-pub fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) needs { std.sys.Fs } {
+pub fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) needs { std.sys.Fs, std.sys.Stdio } {
     // A recording that changed meanwhile must not go into the cache under its old content.
     if is_same_sound(job.source, job.hash) { s.cache.keep(job.entry, path) } else { desk.has_changed = true }
 }
@@ -365,7 +366,7 @@ priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.
         if !s.cache.take(job.entry, path) { todo.push((path.clone(), job.clone())) }
     }
     let needs_band = todo.any({ t => wants_band(t.1.settings) })
-    let band = if needs_band { try { rubberband()? } catch { f => fail stop(f.why) } } else { "" }
+    let band: Option<str> = if needs_band { try { .Some(rubberband()?) } catch { f => fail stop(f.why) } } else { .None }
     let i: u64 = 0
     while i < todo.len() {
         let a = todo[i].clone()

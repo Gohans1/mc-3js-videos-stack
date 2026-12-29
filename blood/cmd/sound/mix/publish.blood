@@ -129,7 +129,7 @@ pub fn Score.work(mut s: Score, mut onto: Option<Onto>) -> Done
     if onto is .Some(o) {
         let input = stamp_at(o.video.path)?
         let shown = s.home.stored(o.to)
-        let cache = Cache.at(s.cache.folder.clone())
+        let cache = Cache.at(s.cache.folder)
         cache.fresh = s.cache.fresh
         let is_reused = s.build(raw, beds, sfx, How {}, .None, mut used)?
         let before = checked_picture(o.video.path, shown, mut cache)?

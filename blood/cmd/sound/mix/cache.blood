@@ -52,7 +52,7 @@ pub fn is_same_sound(path: str, hash: str) -> bool needs { std.sys.Fs } {
 pub fn Cache.maker(mut c: Cache) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed } {
     if c.made_by is .Some(known) { return known.clone() }
     let version = std.text.from_utf8_lossy(ffmpeg.run("ffmpeg", ["-version"], 120)?.out).lines().get_cloned(0) ?? ""
-    let own = try { let path = std.sys.Process.self_path()?; let s = stamp_of(path)?; "${s.size}.${s.ns}" } catch { std.sys.IoError { .. } => "" }
+    let own = try { let path = std.sys.Process.self_path()?; let s = stamp_of(path)?; "${s.size}.${s.ns}" } catch { std.sys.IoError { .. } => "run ${std.sys.Process.pid()} at ${std.sys.Clock.wall().ns}" }
     let made_by = "$own|$version"
     c.made_by = .Some(made_by.clone())
     made_by
@@ -84,7 +84,7 @@ pub fn Cache.take(c: Cache, name: str, to: str) -> bool needs { std.sys.Fs, std.
 }
 
 /// A full disk or an entry another mix is reading costs the next run some time, never this one its mix.
-pub fn Cache.put(mut c: Cache, name: str, bytes: [u8]) needs { std.sys.Fs } {
+pub fn Cache.put(mut c: Cache, name: str, bytes: [u8]) needs { std.sys.Fs, std.sys.Stdio } {
     let .Some(folder) = c.folder else { return }
     try {
         std.sys.Fs.make_dir_all(folder)?
@@ -93,10 +93,10 @@ pub fn Cache.put(mut c: Cache, name: str, bytes: [u8]) needs { std.sys.Fs } {
         whole.push_bytes(std.crypto.sha256(bytes))
         std.sys.Fs.write_atomic(js.path.resolve(folder, name), whole)?
         c.added = true
-    } catch { std.sys.IoError { .. } => {} }
+    } catch { std.sys.IoError { kind, path } => std.sys.Stdio.eprintln("not kept for the next mix: $path: $kind") }
 }
 
-pub fn Cache.keep(mut c: Cache, name: str, path: str) needs { std.sys.Fs } {
+pub fn Cache.keep(mut c: Cache, name: str, path: str) needs { std.sys.Fs, std.sys.Stdio } {
     if c.folder.is_none() { return }
     if (try std.sys.Fs.read(path)) is .Ok(bytes) { c.put(name, bytes) }
 }

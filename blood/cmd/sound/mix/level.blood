@@ -25,6 +25,7 @@ pub fn leveled(raw: str, out: str, target: f64, ceiling: f64 = ffmpeg.CEILING) -
 }
 
 /// What came of `fit_encoded`, in dB.
+@derive(Copy)
 pub struct Fit {
     /// How far under the target the mix stayed.
     held: f64

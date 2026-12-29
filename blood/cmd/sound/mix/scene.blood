@@ -411,7 +411,7 @@ priv fn last_picture(clip_end: f64) -> f64 {
 /// `stereo`, which starts at film second `at`, as the camera hears it from where `place` puts it. `length` is the clip's own; `end`
 /// the film's.
 pub fn Score.heard_from(mut s: Score, stereo: Vec<f32>, at: f64, length: Option<f64>, end: f64, place: Placement, scene: Scene) -> Vec<f32>
-    needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let frames = stereo.len() / 2
     if frames == 0 { return stereo.clone() }
     let keys = s.camera_keys()?

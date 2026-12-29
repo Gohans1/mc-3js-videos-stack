@@ -133,6 +133,7 @@ priv fn silence(to: str, samples: i64, codec: str) needs { std.sys.Clock, std.sy
 }
 
 /// A stretch of the timing edits, in seconds of the source and of the film.
+@derive(Copy)
 priv struct Part { plays: bool, source_from: f64, source_to: f64, from: f64, to: f64, first: f64, last: f64 }
 
 priv fn sample_at(seconds: f64) -> i64 { py.whole(seconds * HERTZ) }
@@ -198,7 +199,7 @@ priv fn stretch(program: str, words: Vec<str>) needs { std.sys.Clock, std.sys.Pr
 }
 
 /// The sound along the timing edits: the played parts joined, sped up and down, and put back between the silences.
-priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str, codec: str, band: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
+priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str, codec: str, band: Option<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
     let parts: Vec<Part> = [part_of(v) for v in timeline]
     let total = if parts.is_empty() { 0 } else { sample_at(parts[parts.len() - 1].to) }
     let plays = parts.filter { p => p.plays && p.to > p.from }
@@ -230,8 +231,8 @@ priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str
             words.append_move(["-M", file])
         }
         words.append_move([cut.clone(), timed.clone()])
-        if band.is_empty() { fail Fault { why: NO_RUBBERBAND } }
-        stretch(band.clone(), words)?
+        let .Some(program) = band else { fail Fault { why: NO_RUBBERBAND } }
+        stretch(program, words)?
     }
     let runs: Vec<(bool, i64)> = []
     for p in parts {
@@ -262,14 +263,14 @@ pub fn process(source: str, to: str, settings: std.json.Value, bits: u64 = 32) n
     let s = shape_of(settings)?
     let is_timed = !list_at(settings, "timeline").is_empty()
     let is_stretched = s.rate != 1.0 || s.shift != 1.0
-    let band = if is_stretched { rubberband()? } else if is_timed { try { rubberband()? } catch { _ => "" } } else { "" }
+    let band: Option<str> = if is_stretched { .Some(rubberband()?) } else if is_timed { try { .Some(rubberband()?) } catch { Fault { .. } => .None } } else { .None }
     let folder = new_folder("studio-audio-process-")?
     defer remove_folder(folder)
     process_with(source, to, settings, bits, band, folder)?
 }
 
 /// `process` with the Rubber Band path already found, so a worker needs no environment.
-priv fn process_with(source: str, to: str, settings: std.json.Value, bits: u64, band: str, folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
+priv fn process_with(source: str, to: str, settings: std.json.Value, bits: u64, band: Option<str>, folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
     let s = shape_of(settings)?
     let codec = if bits == 16 { "pcm_s16le" } else { FLOATS }
     let from = source.clone()
@@ -289,8 +290,8 @@ priv fn process_with(source: str, to: str, settings: std.json.Value, bits: u64, 
     let quantized_last = !is_timed && s.effect.is_none() && is_stretched && bits == 16
     let timed = if s.effect.is_some() || quantized_last { js.path.resolve(folder, "timed.wav") } else { processed.clone() }
     let trimmed = js.path.resolve(folder, "trimmed.wav")
-    if is_stretched && band.is_empty() { fail Fault { why: NO_RUBBERBAND } }
-    let program = if is_stretched { band.clone() } else { "" }
+    if is_stretched && band.is_none() { fail Fault { why: NO_RUBBERBAND } }
+    let program = if is_stretched { band ?? "" } else { "" }
     let is_only_step = !is_timed && s.effect.is_none() && !is_stretched
     tool_shown("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-y", "-i", from, "-af", cut_filters(settings, s), "-c:a", if is_only_step { codec.clone() } else { FLOATS }, if is_stretched { trimmed.clone() } else { timed.clone() }], 120)?
     if is_stretched { stretch(program, ["-q", "-3", "--centre-focus", "-T", s.rate_text.clone(), "-f", py.number(s.shift), trimmed, timed.clone()])? }

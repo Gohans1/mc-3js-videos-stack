@@ -54,17 +54,17 @@ priv fn damaged(path: str, said: str) -> Fault {
     Fault { why: "$path: picture check failed; previous output kept. ${all[std.text.floor_char_boundary(all, all.len() - std.num.min(all.len(), 500))..]}" }
 }
 
-priv fn stamp_text(path: str) -> str needs { std.sys.Fs } { try { let s = stamp_of(path)?; "${s.size}|${s.ns}" } catch { std.sys.IoError { .. } => "" } }
+priv fn stamp_text(path: str) -> Option<str> needs { std.sys.Fs } { try { let s = stamp_of(path)?; .Some("${s.size}|${s.ns}") } catch { std.sys.IoError { .. } => .None } }
 
 /// `picture_of` with every picture decoded, kept for as long as the file and this program stay the same.
 pub fn checked_picture(path: str, replacing: str, mut cache: Cache) -> Picture needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
     let was = stamp_text(path)
     let maker = try { cache.maker()? } catch { f => fail Fault { why: f.text() } }
-    let entry = "picture-${key([path.clone(), was.clone(), maker])}"
+    let entry = "picture-${key([path.clone(), was.clone() ?? "", maker])}"
     if cache.get(entry) is .Some(kept) { if (try std.json.decode<Picture>(std.text.from_utf8_lossy(kept))) is .Ok(p) { return p } }
     std.sys.Stdio.eprintln("Checking picture before replacing $replacing (full decode; it may take several minutes) ...")
     let found = picture_of(path, true)?
-    if stamp_text(path) == was { cache.put(entry, std.json.encode(found)) }
+    if was.is_some() && stamp_text(path) == was { cache.put(entry, std.json.encode(found)) }
     found
 }
 
