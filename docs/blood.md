@@ -73,6 +73,7 @@ On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./
 | Read a program's output | `proc.inherit`, then `cmd.stdout = .Capture` and `std.sys.Process.run_status(cmd)` |
 | Free memory, CPU use, whether a process lives | `proc.free_mb`, `proc.usage`, `proc.alive` |
 | Heavy work that must not slow the computer | `proc.step_back` before starting it |
+| The areas of a finished place (`film-worlds`) and the best camera on each | `worlds.areas`, `worlds.best_view` |
 | JSON files that must stay byte-equal | `js.stringify(x, 2)`, `js.compact` (timeline files) |
 | Read loose JSON | `js.json.get`, `.str`, `.number`, `.whole` |
 | Numbers, dates and text as JavaScript prints them | `js.number`, `js.iso`, `js.text.length`, `.take`, `.pad_end` |

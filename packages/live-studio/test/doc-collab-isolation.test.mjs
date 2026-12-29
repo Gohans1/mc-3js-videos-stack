@@ -10,9 +10,7 @@ const memStorage = () => {
     clear: () => map.clear(),
     getItem: (k) => (map.has(k) ? map.get(k) : null),
     key: (i) => [...map.keys()][i] ?? null,
-    removeItem: (k) => {
-      map.delete(k);
-    },
+    removeItem: (k) => void map.delete(k),
     setItem: (k, v) => {
       map.set(k, String(v));
     },
@@ -198,6 +196,7 @@ let setPlayingCalls = [];
 const { S } = await import("../app/core/state.ts");
 const transportStub = {
   MIX_URL: "/api/mix.wav",
+  onSeek: () => () => {},
   resolvePlaybackStallClamp: () => ({}),
   seekLimit: () => 0,
   playbackEnd: () => 0,

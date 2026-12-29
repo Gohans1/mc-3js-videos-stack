@@ -53,7 +53,7 @@ const EDGE = 8;
 
 const bodyOf = (person: THREE.Object3D) => {
   const found: THREE.SkinnedMesh[] = [];
-  person.traverse((o) => o instanceof THREE.SkinnedMesh && /_body$/.test((o.material as THREE.Material).name) && found.push(o));
+  person.traverse((o) => o instanceof THREE.SkinnedMesh && (o.material as THREE.Material).name.endsWith("_body") && found.push(o));
   return found;
 };
 
@@ -169,7 +169,7 @@ function faceColour(person: THREE.Object3D): Rgb {
   person.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
     const { name, map } = o.material as THREE.MeshStandardMaterial;
-    if (!/_head$/.test(name) || !map) return;
+    if (!name.endsWith("_head") || !map) return;
     const image = map.image as HTMLImageElement;
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [image.width, image.height];
@@ -198,7 +198,10 @@ function matchSkin(person: THREE.Object3D) {
     const spots: number[] = [];
     for (let at = 0; at < px.length; at += 4) {
       const rgb: Rgb = [px[at]!, px[at + 1]!, px[at + 2]!];
-      if (isSkin(rgb)) skin.push(rgb), spots.push(at);
+      if (isSkin(rgb)) {
+        skin.push(rgb);
+        spots.push(at);
+      }
     }
     const body = middle(skin);
     spots.forEach((at, i) => {
@@ -363,9 +366,9 @@ const ready = (p: Performer, name: string) => {
     o.castShadow = o.receiveShadow = true;
     leanFace(o);
     const skin = o.material as THREE.MeshStandardMaterial;
-    if (/_body$/.test(skin.name)) Object.assign(skin, { roughness: 0.95, specularIntensity: 0.2 });
-    if (/_head$/.test(skin.name) && o instanceof THREE.SkinnedMesh) dullScalp(o);
-    if (/_opacity$/.test(skin.name)) Object.assign(skin, { roughness: 0.85, specularIntensity: 0.4, roughnessMap: null, envMapIntensity: 0.5, transparent: false, alphaTest: 0.42, depthWrite: true });
+    if (skin.name.endsWith("_body")) Object.assign(skin, { roughness: 0.95, specularIntensity: 0.2 });
+    if (skin.name.endsWith("_head") && o instanceof THREE.SkinnedMesh) dullScalp(o);
+    if (skin.name.endsWith("_opacity")) Object.assign(skin, { roughness: 0.85, specularIntensity: 0.4, roughnessMap: null, envMapIntensity: 0.5, transparent: false, alphaTest: 0.42, depthWrite: true });
   });
   liftHair(p);
   return p;
@@ -414,7 +417,7 @@ function reshape(p: Performer, part: RegExp, to: (at: THREE.Vector3, rgb: () => 
 export function drapeLap(p: Performer) {
   let body: THREE.SkinnedMesh | undefined;
   p.traverse((o) => {
-    if (o instanceof THREE.SkinnedMesh && /_body$/.test((o.material as THREE.Material).name)) body = o;
+    if (o instanceof THREE.SkinnedMesh && (o.material as THREE.Material).name.endsWith("_body")) body = o;
   });
   const uv = body!.geometry.getAttribute("uv");
   const shirt = (i: number) => uv.getX(i) > 0.325 && uv.getX(i) < 0.675 && uv.getY(i) < 0.87;
@@ -522,7 +525,11 @@ async function giveHead(p: Performer, head: string) {
   swapHead(p, donor);
   p.getObjectByName("mixamorigHead")!.traverse((bone) => {
     const from = bone.name === "mixamorigHead" ? undefined : bones.getObjectByName(bone.name);
-    if (from) bone.position.copy(from.position), bone.quaternion.copy(from.quaternion), bone.scale.copy(from.scale);
+    if (from) {
+      bone.position.copy(from.position);
+      bone.quaternion.copy(from.quaternion);
+      bone.scale.copy(from.scale);
+    }
   });
 }
 
@@ -607,7 +614,7 @@ export function putOnToque(m: Materials, p: Performer, tall: number) {
   const skull = new THREE.Box3();
   const v = new THREE.Vector3();
   p.traverse((o) => {
-    if (!(o instanceof THREE.SkinnedMesh) || !/_head$/.test((o.material as THREE.Material).name)) return;
+    if (!(o instanceof THREE.SkinnedMesh) || !(o.material as THREE.Material).name.endsWith("_head")) return;
     for (let i = 0; i < o.geometry.getAttribute("position").count; i++) skull.expandByPoint(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
   });
   const cap = toque(m, tall);

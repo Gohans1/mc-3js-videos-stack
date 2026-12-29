@@ -329,7 +329,7 @@ export async function buildDrinks(m: Materials, bar: Bar) {
   }
   const empty = tumbler(m);
   const rack: THREE.Matrix4[] = [];
-  for (let i = 0; i < 11; i++) for (let k = 0; k < 3; k++) rack.push(pose([-1.98 + i * 0.0 + (i % 4) * 0.085, TOP + Math.floor(i / 4) * 0.142, -0.14 + k * 0.085]));
+  for (let i = 0; i < 11; i++) for (let k = 0; k < 3; k++) rack.push(pose([-1.98 + (i % 4) * 0.085, TOP + Math.floor(i / 4) * 0.142, -0.14 + k * 0.085]));
   for (const y of [1.755, 2.115]) for (let i = 0; i < 26; i++) for (const z of [-0.26, -0.17]) rack.push(pose([x0 - 1.7 - 1.18 + i * 0.094, y, z]));
   group.add(flock(empty, rack, "Clean glasses"));
   const fridge = cooler(m, bar);

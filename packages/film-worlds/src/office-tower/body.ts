@@ -118,6 +118,19 @@ export function puppet(person: THREE.Object3D) {
     };
   };
 
+  const spineBy = (forward: number, twist = 0, side = 0) => {
+    for (const bend of spine) {
+      bend(left, forward / 3);
+      bend(UP, twist / 3);
+      bend(ahead, side / 3);
+    }
+  };
+  const base = bone(person, SPINE[0]);
+  const lean = () => {
+    const d = neck.getWorldPosition(new THREE.Vector3()).sub(base.getWorldPosition(v));
+    return Math.atan2(d.dot(ahead), d.dot(UP));
+  };
+
   return {
     left,
     ahead,
@@ -129,12 +142,10 @@ export function puppet(person: THREE.Object3D) {
       ahead.set(Math.sin(yaw), 0, Math.cos(yaw));
     },
     at: (l: number, up: number, f: number) => person.position.clone().addScaledVector(left, l).addScaledVector(UP, up).addScaledVector(ahead, f),
-    spine(forward: number, twist = 0, side = 0) {
-      for (const bend of spine) {
-        bend(left, forward / 3);
-        bend(UP, twist / 3);
-        bend(ahead, side / 3);
-      }
+    spine: spineBy,
+    hips: () => base.getWorldPosition(new THREE.Vector3()),
+    leanTo(angle: number) {
+      for (let i = 0; i < 2; i++) spineBy(1.4 * (angle - lean()));
     },
     headTo(yaw: number, pitch: number, roll = 0, weight = 1) {
       person.getWorldQuaternion(want);

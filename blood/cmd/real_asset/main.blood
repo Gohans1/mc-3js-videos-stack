@@ -1,7 +1,7 @@
 /// `mc real-asset`: reads the words and starts the command they name.
 namespace real_asset
 
-const OPTIONS: str = "--source SOURCE|--type TYPE|--kind TYPE|-n COUNT|--limit COUNT|--res RES|--as NAME|--dir DIR|--film PATH|--from PATH|--skip-fab|--part ID|--json|--allow-share-alike|--in-place|--slim|--skip-existing|--dry-run|--dry|--force|--used|--look|--again|--all|--out PATH|--no-render|--max-size PX|--max-data-size PX|--triangles N|--ktx2|--keep-raw-manifest|--keep-raw PATTERNS"
+const OPTIONS: str = "--source SOURCE|--type TYPE|--kind TYPE|-n COUNT|--limit COUNT|--res RES|--as NAME|--dir DIR|--film PATH|--from PATH|--skip-fab|--part ID|--area NAMES|--json|--allow-share-alike|--in-place|--slim|--skip-existing|--dry-run|--dry|--force|--used|--look|--again|--all|--out PATH|--no-render|--max-size PX|--max-data-size PX|--triangles N|--ktx2|--keep-raw-manifest|--keep-raw PATTERNS"
 /// What a run works with.
 pub struct Desk {
     v: vault.Vault

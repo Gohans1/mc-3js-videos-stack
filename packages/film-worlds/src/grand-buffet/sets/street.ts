@@ -467,8 +467,8 @@ export const STREET_PROPS = {
   hydrant: bit(T, "metal_street_props_low_poly002", 0.78),
   signal: bit(T, "metal_street_props_low_poly", 6.4),
   lamp: bit(T, "metal_street_props_low_poly012", 5.2),
-  treeBig: () => prop(TREES, { keep: (n) => /^Tree_EZTree0Large/.test(n), tall: 8 }),
-  treeMid: () => prop(TREES, { keep: (n) => /^Tree_EZTree0Medium010/.test(n), tall: 6.2 }),
+  treeBig: () => prop(TREES, { keep: (n) => n.startsWith("Tree_EZTree0Large"), tall: 8 }),
+  treeMid: () => prop(TREES, { keep: (n) => n.startsWith("Tree_EZTree0Medium010"), tall: 6.2 }),
   manhole: bit(P, "manhole_cover3", 0.012),
 };
 

@@ -284,24 +284,46 @@ pub fn prop_makers(p: Place, catalogued: Vec<Entry>) -> Vec<Entry> needs { std.s
     out
 }
 
-priv fn world_parts(p: Place) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
+/// `1.35 x 2.00 x 0.40 m`.
+priv fn metres(v: std.json.Value) -> str {
+    let size = [std.text.fmt_f64_fixed(n.as_f64() ?? 0.0, 2) for n in openfilm.list_of(js.json.get(v, "size")) ?? []]
+    "${std.text.join(size, " x ")} m"
+}
+
+/// The finished places of `film-worlds`: their areas, then their corners and single things.
+pub fn world_parts(p: Place) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
     let dir = js.path.resolve(p.root, "packages/film-worlds/src")
     let out: Vec<Entry> = []
     if !is_there(dir) { return out }
     for world in listed(dir) {
-        let file = js.path.resolve(dir, "${world.name}/parts.json")
-        if !(world.kind is .Dir) || !is_there(file) { continue }
-        if read_object(p, file)? is .Object { keys, values } {
+        if !(world.kind is .Dir) { continue }
+        if read_object(p, js.path.resolve(dir, "${world.name}/areas.json"))? is .Object { keys, values } {
+            for i in 0..keys.len() {
+                let area = keys.get(i).clone()
+                let v = values.get(i)
+                out.push(Entry {
+                    kind: "prop"
+                    id: "film-worlds:${world.name}:area:$area"
+                    cat: world.name.clone()
+                    title: openfilm.text(v, "label")
+                    about: "whole area $area: ${openfilm.text(v, "about")}, ${metres(v)}, from film-worlds/${world.name}"
+                    src: "film-worlds"
+                    data: object([("source", "film-worlds"), ("scope", "film-worlds"), ("world", world.name.clone()), ("areaName", area.clone())])
+                })
+            }
+        }
+        if read_object(p, js.path.resolve(dir, "${world.name}/parts.json"))? is .Object { keys, values } {
             for i in 0..keys.len() {
                 let part = keys.get(i).clone()
                 let v = values.get(i)
-                let size = [std.text.fmt_f64_fixed(n.as_f64() ?? 0.0, 2) for n in openfilm.list_of(js.json.get(v, "size")) ?? []]
+                let corner = openfilm.text(v, "about")
+                let place = if corner.is_empty() { openfilm.text(v, "area") } else { "corner: $corner" }
                 out.push(Entry {
                     kind: "prop"
                     id: "film-worlds:${world.name}:$part"
                     cat: world.name.clone()
                     title: openfilm.text(v, "label")
-                    about: "${part.replace("-", " ")}, ${openfilm.text(v, "area")}, ${std.text.join(size, " x ")} m, from film-worlds/${world.name}"
+                    about: "${part.replace("-", " ")}, $place, ${metres(v)}, from film-worlds/${world.name}"
                     src: "film-worlds"
                     data: object([("source", "film-worlds"), ("scope", "film-worlds"), ("world", world.name.clone()), ("part", part.clone())])
                 })
@@ -368,6 +390,19 @@ test "props of one name are one prop, and film-props factories are found in the 
         let found = props(Place { root: "C:/r", local: "C:\\r\\vault", film: "C:/r" }, [])?
         assert [x.id.clone() for x in found] == ["film-props:desk/lamp:desk-lamp", "prop:global:big/old_chair"]
         assert found[1].about == "glb, image global custom prop" && found[1].title == "big old chair"
+    }
+}
+
+test "a place lists its areas, then its corners and things" {
+    provide { std.sys.MemFs } {
+        let dir = "C:\\r\\packages\\film-worlds\\src\\port"
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text("$dir\\areas.json", "{\"gate\":{\"label\":\"Gate\",\"about\":\"waiting to board\",\"size\":[30,5,12.5]}}")?
+        std.sys.write_text("$dir\\parts.json", "{\"queue\":{\"label\":\"Queue\",\"about\":\"people in line\",\"area\":\"corners\",\"size\":[1,2,3]},\"bag-1\":{\"label\":\"Bag\",\"area\":\"luggage\",\"size\":[1,1,1]}}")?
+        let found = world_parts(Place { root: "C:/r", local: "C:\\r\\vault", film: "C:/r" })?
+        assert [x.id.clone() for x in found] == ["film-worlds:port:area:gate", "film-worlds:port:queue", "film-worlds:port:bag-1"]
+        assert found[0].about == "whole area gate: waiting to board, 30.00 x 5.00 x 12.50 m, from film-worlds/port"
+        assert found[1].about.starts_with("queue, corner: people in line, ") && found[2].about.starts_with("bag 1, luggage, ")
     }
 }
 

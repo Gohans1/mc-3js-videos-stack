@@ -153,12 +153,16 @@ test "a ledger entry naming a folder opens the asset inside it, and a deleted fi
     }
 }
 
-test "the people of a world sit with the avatars, its other parts with the props" {
+test "a finished place is taken apart: whole areas, corners, its people and single things" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
         std.sys.Fs.make_dir_all("repo/packages/film-worlds/src/buffet")?
         std.sys.write_text(
             "repo/packages/film-worlds/src/buffet/parts.json",
-            "{\"chef\":{\"label\":\"The chef\",\"area\":\"people\",\"size\":[1,2,1]},\"pan\":{\"label\":\"Pan\",\"area\":\"pans\",\"size\":[1,1,1]}}",
+            "{\"chef\":{\"label\":\"The chef\",\"area\":\"people\",\"size\":[1,2,1]},\"pan\":{\"label\":\"Pan\",\"area\":\"pans\",\"size\":[1,1,1]},\"till\":{\"label\":\"Paying\",\"about\":\"a queue at the till\",\"area\":\"corners\",\"size\":[4,2.5,3.25],\"files\":[\"a.glb\",\"b.glb\"],\"still\":\"stills/corner-till.webp\",\"mb\":65.5}}",
+        )?
+        std.sys.write_text(
+            "repo/packages/film-worlds/src/buffet/areas.json",
+            "{\"hall\":{\"label\":\"Dining hall\",\"about\":\"tables by the window\",\"size\":[20,4,12],\"files\":[\"a.glb\"],\"still\":\"stills/area-hall.webp\",\"mb\":120}}",
         )?
         let c = catalog.Catalog {
             config: catalog.Config { repo: "repo", cache: "cache" }
@@ -169,7 +173,17 @@ test "the people of a world sit with the avatars, its other parts with the props
         reindex(mut c)
         let people = c.query(protocol.Query { path: "People/People by place" })
         assert people.total == 1 && people.items[0].uid == "film-worlds:buffet:chef"
-        assert c.query(protocol.Query { path: "World parts" }).total == 1
+        assert c.query(protocol.Query { path: "World parts/Buffet" }).total == 2
+        let stills = "repo/packages/film-worlds/src/buffet/stills"
+        assert c.query(protocol.Query { path: "World parts/Buffet/Corners" }).items[0].uid == "film-worlds:buffet:till"
+        let .Some(till) = c.get("film-worlds:buffet:till") else { fail std.NotFound {} }
+        assert till.record.about == "A queue at the till, 4 × 2.5 × 3.25 m" && till.record.preview.thumb == "$stills/corner-till.webp"
+        assert till.record.cli == "bun run real-asset pack install buffet --part till --film films/<film>"
+        assert std.text.join(["${one.key} ${one.value}" for one in till.record.facts], ", ") == "Size on disk 65.5 MB, Files 2"
+        assert c.query(protocol.Query { path: "Sets/Buffet" }).items[0].uid == "film-worlds:buffet:area:hall"
+        let .Some(hall) = c.get("film-worlds:buffet:area:hall") else { fail std.NotFound {} }
+        assert hall.record.cli == "bun run new-film <name> --world buffet --area hall"
+        assert hall.record.preview.thumb == "$stills/area-hall.webp" && hall.record.preview.loader.is_empty()
     }
 }
 

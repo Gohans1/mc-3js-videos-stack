@@ -175,6 +175,9 @@ priv fn clip(d: Desk, x: entries.Entry) -> Vec<str> {
 
 const HERE: str = "(already in this film's src/props/)"
 
+/// The function that builds a place of `film-worlds`: `korea-border` has `buildKoreaBorder`.
+priv fn builder(world: str) -> str { "build${std.text.join(["${std.text.upper(word[..1])}${word[1..]}" for word in world.split("-")], "")}" }
+
 priv fn prop(x: entries.Entry) -> Vec<str> {
     let out: Vec<str> = []
     let scope = x.text("scope")
@@ -188,6 +191,13 @@ priv fn prop(x: entries.Entry) -> Vec<str> {
     if !parts.is_empty() { out.push(std.text.join(parts, "; ")) }
     if scope == "film-props" && !x.text("factory").is_empty() {
         out.push("use: import { ${x.text("factory")} } from \"film-props/${x.text("subpath")}\";")
+    } else if scope == "film-worlds" && !x.text("areaName").is_empty() {
+        let world = x.text("world")
+        let area = x.text("areaName")
+        let make = builder(world)
+        out.push("new film: bun run new-film <name> --world $world --area $area")
+        out.push("files: bun run real-asset pack install $world --area $area --film films/<name>")
+        out.push("use: import { $make } from \"film-worlds/$world\"; const place = await $make(renderer, { areas: [\"$area\"], people: true });")
     } else if scope == "film-worlds" {
         out.push("files: bun run real-asset pack install ${x.text("world")} --part ${x.text("part")} --film films/<name>  (without --part: the whole place)")
         out.push("use: import { loadPart } from \"film-worlds/${x.text("world")}\"; const thing = await loadPart(renderer, \"${x.text("part")}\");")

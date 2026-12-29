@@ -1,0 +1,38 @@
+[
+ {
+  "t": 0.0,
+  "name": "Check-in hall",
+  "area": "checkin",
+  "size": "wide (WS)",
+  "what": "island of desks, back wall and queue",
+  "clock": 4,
+  "id": "3804de6e-fb25-50d9-919c-c4c70dc7b06d"
+ },
+ {
+  "t": 3.0,
+  "name": "Checkpoint lane",
+  "area": "security",
+  "size": "wide (WS)",
+  "what": "X-ray, rollers, trays and the detectors",
+  "clock": 4,
+  "id": "3e09965b-9630-5679-a3ae-8c33bd8ef948"
+ },
+ {
+  "t": 6.0,
+  "name": "Baggage hall",
+  "area": "baggage",
+  "size": "wide (WS)",
+  "what": "sorter, chutes and make-up belts from the walkway",
+  "clock": 4,
+  "id": "33220c7d-6203-5973-916f-d659b31504b1"
+ },
+ {
+  "t": 9.0,
+  "name": "Make-up belt",
+  "area": "baggage",
+  "size": "medium (MS)",
+  "what": "carts loaded beside the belt",
+  "clock": 4,
+  "id": "27fd9eef-55ee-5ad0-ab07-eef33f9eb510"
+ }
+]

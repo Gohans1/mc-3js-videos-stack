@@ -1,0 +1,5948 @@
+{
+ "bag-1": {
+  "label": "Bag 1: hard, 67 cm tall",
+  "area": "luggage",
+  "size": [
+   0.492,
+   0.71,
+   0.271
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "bag-2": {
+  "label": "Bag 2: soft, 77 cm tall",
+  "area": "luggage",
+  "size": [
+   0.546,
+   0.81,
+   0.323
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.9
+ },
+ "bag-3": {
+  "label": "Bag 3: hard, 77 cm tall",
+  "area": "luggage",
+  "size": [
+   0.552,
+   0.81,
+   0.311
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "bag-4": {
+  "label": "Bag 4: soft, 67 cm tall",
+  "area": "luggage",
+  "size": [
+   0.486,
+   0.71,
+   0.284
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.9
+ },
+ "bag-5": {
+  "label": "Bag 5: duffel, 32 cm tall",
+  "area": "luggage",
+  "size": [
+   0.62,
+   0.37,
+   0.338
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "bag-6": {
+  "label": "Bag 6: hard, 67 cm tall",
+  "area": "luggage",
+  "size": [
+   0.492,
+   0.71,
+   0.271
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "bag-7": {
+  "label": "Bag 7: box, 36 cm tall",
+  "area": "luggage",
+  "size": [
+   0.5,
+   0.4,
+   0.362
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg"
+  ],
+  "mb": 9.8
+ },
+ "bag-8": {
+  "label": "Bag 8: hard, 77 cm tall",
+  "area": "luggage",
+  "size": [
+   0.552,
+   0.81,
+   0.311
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "bag-9": {
+  "label": "Bag 9: soft, 55 cm tall",
+  "area": "luggage",
+  "size": [
+   0.416,
+   0.59,
+   0.226
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.9
+ },
+ "bag-10": {
+  "label": "Bag 10: backpack, 56 cm tall",
+  "area": "luggage",
+  "size": [
+   0.32,
+   0.601,
+   0.307
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "bag-11": {
+  "label": "Bag 11: hard, 55 cm tall",
+  "area": "luggage",
+  "size": [
+   0.422,
+   0.59,
+   0.211
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "bag-12": {
+  "label": "Bag 12: hard, 67 cm tall",
+  "area": "luggage",
+  "size": [
+   0.492,
+   0.71,
+   0.271
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "bag-13": {
+  "label": "Bag 13: soft, 77 cm tall",
+  "area": "luggage",
+  "size": [
+   0.546,
+   0.81,
+   0.323
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.9
+ },
+ "bag-14": {
+  "label": "Bag 14: duffel, 34 cm tall",
+  "area": "luggage",
+  "size": [
+   0.7,
+   0.392,
+   0.368
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "suitcase-open": {
+  "label": "Packed suitcase lying open; turn its child \"Case lid\" about x, 0 is shut",
+  "area": "luggage",
+  "size": [
+   0.674,
+   0.565,
+   0.724
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 14.1
+ },
+ "bag-hard-close": {
+  "label": "Hard-shell suitcase, scanned, shut, for close-ups",
+  "area": "luggage",
+  "size": [
+   0.417,
+   0.55,
+   0.241
+  ],
+  "files": [
+   "models/bag-hard.glb"
+  ],
+  "mb": 0.6
+ },
+ "bag-soft-large-close": {
+  "label": "Large soft suitcase, scanned, shut, for close-ups",
+  "area": "luggage",
+  "size": [
+   0.502,
+   0.82,
+   0.32
+  ],
+  "files": [
+   "models/bag-soft-large.glb"
+  ],
+  "mb": 0.8
+ },
+ "bag-soft-cabin-close": {
+  "label": "Soft cabin case, scanned, shut, for close-ups",
+  "area": "luggage",
+  "size": [
+   0.361,
+   0.56,
+   0.23
+  ],
+  "files": [
+   "models/bag-soft-cabin.glb"
+  ],
+  "mb": 0.8
+ },
+ "bag-soft-small-close": {
+  "label": "Small soft bag, scanned, shut, for close-ups",
+  "area": "luggage",
+  "size": [
+   0.366,
+   0.39,
+   0.228
+  ],
+  "files": [
+   "models/bag-soft-small.glb"
+  ],
+  "mb": 0.6
+ },
+ "bag-shoulder-close": {
+  "label": "Shoulder bag, scanned, shut, for close-ups",
+  "area": "luggage",
+  "size": [
+   0.344,
+   0.51,
+   0.217
+  ],
+  "files": [
+   "models/bag-shoulder.glb"
+  ],
+  "mb": 0.4
+ },
+ "bag-hand-close": {
+  "label": "Leather tote, scanned, shut, for close-ups",
+  "area": "luggage",
+  "size": [
+   0.404,
+   0.66,
+   0.186
+  ],
+  "files": [
+   "models/bag-hand.glb"
+  ],
+  "mb": 0.2
+ },
+ "water-bottle": {
+  "label": "Plastic water bottle, 24 cm",
+  "area": "hand props",
+  "size": [
+   0.068,
+   0.235,
+   0.068
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "newspaper": {
+  "label": "Folded broadsheet, invented masthead",
+  "area": "hand props",
+  "size": [
+   0.381,
+   0.01,
+   0.29
+  ],
+  "files": [
+   "cctv/baggage.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "padlock": {
+  "label": "Small luggage padlock",
+  "area": "luggage",
+  "size": [
+   0.03,
+   0.052,
+   0.016
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "padlock-open": {
+  "label": "Small luggage padlock, shackle up",
+  "area": "luggage",
+  "size": [
+   0.03,
+   0.064,
+   0.016
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "key-ring": {
+  "label": "Ring of seven keys with a tag",
+  "area": "hand props",
+  "size": [
+   0.152,
+   0.006,
+   0.146
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "tracker": {
+  "label": "Coin-sized luggage tracker",
+  "area": "hand props",
+  "size": [
+   0.032,
+   0.008,
+   0.032
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "phone": {
+  "label": "Phone lying flat, a live map on its screen",
+  "area": "hand props",
+  "size": [
+   0.075,
+   0.01,
+   0.154
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "cash-bundle": {
+  "label": "Banded bundle of banknotes, invented design",
+  "area": "hand props",
+  "size": [
+   0.157,
+   0.014,
+   0.068
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "cash-bundle-ink": {
+  "label": "The same bundle stained by security ink",
+  "area": "hand props",
+  "size": [
+   0.157,
+   0.014,
+   0.068
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "gold-bar": {
+  "label": "Kilogram gold bar, 117 x 51 x 9 mm",
+  "area": "hand props",
+  "size": [
+   0.117,
+   0.009,
+   0.051
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg"
+  ],
+  "mb": 0.6
+ },
+ "badge": {
+  "label": "Staff ID card in its holder with a clip, lying flat",
+  "area": "hand props",
+  "size": [
+   0.06,
+   0.008,
+   0.142
+  ],
+  "files": [
+   "faces/handler.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "agent-badge": {
+  "label": "Federal agent's shield and card in an open wallet, invented seal",
+  "area": "hand props",
+  "size": [
+   0.076,
+   0.21,
+   0.014
+  ],
+  "files": [
+   "faces/agent.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 7.9
+ },
+ "lanyard": {
+  "label": "Lanyard ribbon lying in a loose loop",
+  "area": "hand props",
+  "size": [
+   0.189,
+   0.004,
+   0.204
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg"
+  ],
+  "mb": 3.3
+ },
+ "pilot-hat": {
+  "label": "Pilot's peaked cap",
+  "area": "hand props",
+  "size": [
+   0.273,
+   0.157,
+   0.303
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg"
+  ],
+  "mb": 5.2
+ },
+ "screwdriver": {
+  "label": "Screwdriver",
+  "area": "hand props",
+  "size": [
+   0.216,
+   0.03,
+   0.03
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "gyroscope": {
+  "label": "Desk gyroscope with a spinning wheel",
+  "area": "hand props",
+  "size": [
+   0.08,
+   0.123,
+   0.083
+  ],
+  "files": [
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 6.6
+ },
+ "blueprint": {
+  "label": "Unrolled drawing, unreadable on purpose",
+  "area": "hand props",
+  "size": [
+   0.866,
+   0.032,
+   0.594
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "sealed-card": {
+  "label": "Sealed plastic code card",
+  "area": "hand props",
+  "size": [
+   0.075,
+   0.003,
+   0.115
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg"
+  ],
+  "mb": 0.6
+ },
+ "meal-tray": {
+  "label": "Economy meal on its tray",
+  "area": "hand props",
+  "size": [
+   0.331,
+   0.057,
+   0.239
+  ],
+  "files": [
+   "models/carrot_cake/carrot_cake.bin",
+   "models/carrot_cake/carrot_cake_1k.gltf",
+   "models/carrot_cake/textures/carrot_cake_arm_1k.jpg",
+   "models/carrot_cake/textures/carrot_cake_diff_1k.jpg",
+   "models/carrot_cake/textures/carrot_cake_nor_gl_1k.jpg",
+   "models/croissant/croissant.bin",
+   "models/croissant/croissant_1k.gltf",
+   "models/croissant/textures/croissant_arm_1k.jpg",
+   "models/croissant/textures/croissant_diff_1k.jpg",
+   "models/croissant/textures/croissant_nor_gl_1k.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 11.4
+ },
+ "ear-defenders": {
+  "label": "Ear defenders, 0 at the ear line",
+  "area": "hand props",
+  "size": [
+   0.24,
+   0.203,
+   0.068
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "headset": {
+  "label": "Pilot headset",
+  "area": "hand props",
+  "size": [
+   0.24,
+   0.098,
+   0.26
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 10.8
+ },
+ "printer-3d": {
+  "label": "Desktop 3D printer at work",
+  "area": "hand props",
+  "size": [
+   0.43,
+   0.68,
+   0.423
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.9
+ },
+ "two-way-radio": {
+  "label": "Hand-held two-way radio lying on its back",
+  "area": "hand props",
+  "size": [
+   0.056,
+   0.035,
+   0.25
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "laptop": {
+  "label": "Closed laptop",
+  "area": "hand props",
+  "size": [
+   0.32,
+   0.016,
+   0.22
+  ],
+  "files": [
+   "textures/Metal012/Metal012_Roughness.jpg"
+  ],
+  "mb": 0.5
+ },
+ "paper-cup": {
+  "label": "Paper coffee cup",
+  "area": "hand props",
+  "size": [
+   0.088,
+   0.12,
+   0.088
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "clipboard": {
+  "label": "Clipboard with a filled-in form",
+  "area": "hand props",
+  "size": [
+   0.23,
+   0.017,
+   0.32
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 8.7
+ },
+ "shoes": {
+  "label": "Pair of leather shoes",
+  "area": "hand props",
+  "size": [
+   0.236,
+   0.101,
+   0.319
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 12.8
+ },
+ "rolled-belt": {
+  "label": "Leather belt rolled up",
+  "area": "hand props",
+  "size": [
+   0.099,
+   0.04,
+   0.105
+  ],
+  "files": [
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 8.6
+ },
+ "liquids-bag": {
+  "label": "Clear bag of small bottles",
+  "area": "hand props",
+  "size": [
+   0.2,
+   0.045,
+   0.193
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "coat": {
+  "label": "Coat dropped in a heap",
+  "area": "hand props",
+  "size": [
+   0.44,
+   0.166,
+   0.324
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg"
+  ],
+  "mb": 3.3
+ },
+ "glove-box": {
+  "label": "Box of disposable gloves",
+  "area": "hand props",
+  "size": [
+   0.241,
+   0.116,
+   0.126
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "handcuffs": {
+  "label": "Chain handcuffs, shut",
+  "area": "hand props",
+  "size": [
+   0.199,
+   0.016,
+   0.063
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg"
+  ],
+  "mb": 4.8
+ },
+ "evidence-bag": {
+  "label": "Sealed evidence bag with a filled-in label",
+  "area": "hand props",
+  "size": [
+   0.233,
+   0.02,
+   0.31
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "life-vest": {
+  "label": "Life vest in its sealed pouch",
+  "area": "aircraft",
+  "size": [
+   0.2,
+   0.067,
+   0.315
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "life-vest-inflated": {
+  "label": "Life vest inflated, lying on its back",
+  "area": "aircraft",
+  "size": [
+   0.404,
+   0.154,
+   0.59
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "oxygen-masks": {
+  "label": "Four oxygen masks hanging from their open flap, y 0 at the panel above",
+  "area": "aircraft",
+  "size": [
+   0.374,
+   0.699,
+   0.186
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg"
+  ],
+  "mb": 8.4
+ },
+ "flight-recorder": {
+  "label": "Orange flight recorder with its underwater beacon",
+  "area": "aircraft",
+  "size": [
+   0.125,
+   0.162,
+   0.495
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "escape-slide": {
+  "label": "Inflated escape slide, top at a 737's door sill, running down to +z",
+  "area": "aircraft",
+  "size": [
+   1.735,
+   3.004,
+   4.882
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "tray": {
+  "label": "Checkpoint tray, 60 x 42 cm",
+  "area": "security",
+  "size": [
+   0.442,
+   0.132,
+   0.604
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "tray-stack": {
+  "label": "Stack of twelve trays",
+  "area": "security",
+  "size": [
+   0.473,
+   0.429,
+   0.63
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "roller-bed": {
+  "label": "Two metres of roller table",
+  "area": "security",
+  "size": [
+   0.83,
+   0.762,
+   2
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "search-table": {
+  "label": "Steel search table",
+  "area": "security",
+  "size": [
+   1.8,
+   0.85,
+   0.8
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "xray": {
+  "label": "Cabin-bag X-ray with lead curtains",
+  "area": "security",
+  "size": [
+   1.006,
+   1.578,
+   2.772
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "xray-desk": {
+  "label": "X-ray operator's desk with two screens",
+  "area": "security",
+  "size": [
+   0.62,
+   1.13,
+   1.25
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "task-chair": {
+  "label": "Swivel chair",
+  "area": "security",
+  "size": [
+   0.633,
+   1.112,
+   0.684
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "metal-detector": {
+  "label": "Walk-through metal detector",
+  "area": "security",
+  "size": [
+   0.93,
+   2.26,
+   1.3
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "body-scanner": {
+  "label": "Body scanner",
+  "area": "security",
+  "size": [
+   2.4,
+   2.46,
+   2.72
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg"
+  ],
+  "mb": 5.5
+ },
+ "bottle-bin": {
+  "label": "Clear bin of surrendered bottles",
+  "area": "security",
+  "size": [
+   0.66,
+   1.133,
+   0.66
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "stanchion": {
+  "label": "Queue post",
+  "area": "security",
+  "size": [
+   0.34,
+   0.989,
+   0.34
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "hand-wand": {
+  "label": "Hand-held metal detector",
+  "area": "security",
+  "size": [
+   0.439,
+   0.42,
+   0.057
+  ],
+  "files": [
+   "models/wand.glb"
+  ],
+  "mb": 0.0
+ },
+ "checkin-desk": {
+  "label": "Check-in desk with scale and belt",
+  "area": "terminal",
+  "size": [
+   2.095,
+   1.24,
+   2.539
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "kiosk": {
+  "label": "Self-service check-in kiosk",
+  "area": "terminal",
+  "size": [
+   0.6,
+   1.519,
+   0.544
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "trolley": {
+  "label": "Baggage trolley",
+  "area": "terminal",
+  "size": [
+   0.62,
+   1.008,
+   1.122
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "beam-seats": {
+  "label": "Four lounge seats on a beam",
+  "area": "terminal",
+  "size": [
+   2.5,
+   0.885,
+   0.636
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 9.9
+ },
+ "fire-extinguisher": {
+  "label": "Wall fire extinguisher",
+  "area": "terminal",
+  "size": [
+   0.181,
+   0.591,
+   0.192
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "service-door": {
+  "label": "Grey service door in its frame",
+  "area": "terminal",
+  "size": [
+   1.245,
+   2.15,
+   0.139
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "passport-booth": {
+  "label": "Passport officer's booth, open, counter to +z",
+  "area": "border",
+  "size": [
+   1.74,
+   2.51,
+   2.35
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 15.4
+ },
+ "e-gate": {
+  "label": "Automatic passport gate, walked through towards -z",
+  "area": "border",
+  "size": [
+   1.176,
+   2.5,
+   2.652
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "customs-bench": {
+  "label": "Customs search bench",
+  "area": "border",
+  "size": [
+   2.2,
+   0.92,
+   0.855
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "passport": {
+  "label": "Passport lying open at the photo page, invented country",
+  "area": "hand props",
+  "size": [
+   0.125,
+   0.006,
+   0.176
+  ],
+  "files": [
+   "faces/passenger4.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 9.5
+ },
+ "passport-closed": {
+  "label": "Closed passport",
+  "area": "hand props",
+  "size": [
+   0.088,
+   0.005,
+   0.125
+  ],
+  "files": [
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 7.3
+ },
+ "boarding-pass": {
+  "label": "Boarding pass with its stub",
+  "area": "hand props",
+  "size": [
+   0.203,
+   0,
+   0.082
+  ],
+  "files": [],
+  "mb": 0.0
+ },
+ "wheelchair": {
+  "label": "Folding wheelchair",
+  "area": "terminal",
+  "size": [
+   0.622,
+   0.92,
+   0.927
+  ],
+  "files": [
+   "models/wheelchair.glb"
+  ],
+  "mb": 0.3
+ },
+ "bag-wrapper": {
+  "label": "Bag wrapping machine with a wrapped case on its turntable",
+  "area": "terminal",
+  "size": [
+   2.32,
+   2.82,
+   0.88
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg"
+  ],
+  "mb": 10.1
+ },
+ "floor-scale": {
+  "label": "Bag scale on the floor with its display on a post",
+  "area": "terminal",
+  "size": [
+   0.69,
+   1.003,
+   0.592
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "bag-sizer": {
+  "label": "Cabin-bag sizer frame with its sign",
+  "area": "terminal",
+  "size": [
+   0.56,
+   1.44,
+   0.36
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "marshalling-wands": {
+  "label": "Pair of lit marshalling wands",
+  "area": "apron",
+  "size": [
+   0.162,
+   0.046,
+   0.455
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "binoculars": {
+  "label": "Rubber-armoured binoculars",
+  "area": "hand props",
+  "size": [
+   0.156,
+   0.066,
+   0.176
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "working-dog": {
+  "label": "Detection dog in its harness, German shepherd; userData.pose(t, metres walked or null, sniff 0..1)",
+  "area": "border",
+  "size": [
+   1.29,
+   0.796,
+   0.438
+  ],
+  "files": [
+   "models/dog.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg"
+  ],
+  "mb": 4.5
+ },
+ "tool-chest": {
+  "label": "Mechanic's tool chest, one drawer open",
+  "area": "hangar",
+  "size": [
+   0.74,
+   1,
+   0.758
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg"
+  ],
+  "mb": 5.5
+ },
+ "work-platform": {
+  "label": "Rolling work platform, 1.7 m high",
+  "area": "hangar",
+  "size": [
+   3.56,
+   2.819,
+   1.26
+  ],
+  "files": [
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 4.7
+ },
+ "wet-floor-sign": {
+  "label": "Folding wet-floor board",
+  "area": "terminal",
+  "size": [
+   0.29,
+   0.607,
+   0.263
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "windsock": {
+  "label": "Windsock on its mast inside a ring of markers",
+  "area": "airfield",
+  "size": [
+   9.35,
+   6.362,
+   9.35
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 8.8
+ },
+ "taxiway-sign": {
+  "label": "Lit holding-point sign, taxiway A1 and runway 27-9",
+  "area": "airfield",
+  "size": [
+   3.08,
+   1.16,
+   0.32
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 4.2
+ },
+ "runway-edge-lamp": {
+  "label": "Elevated runway edge lamp",
+  "area": "airfield",
+  "size": [
+   0.26,
+   0.39,
+   0.256
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "conveyor": {
+  "label": "Four metres of belt conveyor",
+  "area": "baggage",
+  "size": [
+   4.01,
+   1.03,
+   1.17
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.9
+ },
+ "hold-scanner": {
+  "label": "Hold-baggage scanner",
+  "area": "baggage",
+  "size": [
+   5.3,
+   2.67,
+   2.387
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "baggage-cart": {
+  "label": "Covered baggage cart",
+  "area": "baggage",
+  "size": [
+   3.715,
+   2.06,
+   1.62
+  ],
+  "files": [
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 8.9
+ },
+ "baggage-cart-open": {
+  "label": "Open baggage cart",
+  "area": "baggage",
+  "size": [
+   3.715,
+   1.571,
+   1.452
+  ],
+  "files": [
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.6
+ },
+ "uld-container": {
+  "label": "LD3 container",
+  "area": "baggage",
+  "size": [
+   2.031,
+   1.638,
+   1.542
+  ],
+  "files": [
+   "textures/Metal012/Metal012_Roughness.jpg"
+  ],
+  "mb": 0.5
+ },
+ "uld-dolly": {
+  "label": "Container dolly",
+  "area": "baggage",
+  "size": [
+   2.2,
+   0.55,
+   2.729
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "baggage-tractor": {
+  "label": "Electric baggage tractor",
+  "area": "baggage",
+  "size": [
+   1.422,
+   2,
+   2.854
+  ],
+  "files": [
+   "models/baggage-tractor.glb"
+  ],
+  "mb": 2.4
+ },
+ "airliner": {
+  "label": "Boeing 737-800 size airliner, invented livery, nose at z 0, tail to +z",
+  "area": "apron",
+  "size": [
+   35.586,
+   12.493,
+   39.42
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.9
+ },
+ "airliner-open": {
+  "label": "The airliner with its front door and forward hold open",
+  "area": "apron",
+  "size": [
+   35.586,
+   12.493,
+   39.42
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.9
+ },
+ "belt-loader": {
+  "label": "Belt loader",
+  "area": "apron",
+  "size": [
+   2.38,
+   2.648,
+   7.661
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 10.8
+ },
+ "container-loader": {
+  "label": "Container loader, platform low",
+  "area": "apron",
+  "size": [
+   4.05,
+   4.2,
+   8.6
+  ],
+  "files": [
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.6
+ },
+ "pushback-tug": {
+  "label": "Pushback tug",
+  "area": "apron",
+  "size": [
+   2.46,
+   2.16,
+   5.6
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 10.8
+ },
+ "towbar": {
+  "label": "Aircraft towbar",
+  "area": "apron",
+  "size": [
+   0.7,
+   0.414,
+   3.782
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "ground-power": {
+  "label": "Ground power unit",
+  "area": "apron",
+  "size": [
+   1.659,
+   1.96,
+   3.551
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "light-mast": {
+  "label": "Apron light mast, 18 m",
+  "area": "apron",
+  "size": [
+   3,
+   18.12,
+   1.1
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 5.5
+ },
+ "control-tower": {
+  "label": "Airport control tower",
+  "area": "apron",
+  "size": [
+   13.2,
+   40.7,
+   13.2
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 4.2
+ },
+ "chock": {
+  "label": "Pair of wheel chocks on a rope",
+  "area": "apron",
+  "size": [
+   0.26,
+   0.15,
+   0.31
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "cone": {
+  "label": "Traffic cone",
+  "area": "apron",
+  "size": [
+   0.36,
+   0.715,
+   0.36
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "catering-truck": {
+  "label": "High-lift catering truck, box raised to a 737's door",
+  "area": "vehicles",
+  "size": [
+   3.151,
+   5.13,
+   7.771
+  ],
+  "files": [
+   "models/box-truck.glb",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg"
+  ],
+  "mb": 13.9
+ },
+ "passenger-stairs": {
+  "label": "Passenger stairs on wheels, top step at a 737's door",
+  "area": "vehicles",
+  "size": [
+   2.66,
+   4.51,
+   5.69
+  ],
+  "files": [
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 12.9
+ },
+ "apron-bus": {
+  "label": "Low-floor apron bus, doors shut",
+  "area": "vehicles",
+  "size": [
+   3.68,
+   3.16,
+   13.928
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 17.0
+ },
+ "apron-bus-open": {
+  "label": "Low-floor apron bus, doors open on its left",
+  "area": "vehicles",
+  "size": [
+   3.68,
+   3.16,
+   13.928
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 17.0
+ },
+ "crash-tender": {
+  "label": "Airport fire engine, 6x6",
+  "area": "vehicles",
+  "size": [
+   3.08,
+   3.755,
+   12.082
+  ],
+  "files": [
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg"
+  ],
+  "mb": 10.1
+ },
+ "follow-me": {
+  "label": "Yellow follow-me car with its lit board",
+  "area": "vehicles",
+  "size": [
+   2.07,
+   2.45,
+   5.187
+  ],
+  "files": [
+   "models/car-pickup.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "deicer": {
+  "label": "De-icing truck with its boom raised",
+  "area": "vehicles",
+  "size": [
+   3.151,
+   7.75,
+   9.47
+  ],
+  "files": [
+   "models/box-truck.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg"
+  ],
+  "mb": 11.4
+ },
+ "lavatory-truck": {
+  "label": "Aircraft lavatory service truck",
+  "area": "vehicles",
+  "size": [
+   2.07,
+   2.085,
+   5.944
+  ],
+  "files": [
+   "models/car-pickup.glb",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 6.0
+ },
+ "water-truck": {
+  "label": "Aircraft drinking-water truck",
+  "area": "vehicles",
+  "size": [
+   2.07,
+   2.085,
+   5.944
+  ],
+  "files": [
+   "models/car-pickup.glb",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 4.7
+ },
+ "taxi": {
+  "label": "Yellow cab with a lit roof sign",
+  "area": "vehicles",
+  "size": [
+   1.938,
+   1.482,
+   4.352
+  ],
+  "files": [
+   "models/car-sedan.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.7
+ },
+ "police-car": {
+  "label": "Black and white police car with light bar",
+  "area": "vehicles",
+  "size": [
+   2.064,
+   1.885,
+   4.603
+  ],
+  "files": [
+   "models/car-suv.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "ambulance": {
+  "label": "Ambulance van",
+  "area": "vehicles",
+  "size": [
+   2.347,
+   2.26,
+   5.015
+  ],
+  "files": [
+   "models/ambulance.glb"
+  ],
+  "mb": 1.8
+ },
+ "city-bus": {
+  "label": "City bus",
+  "area": "vehicles",
+  "size": [
+   3.336,
+   3.05,
+   11.453
+  ],
+  "files": [
+   "models/bus.glb"
+  ],
+  "mb": 0.4
+ },
+ "car-compact": {
+  "label": "Plain car: compact; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   1.613,
+   1.32,
+   3.269
+  ],
+  "files": [
+   "models/car-compact.glb"
+  ],
+  "mb": 0.5
+ },
+ "car-coupe": {
+  "label": "Plain car: coupe; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   1.888,
+   1.28,
+   4.247
+  ],
+  "files": [
+   "models/car-coupe.glb"
+  ],
+  "mb": 0.5
+ },
+ "car-hatchback": {
+  "label": "Plain car: hatchback; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   1.739,
+   1.35,
+   3.949
+  ],
+  "files": [
+   "models/car-hatchback.glb"
+  ],
+  "mb": 0.5
+ },
+ "car-minivan": {
+  "label": "Plain car: minivan; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   1.865,
+   1.76,
+   4.602
+  ],
+  "files": [
+   "models/car-minivan.glb"
+  ],
+  "mb": 0.5
+ },
+ "car-offroad": {
+  "label": "Plain car: offroad; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   1.96,
+   1.57,
+   3.941
+  ],
+  "files": [
+   "models/car-offroad.glb"
+  ],
+  "mb": 0.4
+ },
+ "car-pickup": {
+  "label": "Plain car: pickup; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   2.07,
+   1.7,
+   5.187
+  ],
+  "files": [
+   "models/car-pickup.glb"
+  ],
+  "mb": 0.5
+ },
+ "car-sedan": {
+  "label": "Plain car: sedan; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   1.938,
+   1.34,
+   4.352
+  ],
+  "files": [
+   "models/car-sedan.glb"
+  ],
+  "mb": 0.5
+ },
+ "car-sport": {
+  "label": "Plain car: sport; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   1.769,
+   1.04,
+   3.913
+  ],
+  "files": [
+   "models/car-sport.glb"
+  ],
+  "mb": 0.5
+ },
+ "car-suv": {
+  "label": "Plain car: suv; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   2.064,
+   1.73,
+   4.603
+  ],
+  "files": [
+   "models/car-suv.glb"
+  ],
+  "mb": 0.5
+ },
+ "car-wagon": {
+  "label": "Plain car: wagon; `car(kind, colour)` in models.ts gives any paint",
+  "area": "vehicles",
+  "size": [
+   1.95,
+   1.38,
+   4.382
+  ],
+  "files": [
+   "models/car-wagon.glb"
+  ],
+  "mb": 0.5
+ },
+ "fuel-truck": {
+  "label": "Aircraft fuel truck with hose reel and rear platform",
+  "area": "apron",
+  "size": [
+   2.508,
+   3.1,
+   10.032
+  ],
+  "files": [
+   "models/fuel-truck.glb",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 6.0
+ },
+ "cargo-net": {
+  "label": "Hold divider net",
+  "area": "aircraft",
+  "size": [
+   2.859,
+   1.016,
+   0.093
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg"
+  ],
+  "mb": 4.6
+ },
+ "seat-triple": {
+  "label": "Row of three economy seats",
+  "area": "aircraft",
+  "size": [
+   1.488,
+   1.235,
+   0.671
+  ],
+  "files": [
+   "films/harbour.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 14.2
+ },
+ "seat-screen-bezel": {
+  "label": "Seatback screen frame",
+  "area": "aircraft",
+  "size": [
+   0.268,
+   0.168,
+   0.03
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "seat-screen-bay": {
+  "label": "What lies behind a seatback screen",
+  "area": "aircraft",
+  "size": [
+   0.262,
+   0.16,
+   0.01
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "galley-trolley": {
+  "label": "Front of a galley trolley",
+  "area": "aircraft",
+  "size": [
+   0.3,
+   1,
+   0.437
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.9
+ },
+ "pilot-seat": {
+  "label": "Pilot seat",
+  "area": "aircraft",
+  "size": [
+   0.595,
+   1.32,
+   0.86
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 14.1
+ },
+ "pallet": {
+  "label": "Wooden pallet, 120 x 80 cm",
+  "area": "cargo",
+  "size": [
+   1.204,
+   0.144,
+   0.8
+  ],
+  "files": [
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 1.5
+ },
+ "loaded-pallet": {
+  "label": "Pallet of cartons in stretch film",
+  "area": "cargo",
+  "size": [
+   1.205,
+   1.548,
+   0.805
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 3.7
+ },
+ "carton-stack": {
+  "label": "Loose stack of cartons",
+  "area": "cargo",
+  "size": [
+   1.173,
+   1.259,
+   0.786
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "wood-crate": {
+  "label": "Wooden crate",
+  "area": "cargo",
+  "size": [
+   1.1,
+   0.812,
+   0.839
+  ],
+  "files": [
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 2.8
+ },
+ "valuables-crate": {
+  "label": "Sealed valuables crate",
+  "area": "cargo",
+  "size": [
+   0.499,
+   0.218,
+   0.268
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 8.3
+ },
+ "valuables-crate-open": {
+  "label": "Valuables crate open",
+  "area": "cargo",
+  "size": [
+   0.499,
+   0.198,
+   0.261
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 4.8
+ },
+ "racking": {
+  "label": "Two bays of pallet racking",
+  "area": "cargo",
+  "size": [
+   5.56,
+   4.8,
+   1.1
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "forklift": {
+  "label": "Forklift",
+  "area": "cargo",
+  "size": [
+   3.445,
+   2.1,
+   1.151
+  ],
+  "files": [
+   "models/forklift.glb"
+  ],
+  "mb": 3.0
+ },
+ "pallet-truck": {
+  "label": "Hand pallet truck",
+  "area": "cargo",
+  "size": [
+   1.627,
+   1.2,
+   0.588
+  ],
+  "files": [
+   "models/pallet-truck.glb"
+  ],
+  "mb": 3.8
+ },
+ "box-truck": {
+  "label": "Box truck, plain white body",
+  "area": "cargo",
+  "size": [
+   3.151,
+   3.5,
+   7.771
+  ],
+  "files": [
+   "models/box-truck.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 8.8
+ },
+ "moving-walkway": {
+  "label": "Moving walkway, 12 m, running",
+  "area": "terminal",
+  "size": [
+   1.75,
+   1.104,
+   14.8
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "escalator": {
+  "label": "Escalator, 4 m rise, running up",
+  "area": "terminal",
+  "size": [
+   1.55,
+   5.7,
+   12.932
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "lift-doors": {
+  "label": "Lift doors with call buttons",
+  "area": "terminal",
+  "size": [
+   1.625,
+   2.43,
+   0.165
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.9
+ },
+ "defibrillator": {
+  "label": "Defibrillator in its wall cabinet with sign",
+  "area": "terminal",
+  "size": [
+   0.38,
+   0.91,
+   0.218
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "water-fountain": {
+  "label": "Drinking fountain with bottle filler",
+  "area": "terminal",
+  "size": [
+   0.46,
+   1.3,
+   0.37
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "work-desk": {
+  "label": "Office desk",
+  "area": "office",
+  "size": [
+   1.6,
+   0.74,
+   0.8
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "monitor": {
+  "label": "Desktop monitor",
+  "area": "office",
+  "size": [
+   0.55,
+   0.485,
+   0.2
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "keyboard": {
+  "label": "Keyboard",
+  "area": "office",
+  "size": [
+   0.551,
+   0.04,
+   0.135
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "mug": {
+  "label": "Mug",
+  "area": "office",
+  "size": [
+   0.114,
+   0.095,
+   0.082
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "desk-phone": {
+  "label": "Desk phone",
+  "area": "office",
+  "size": [
+   0.2,
+   0.101,
+   0.202
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "filing-cabinet": {
+  "label": "Four-drawer filing cabinet",
+  "area": "office",
+  "size": [
+   0.46,
+   1.34,
+   0.631
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "binders": {
+  "label": "Row of binders",
+  "area": "office",
+  "size": [
+   0.463,
+   0.321,
+   0.282
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "desk-lamp": {
+  "label": "Desk lamp",
+  "area": "office",
+  "size": [
+   0.509,
+   0.514,
+   0.18
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "house": {
+  "label": "Two-storey suburban house, front to -z",
+  "area": "off-airport",
+  "size": [
+   11.915,
+   9.38,
+   11.115
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/grey_roof_01/grey_roof_01_arm_2k.jpg",
+   "textures/grey_roof_01/grey_roof_01_diff_2k.jpg",
+   "textures/grey_roof_01/grey_roof_01_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/red_brick_03/red_brick_03_arm_2k.jpg",
+   "textures/red_brick_03/red_brick_03_diff_2k.jpg",
+   "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg"
+  ],
+  "mb": 28.7
+ },
+ "satellite-dish": {
+  "label": "Nine-metre ground station dish",
+  "area": "off-airport",
+  "size": [
+   8.187,
+   10.355,
+   7.925
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 5.5
+ },
+ "site-trailer": {
+  "label": "Site office trailer",
+  "area": "off-airport",
+  "size": [
+   7.991,
+   3.7,
+   3.37
+  ],
+  "files": [
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 8.0
+ },
+ "flight-simulator": {
+  "label": "Full-motion flight simulator on six legs",
+  "area": "off-airport",
+  "size": [
+   5.499,
+   6.4,
+   6.175
+  ],
+  "files": [
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 9.4
+ },
+ "person-handler": {
+  "label": "The dishonest baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.35,
+   1.822,
+   0.382
+  ],
+  "files": [
+   "cast/Construction_Male_08.glb",
+   "cast/Male_Adult_09.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 9.0
+ },
+ "person-handler-off": {
+  "label": "The dishonest baggage handler, off duty, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.362
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb"
+  ],
+  "mb": 2.7
+ },
+ "person-loader": {
+  "label": "Baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.818,
+   0.373
+  ],
+  "files": [
+   "cast/Construction_Male_07.glb",
+   "cast/Male_Adult_16.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 7.9
+ },
+ "person-sorter": {
+  "label": "Baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.753,
+   0.329
+  ],
+  "files": [
+   "cast/Construction_Female_01.glb",
+   "cast/Female_Adult_13.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 8.9
+ },
+ "person-loader-two": {
+  "label": "Baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.35,
+   1.818,
+   0.373
+  ],
+  "files": [
+   "cast/Construction_Male_08.glb",
+   "cast/Male_Adult_14.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 8.7
+ },
+ "person-sorter-two": {
+  "label": "Baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.753,
+   0.329
+  ],
+  "files": [
+   "cast/Construction_Female_01.glb",
+   "cast/Female_Adult_05.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 9.5
+ },
+ "person-driver": {
+  "label": "Tug driver, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.821,
+   0.363
+  ],
+  "files": [
+   "cast/Construction_Male_02.glb",
+   "cast/Male_Adult_07.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 9.9
+ },
+ "person-officer": {
+  "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.832,
+   0.35
+  ],
+  "files": [
+   "cast/Security_Male_01.glb"
+  ],
+  "mb": 3.5
+ },
+ "person-screener": {
+  "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.339
+  ],
+  "files": [
+   "cast/Security_Female_01.glb"
+  ],
+  "mb": 2.5
+ },
+ "person-captain": {
+  "label": "Captain, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.812,
+   0.351
+  ],
+  "files": [
+   "cast/Male_Adult_05.glb",
+   "cast/Pilot_Male_01.glb"
+  ],
+  "mb": 5.5
+ },
+ "person-copilot": {
+  "label": "First officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.33
+  ],
+  "files": [
+   "cast/Pilot_Female_01.glb"
+  ],
+  "mb": 1.7
+ },
+ "person-steward": {
+  "label": "Cabin crew, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.823,
+   0.351
+  ],
+  "files": [
+   "cast/Business_Male_02.glb"
+  ],
+  "mb": 2.3
+ },
+ "person-stewardess": {
+  "label": "Cabin crew, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.743,
+   0.315
+  ],
+  "files": [
+   "cast/Business_Female_03.glb"
+  ],
+  "mb": 2.5
+ },
+ "person-checkin-agent": {
+  "label": "Check-in agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.729,
+   0.342
+  ],
+  "files": [
+   "cast/Business_Female_02.glb",
+   "faces/checkinAgent.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 10.4
+ },
+ "person-checkin-agent-two": {
+  "label": "Check-in agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.735,
+   0.356
+  ],
+  "files": [
+   "cast/Business_Female_02.glb",
+   "cast/Female_Adult_09.glb",
+   "faces/checkinAgentTwo.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 14.0
+ },
+ "person-checkin-agent-three": {
+  "label": "Check-in agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.806,
+   0.337
+  ],
+  "files": [
+   "cast/Business_Male_06.glb",
+   "cast/Male_Adult_13.glb",
+   "faces/checkinAgentThree.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 9.6
+ },
+ "person-gate-agent": {
+  "label": "Gate agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.337
+  ],
+  "files": [
+   "cast/Business_Male_06.glb",
+   "faces/gateAgent.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 7.1
+ },
+ "person-agent": {
+  "label": "Federal agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.802,
+   0.35
+  ],
+  "files": [
+   "cast/Business_Male_05.glb"
+  ],
+  "mb": 2.4
+ },
+ "person-agent-two": {
+  "label": "Federal agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.733,
+   0.34
+  ],
+  "files": [
+   "cast/Business_Female_04.glb"
+  ],
+  "mb": 1.6
+ },
+ "person-agent-three": {
+  "label": "Federal agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.801,
+   0.363
+  ],
+  "files": [
+   "cast/Business_Male_04.glb"
+  ],
+  "mb": 2.3
+ },
+ "person-controller": {
+  "label": "Control room operator, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.819,
+   0.344
+  ],
+  "files": [
+   "cast/Business_Male_03.glb"
+  ],
+  "mb": 2.6
+ },
+ "person-clerk": {
+  "label": "Cargo clerk, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.337
+  ],
+  "files": [
+   "cast/Business_Male_06.glb",
+   "faces/clerk.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 7.1
+ },
+ "person-collector": {
+  "label": "Driver at the cargo counter, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.816,
+   0.337
+  ],
+  "files": [
+   "cast/Delivery_Male_01.glb"
+  ],
+  "mb": 3.1
+ },
+ "person-officer-two": {
+  "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.807,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_12.glb",
+   "cast/Security_Male_01.glb"
+  ],
+  "mb": 6.3
+ },
+ "person-officer-three": {
+  "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.826,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_08.glb",
+   "cast/Security_Male_01.glb"
+  ],
+  "mb": 6.5
+ },
+ "person-officer-four": {
+  "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.821,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_07.glb",
+   "cast/Security_Male_01.glb"
+  ],
+  "mb": 7.1
+ },
+ "person-officer-five": {
+  "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.805,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_20.glb",
+   "cast/Security_Male_01.glb"
+  ],
+  "mb": 5.9
+ },
+ "person-screener-two": {
+  "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.752,
+   0.312
+  ],
+  "files": [
+   "cast/Female_Adult_13.glb",
+   "cast/Security_Female_01.glb"
+  ],
+  "mb": 5.6
+ },
+ "person-screener-three": {
+  "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.731,
+   0.356
+  ],
+  "files": [
+   "cast/Business_Female_04.glb",
+   "cast/Security_Female_01.glb"
+  ],
+  "mb": 4.1
+ },
+ "person-police": {
+  "label": "Airport police officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.811,
+   0.333
+  ],
+  "files": [
+   "cast/Police_Male_01.glb"
+  ],
+  "mb": 2.8
+ },
+ "person-police-two": {
+  "label": "Airport police sergeant, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.856,
+   0.366
+  ],
+  "files": [
+   "cast/Police_Male_03.glb"
+  ],
+  "mb": 3.6
+ },
+ "person-policewoman": {
+  "label": "Airport police officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.74,
+   0.393
+  ],
+  "files": [
+   "cast/Female_Adult_01.glb",
+   "cast/Security_Female_01.glb"
+  ],
+  "mb": 5.8
+ },
+ "person-tactical": {
+  "label": "Armed response officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.356,
+   1.853,
+   0.466
+  ],
+  "files": [
+   "cast/Police_Female_01.glb"
+  ],
+  "mb": 6.6
+ },
+ "person-agent-vest": {
+  "label": "Federal agent in a police vest, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.811,
+   0.356
+  ],
+  "files": [
+   "cast/Police_Male_06.glb"
+  ],
+  "mb": 2.3
+ },
+ "person-medic": {
+  "label": "Paramedic, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.831,
+   0.352
+  ],
+  "files": [
+   "cast/Medical_Male_02.glb"
+  ],
+  "mb": 3.7
+ },
+ "person-medic-two": {
+  "label": "Paramedic, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.734,
+   0.333
+  ],
+  "files": [
+   "cast/Medical_Female_03.glb"
+  ],
+  "mb": 3.0
+ },
+ "person-firefighter": {
+  "label": "Airport firefighter, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.354,
+   1.858,
+   0.369
+  ],
+  "files": [
+   "cast/Fire_Male_01.glb"
+  ],
+  "mb": 2.1
+ },
+ "person-firefighter-two": {
+  "label": "Airport firefighter, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.354,
+   1.858,
+   0.369
+  ],
+  "files": [
+   "cast/Fire_Male_03.glb"
+  ],
+  "mb": 3.0
+ },
+ "person-marshaller": {
+  "label": "Aircraft marshaller, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.826,
+   0.363
+  ],
+  "files": [
+   "cast/Construction_Male_02.glb",
+   "cast/Male_Adult_08.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 9.3
+ },
+ "person-border": {
+  "label": "Passport officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.796,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_14.glb",
+   "cast/Security_Male_01.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 8.1
+ },
+ "person-border-two": {
+  "label": "Passport officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.731,
+   0.356
+  ],
+  "files": [
+   "cast/Business_Female_04.glb",
+   "cast/Security_Female_01.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 6.3
+ },
+ "person-customs": {
+  "label": "Customs officer, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_16.glb",
+   "cast/Security_Male_01.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 7.7
+ },
+ "person-tower-controller": {
+  "label": "Tower controller, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.816,
+   0.337
+  ],
+  "files": [
+   "cast/Business_Male_06.glb",
+   "cast/Male_Adult_12.glb",
+   "faces/towerController.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 18.4
+ },
+ "person-tower-controller-two": {
+  "label": "Tower controller, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.751,
+   0.373
+  ],
+  "files": [
+   "cast/Business_Female_04.glb",
+   "cast/Female_Adult_09.glb",
+   "faces/towerControllerTwo.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 19.3
+ },
+ "person-tower-supervisor": {
+  "label": "Tower supervisor, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.823,
+   0.339
+  ],
+  "files": [
+   "cast/Male_Adult_02.glb",
+   "cast/Male_Adult_08.glb"
+  ],
+  "mb": 5.9
+ },
+ "person-mechanic": {
+  "label": "Aircraft mechanic, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.35,
+   1.869,
+   0.373
+  ],
+  "files": [
+   "cast/Construction_Male_08.glb",
+   "cast/Male_Adult_04.glb"
+  ],
+  "mb": 6.4
+ },
+ "person-cleaner": {
+  "label": "Cleaner, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.352
+  ],
+  "files": [
+   "cast/Construction_Female_01.glb",
+   "cast/Female_Adult_09.glb"
+  ],
+  "mb": 5.9
+ },
+ "person-hijacker": {
+  "label": "The hijacker, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.803,
+   0.324
+  ],
+  "files": [
+   "cast/Male_Adult_11.glb"
+  ],
+  "mb": 2.3
+ },
+ "person-passenger-1": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.823,
+   0.339
+  ],
+  "files": [
+   "cast/Male_Adult_02.glb"
+  ],
+  "mb": 2.9
+ },
+ "person-passenger-2": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.807,
+   0.343
+  ],
+  "files": [
+   "cast/Male_Adult_03.glb"
+  ],
+  "mb": 4.2
+ },
+ "person-passenger-3": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.869,
+   0.344
+  ],
+  "files": [
+   "cast/Male_Adult_04.glb"
+  ],
+  "mb": 3.6
+ },
+ "person-passenger-4": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.831,
+   0.34
+  ],
+  "files": [
+   "cast/Male_Adult_06.glb"
+  ],
+  "mb": 4.0
+ },
+ "person-passenger-5": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.807,
+   0.361
+  ],
+  "files": [
+   "cast/Male_Adult_12.glb"
+  ],
+  "mb": 2.7
+ },
+ "person-passenger-6": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.796,
+   0.321
+  ],
+  "files": [
+   "cast/Male_Adult_14.glb"
+  ],
+  "mb": 2.4
+ },
+ "person-passenger-7": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.812,
+   0.348
+  ],
+  "files": [
+   "cast/Male_Adult_17.glb"
+  ],
+  "mb": 2.7
+ },
+ "person-passenger-8": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.743,
+   0.376
+  ],
+  "files": [
+   "cast/Female_Adult_01.glb"
+  ],
+  "mb": 3.2
+ },
+ "person-passenger-9": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.286
+  ],
+  "files": [
+   "cast/Female_Adult_05.glb"
+  ],
+  "mb": 3.7
+ },
+ "person-passenger-10": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.372
+  ],
+  "files": [
+   "cast/Female_Adult_06.glb"
+  ],
+  "mb": 1.9
+ },
+ "person-passenger-11": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.735,
+   0.362
+  ],
+  "files": [
+   "cast/Female_Adult_08.glb"
+  ],
+  "mb": 3.1
+ },
+ "person-passenger-12": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.735,
+   0.311
+  ],
+  "files": [
+   "cast/Female_Adult_09.glb"
+  ],
+  "mb": 3.6
+ },
+ "person-passenger-13": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.727,
+   0.372
+  ],
+  "files": [
+   "cast/Female_Adult_12.glb"
+  ],
+  "mb": 3.1
+ },
+ "person-passenger-14": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.752,
+   0.292
+  ],
+  "files": [
+   "cast/Female_Adult_13.glb"
+  ],
+  "mb": 3.1
+ },
+ "person-passenger-15": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.821,
+   0.345
+  ],
+  "files": [
+   "cast/Male_Adult_07.glb"
+  ],
+  "mb": 3.6
+ },
+ "person-passenger-16": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.826,
+   0.339
+  ],
+  "files": [
+   "cast/Male_Adult_08.glb"
+  ],
+  "mb": 3.0
+ },
+ "person-passenger-17": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.809,
+   0.334
+  ],
+  "files": [
+   "cast/Male_Adult_16.glb"
+  ],
+  "mb": 2.0
+ },
+ "person-passenger-18": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.735,
+   0.351
+  ],
+  "files": [
+   "cast/Female_Adult_02.glb"
+  ],
+  "mb": 3.4
+ },
+ "person-passenger-19": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.326
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb"
+  ],
+  "mb": 3.4
+ },
+ "person-passenger-20": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.766,
+   0.356
+  ],
+  "files": [
+   "cast/Female_Adult_04.glb"
+  ],
+  "mb": 2.7
+ },
+ "person-passenger-21": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.723,
+   0.359
+  ],
+  "files": [
+   "cast/Female_Adult_07.glb"
+  ],
+  "mb": 3.6
+ },
+ "person-passenger-22": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.374
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb"
+  ],
+  "mb": 3.6
+ },
+ "person-passenger-23": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.744,
+   0.304
+  ],
+  "files": [
+   "cast/Female_Adult_14.glb"
+  ],
+  "mb": 4.9
+ },
+ "person-passenger-24": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.37
+  ],
+  "files": [
+   "cast/Female_Adult_15.glb"
+  ],
+  "mb": 3.1
+ },
+ "person-passenger-25": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.751,
+   0.321
+  ],
+  "files": [
+   "cast/Female_Adult_17.glb"
+  ],
+  "mb": 2.4
+ },
+ "person-passenger-26": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.824,
+   0.34
+  ],
+  "files": [
+   "cast/Male_Adult_01.glb"
+  ],
+  "mb": 2.9
+ },
+ "person-passenger-27": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.831,
+   0.368
+  ],
+  "files": [
+   "cast/Male_Adult_05.glb",
+   "cast/Medical_Male_02.glb"
+  ],
+  "mb": 7.9
+ },
+ "person-passenger-28": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.805,
+   0.349
+  ],
+  "files": [
+   "cast/Male_Adult_20.glb"
+  ],
+  "mb": 2.4
+ },
+ "person-passenger-29": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.806,
+   0.345
+  ],
+  "files": [
+   "cast/Male_Adult_13.glb"
+  ],
+  "mb": 2.5
+ },
+ "person-passenger-30": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.819,
+   0.344
+  ],
+  "files": [
+   "cast/Business_Male_03.glb"
+  ],
+  "mb": 2.6
+ },
+ "person-child-1": {
+  "label": "Child, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   0.991,
+   1.433,
+   0.3
+  ],
+  "files": [
+   "cast/Female_Child_01.glb"
+  ],
+  "mb": 1.8
+ },
+ "person-child-2": {
+  "label": "Child, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.065,
+   1.433,
+   0.261
+  ],
+  "files": [
+   "cast/Male_Child_01.glb"
+  ],
+  "mb": 2.0
+ },
+ "queue": {
+  "label": "Queue between belt barriers",
+  "about": "waiting line, people waiting with bags, belt posts in three rows, for check-in, security, boarding or passport",
+  "area": "corners",
+  "size": [
+   8.879,
+   1.845,
+   4.84
+  ],
+  "files": [
+   "cast/Female_Adult_01.glb",
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_04.glb",
+   "cast/Female_Adult_05.glb",
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_12.glb",
+   "cast/Female_Adult_15.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Female_Child_01.glb",
+   "cast/Male_Adult_04.glb",
+   "cast/Male_Adult_07.glb",
+   "cast/Male_Adult_13.glb",
+   "cast/Male_Adult_16.glb",
+   "cast/Male_Adult_17.glb",
+   "cast/Male_Adult_20.glb",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "still": "stills/corner-queue.webp",
+  "mb": 65.5
+ },
+ "id-check": {
+  "label": "Boarding pass and ID check",
+  "about": "checkpoint entrance, officers check passports and boarding passes at three desks, belt queue with waiting people, bins for liquids",
+  "area": "corners",
+  "size": [
+   19.7,
+   1.933,
+   8.058
+  ],
+  "files": [
+   "cast/Business_Male_03.glb",
+   "cast/Female_Adult_02.glb",
+   "cast/Female_Adult_05.glb",
+   "cast/Female_Adult_06.glb",
+   "cast/Female_Adult_08.glb",
+   "cast/Female_Adult_09.glb",
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_12.glb",
+   "cast/Female_Adult_13.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_15.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Female_Child_01.glb",
+   "cast/Male_Adult_04.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_07.glb",
+   "cast/Male_Adult_12.glb",
+   "cast/Male_Adult_13.glb",
+   "cast/Male_Adult_14.glb",
+   "cast/Male_Adult_16.glb",
+   "cast/Male_Adult_17.glb",
+   "cast/Security_Female_01.glb",
+   "cast/Security_Male_01.glb",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-id-check.webp",
+  "mb": 98.0
+ },
+ "security-lane": {
+  "label": "One complete security lane",
+  "about": "scanning point, X-ray bag scanner, rollers and trays, body scanner, operator at the screens, bag search table; the lane sign hangs from 5.2 m",
+  "area": "corners",
+  "size": [
+   7.376,
+   5.512,
+   15.384
+  ],
+  "files": [
+   "cast/Business_Female_04.glb",
+   "cast/Female_Adult_01.glb",
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_13.glb",
+   "cast/Male_Adult_02.glb",
+   "cast/Male_Adult_03.glb",
+   "cast/Male_Adult_08.glb",
+   "cast/Security_Female_01.glb",
+   "cast/Security_Male_01.glb",
+   "motion/ual1.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-security-lane.webp",
+  "mb": 52.6
+ },
+ "bag-search": {
+  "label": "Hand search of a bag",
+  "about": "inspection table, officer searches an open suitcase while the passenger watches, gloves, swab bottle, radio",
+  "area": "corners",
+  "size": [
+   2.17,
+   1.782,
+   2.327
+  ],
+  "files": [
+   "cast/Business_Female_04.glb",
+   "cast/Male_Adult_03.glb",
+   "cast/Security_Female_01.glb",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-bag-search.webp",
+  "mb": 43.4
+ },
+ "checkin-desks": {
+  "label": "Two check-in desks with scale and belt",
+  "about": "check-in counter, agents check in passengers, suitcase on the weighing scale, bags leaving on the collector belt, baggage drop",
+  "area": "corners",
+  "size": [
+   6.81,
+   1.804,
+   6.972
+  ],
+  "files": [
+   "cast/Business_Female_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_12.glb",
+   "cast/Male_Adult_07.glb",
+   "cast/Male_Adult_14.glb",
+   "faces/checkinAgent.jpg",
+   "faces/gateAgent.jpg",
+   "faces/passenger4.jpg",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-checkin-desks.webp",
+  "mb": 45.9
+ },
+ "kiosks": {
+  "label": "Self check-in kiosks",
+  "about": "self-service machines back to back, passengers tap the screens and print boarding passes",
+  "area": "corners",
+  "size": [
+   3.487,
+   1.82,
+   4.896
+  ],
+  "files": [
+   "cast/Female_Adult_06.glb",
+   "cast/Female_Adult_08.glb",
+   "cast/Male_Adult_04.glb",
+   "motion/ual1.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "still": "stills/corner-kiosks.webp",
+  "mb": 23.5
+ },
+ "boarding-gate": {
+  "label": "Gate desk and boarding lanes",
+  "about": "boarding, gate agents at the desk, boarding pass readers, queue at gate 12, doors to the aircraft bridge",
+  "area": "corners",
+  "size": [
+   6.89,
+   2.913,
+   16.82
+  ],
+  "files": [
+   "cast/Business_Female_03.glb",
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_01.glb",
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_04.glb",
+   "cast/Female_Adult_13.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_01.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_07.glb",
+   "cast/Male_Adult_16.glb",
+   "faces/gateAgent.jpg",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg"
+  ],
+  "still": "stills/corner-boarding-gate.webp",
+  "mb": 67.9
+ },
+ "gate-seats": {
+  "label": "Seating at a gate",
+  "about": "waiting area, rows of lounge seats back to back, passengers waiting for boarding",
+  "area": "corners",
+  "size": [
+   7.1,
+   1.46,
+   6.432
+  ],
+  "files": [
+   "cast/Female_Adult_01.glb",
+   "cast/Female_Adult_09.glb",
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Child_01.glb",
+   "cast/Male_Adult_04.glb",
+   "cast/Male_Adult_14.glb",
+   "cast/Male_Adult_20.glb",
+   "motion/ual1.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-gate-seats.webp",
+  "mb": 38.1
+ },
+ "passport-control": {
+  "label": "Passport booths and automatic gates",
+  "about": "border control, two officers in booths check passports, two e-gates for chipped passports, travellers waiting",
+  "area": "corners",
+  "size": [
+   8.408,
+   2.529,
+   5.35
+  ],
+  "files": [
+   "cast/Business_Female_04.glb",
+   "cast/Female_Adult_06.glb",
+   "cast/Female_Adult_12.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_14.glb",
+   "cast/Male_Adult_17.glb",
+   "cast/Security_Female_01.glb",
+   "cast/Security_Male_01.glb",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-passport-control.webp",
+  "mb": 52.9
+ },
+ "baggage-carousel": {
+  "label": "One baggage carousel",
+  "about": "reclaim, passengers wait for their bags at the moving belt, suitcases ride round; the two screens hang from 4.1 m",
+  "area": "corners",
+  "size": [
+   16.58,
+   4.112,
+   7.984
+  ],
+  "files": [
+   "cast/Female_Adult_01.glb",
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_05.glb",
+   "cast/Female_Adult_06.glb",
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_13.glb",
+   "cast/Female_Child_01.glb",
+   "cast/Male_Adult_01.glb",
+   "cast/Male_Adult_03.glb",
+   "cast/Male_Adult_04.glb",
+   "cast/Male_Adult_05.glb",
+   "cast/Male_Adult_07.glb",
+   "cast/Male_Adult_13.glb",
+   "cast/Medical_Male_02.glb",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-baggage-carousel.webp",
+  "mb": 76.0
+ },
+ "makeup-belt": {
+  "label": "Make-up belt with carts",
+  "about": "baggage hall, handlers load suitcases from the moving belt into baggage carts and containers",
+  "area": "corners",
+  "size": [
+   31.19,
+   2.136,
+   7.22
+  ],
+  "files": [
+   "cast/Construction_Female_01.glb",
+   "cast/Construction_Male_07.glb",
+   "cast/Construction_Male_08.glb",
+   "cast/Delivery_Male_01.glb",
+   "cast/Female_Adult_09.glb",
+   "cast/Male_Adult_14.glb",
+   "cast/Male_Adult_16.glb",
+   "motion/ual1.glb",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-makeup-belt.webp",
+  "mb": 43.1
+ },
+ "loading-station": {
+  "label": "Hand loading station",
+  "about": "baggage hall, handler at the roller table with suitcases, screen and two carts; place of the theft",
+  "area": "corners",
+  "size": [
+   8.858,
+   1.814,
+   6.206
+  ],
+  "files": [
+   "cast/Construction_Female_01.glb",
+   "cast/Construction_Male_08.glb",
+   "cast/Female_Adult_13.glb",
+   "cast/Male_Adult_09.glb",
+   "motion/ual1.glb",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-loading-station.webp",
+  "mb": 38.4
+ },
+ "aircraft-stand": {
+  "label": "Aircraft on its stand with service vehicles",
+  "about": "737 being loaded and fuelled, belt loaders at both holds, baggage tug and carts, stairs at the front door, containers, crew",
+  "area": "corners",
+  "size": [
+   50.58,
+   12.498,
+   46.68
+  ],
+  "files": [
+   "cast/Construction_Female_01.glb",
+   "cast/Construction_Male_07.glb",
+   "cast/Construction_Male_08.glb",
+   "cast/Female_Adult_05.glb",
+   "cast/Female_Adult_13.glb",
+   "cast/Male_Adult_04.glb",
+   "cast/Male_Adult_05.glb",
+   "cast/Male_Adult_09.glb",
+   "cast/Male_Adult_16.glb",
+   "cast/Pilot_Male_01.glb",
+   "models/baggage-tractor.glb",
+   "models/fuel-truck.glb",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-aircraft-stand.webp",
+  "mb": 73.9
+ },
+ "cabin-rows": {
+  "label": "Six rows of the aircraft cabin",
+  "about": "inside the plane, seats, windows and bins, passengers buckled in, aisle; open at both ends, to be filmed from inside",
+  "area": "corners",
+  "size": [
+   3.735,
+   2.28,
+   7.133
+  ],
+  "files": [
+   "cast/Business_Female_02.glb",
+   "cast/Business_Female_03.glb",
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_05.glb",
+   "cast/Female_Adult_06.glb",
+   "cast/Female_Adult_07.glb",
+   "cast/Female_Adult_08.glb",
+   "cast/Female_Adult_09.glb",
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_12.glb",
+   "cast/Female_Adult_13.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Male_Adult_01.glb",
+   "cast/Male_Adult_02.glb",
+   "cast/Male_Adult_03.glb",
+   "cast/Male_Adult_05.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_07.glb",
+   "cast/Male_Adult_08.glb",
+   "cast/Male_Adult_12.glb",
+   "cast/Male_Adult_13.glb",
+   "cast/Male_Adult_14.glb",
+   "cast/Male_Adult_16.glb",
+   "cast/Male_Adult_20.glb",
+   "cast/Medical_Male_02.glb",
+   "films/desk.jpg",
+   "films/dish.jpg",
+   "films/harbour.jpg",
+   "films/house.jpg",
+   "motion/ual1.glb",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-cabin-rows.webp",
+  "mb": 111.7
+ },
+ "aircraft-galley": {
+  "label": "Aircraft entrance with galley",
+  "about": "inside the plane, front door, kitchen with ovens and trolleys, crew seat, lavatory door, locked flight deck door, cabin crew at work; the curtain to the cabin is drawn, so every side is closed",
+  "area": "corners",
+  "size": [
+   3.7,
+   2.4,
+   2.867
+  ],
+  "files": [
+   "cast/Business_Female_03.glb",
+   "motion/ual1.glb",
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-aircraft-galley.webp",
+  "mb": 29.7
+ },
+ "house-front": {
+  "label": "House front with drive, garden and street",
+  "about": "suburban home from the street, porch, lawn, parked car, mailbox, trees, the man walks to his door; no neighbours, ground 240 m wide",
+  "area": "corners",
+  "size": [
+   240,
+   14.13,
+   120
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "models/car-wagon.glb",
+   "models/jacaranda_tree/jacaranda_tree.bin",
+   "models/jacaranda_tree/jacaranda_tree_1k.gltf",
+   "models/jacaranda_tree/textures/jacaranda_tree_branches_arm_1k.webp",
+   "models/jacaranda_tree/textures/jacaranda_tree_branches_diff_1k.webp",
+   "models/jacaranda_tree/textures/jacaranda_tree_branches_nor_gl_1k.jpg",
+   "models/jacaranda_tree/textures/jacaranda_tree_leaves_arm_1k.webp",
+   "models/jacaranda_tree/textures/jacaranda_tree_leaves_diff_1k.webp",
+   "models/jacaranda_tree/textures/jacaranda_tree_leaves_nor_gl_1k.jpg",
+   "models/jacaranda_tree/textures/jacaranda_tree_trunk_arm_1k.webp",
+   "models/jacaranda_tree/textures/jacaranda_tree_trunk_diff_1k.webp",
+   "models/jacaranda_tree/textures/jacaranda_tree_trunk_nor_gl_1k.jpg",
+   "models/shrub_04/shrub_04.bin",
+   "models/shrub_04/shrub_04_1k.gltf",
+   "models/shrub_04/textures/shrub_04_arm_1k.jpg",
+   "models/shrub_04/textures/shrub_04_diff_1k.png",
+   "models/shrub_04/textures/shrub_04_nor_gl_1k.jpg",
+   "motion/ual1.glb",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Grass004/Grass004_Color.jpg",
+   "textures/Grass004/Grass004_NormalGL.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/asphalt_pit_lane/asphalt_pit_lane_diff_1k.jpg",
+   "textures/asphalt_pit_lane/asphalt_pit_lane_nor_gl_1k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/grey_roof_01/grey_roof_01_arm_2k.jpg",
+   "textures/grey_roof_01/grey_roof_01_diff_2k.jpg",
+   "textures/grey_roof_01/grey_roof_01_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/red_brick_03/red_brick_03_arm_2k.jpg",
+   "textures/red_brick_03/red_brick_03_diff_2k.jpg",
+   "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-house-front.webp",
+  "mb": 71.0
+ },
+ "taxi-dropoff": {
+  "label": "Taxi at the drop-off kerb",
+  "about": "arriving at the airport, taxi with driver at the kerb, travellers unload suitcases, loaded trolley, pavement and piece of road",
+  "area": "corners",
+  "size": [
+   14,
+   2,
+   11.3
+  ],
+  "files": [
+   "cast/Female_Adult_01.glb",
+   "cast/Female_Adult_06.glb",
+   "cast/Male_Adult_03.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Security_Female_01.glb",
+   "models/bag-soft-large.glb",
+   "models/car-sedan.glb",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/asphalt_pit_lane/asphalt_pit_lane_diff_1k.jpg",
+   "textures/asphalt_pit_lane/asphalt_pit_lane_nor_gl_1k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg",
+   "textures/hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg",
+   "textures/hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-taxi-dropoff.webp",
+  "mb": 58.4
+ },
+ "interview-table": {
+  "label": "Interview table with three chairs",
+  "about": "police interview, two agents question the baggage handler, papers and coffee on the table",
+  "area": "corners",
+  "size": [
+   1.506,
+   1.416,
+   2.622
+  ],
+  "files": [
+   "cast/Business_Female_04.glb",
+   "cast/Business_Male_05.glb",
+   "cast/Construction_Male_08.glb",
+   "cast/Male_Adult_09.glb",
+   "motion/ual1.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "still": "stills/corner-interview-table.webp",
+  "mb": 24.0
+ },
+ "valuables-cage": {
+  "label": "Valuables cage",
+  "about": "cargo shed, locked mesh cage with gold and bank crates, guard at the gate, clerk inside; needs a wall behind and on its right",
+  "area": "corners",
+  "size": [
+   8.575,
+   3.058,
+   9.492
+  ],
+  "files": [
+   "cast/Business_Male_06.glb",
+   "cast/Security_Male_01.glb",
+   "faces/clerk.jpg",
+   "motion/ual1.glb",
+   "motion/ual2.glb",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "still": "stills/corner-valuables-cage.webp",
+  "mb": 34.9
+ },
+ "cargo-counter": {
+  "label": "Cargo office with its counter",
+  "about": "cargo shed, driver collects a shipment with papers from the clerk; a room open towards -x and +z",
+  "area": "corners",
+  "size": [
+   6.529,
+   2.958,
+   10.34
+  ],
+  "files": [
+   "cast/Business_Male_06.glb",
+   "cast/Delivery_Male_01.glb",
+   "faces/clerk.jpg",
+   "motion/ual1.glb",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Terrazzo013/Terrazzo013_Color.jpg",
+   "textures/Terrazzo013/Terrazzo013_Roughness.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "still": "stills/corner-cargo-counter.webp",
+  "mb": 34.2
+ },
+ "person-captain-flying": {
+  "label": "Captain at the controls, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.816,
+   0.335
+  ],
+  "files": [
+   "cast/Male_Adult_05.glb",
+   "cast/Security_Male_01.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 18.4
+ },
+ "person-copilot-flying": {
+  "label": "First officer at the controls, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.754,
+   0.33
+  ],
+  "files": [
+   "cast/Pilot_Female_01.glb",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 12.5
+ },
+ "freighter": {
+  "label": "The airliner as a freighter: no cabin windows, cargo livery, main deck door open",
+  "area": "apron",
+  "size": [
+   35.586,
+   12.493,
+   39.42
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.9
+ },
+ "container-loader-raised": {
+  "label": "Container loader raised to a freighter's main deck",
+  "area": "apron",
+  "size": [
+   4.05,
+   4.77,
+   8.6
+  ],
+  "files": [
+   "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+   "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.6
+ },
+ "business-seat-1": {
+  "label": "Business suite, ready for boarding; aisle side at x 0",
+  "area": "aircraft",
+  "size": [
+   1.433,
+   1.261,
+   1.4
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 19.8
+ },
+ "first-suite-1": {
+  "label": "First-class suite, ready for boarding; aisle side at x 0, front wall at z 0",
+  "area": "aircraft",
+  "size": [
+   1.299,
+   1.432,
+   2.146
+  ],
+  "files": [
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 23.2
+ },
+ "business-seat-2": {
+  "label": "Business suite, leaned back; aisle side at x 0",
+  "area": "aircraft",
+  "size": [
+   1.433,
+   1.16,
+   1.403
+  ],
+  "files": [
+   "films/dish.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 19.9
+ },
+ "first-suite-2": {
+  "label": "First-class suite, leaned back; aisle side at x 0, front wall at z 0",
+  "area": "aircraft",
+  "size": [
+   1.299,
+   1.432,
+   2.146
+  ],
+  "files": [
+   "films/dish.jpg",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 23.3
+ },
+ "business-seat-3": {
+  "label": "Business suite, main course on the table; aisle side at x 0",
+  "area": "aircraft",
+  "size": [
+   1.433,
+   1.261,
+   1.4
+  ],
+  "files": [
+   "films/dish.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 19.9
+ },
+ "first-suite-3": {
+  "label": "First-class suite, main course on the table; aisle side at x 0, front wall at z 0",
+  "area": "aircraft",
+  "size": [
+   1.299,
+   1.432,
+   2.146
+  ],
+  "files": [
+   "films/dish.jpg",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 23.3
+ },
+ "business-seat-4": {
+  "label": "Business suite, made up as a bed; aisle side at x 0",
+  "area": "aircraft",
+  "size": [
+   1.433,
+   1.16,
+   2.19
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 19.8
+ },
+ "first-suite-4": {
+  "label": "First-class suite, made up as a bed; aisle side at x 0, front wall at z 0",
+  "area": "aircraft",
+  "size": [
+   1.299,
+   1.432,
+   2.347
+  ],
+  "files": [
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 23.2
+ },
+ "business-seat-5": {
+  "label": "Business suite, quilt over a sleeper; aisle side at x 0",
+  "area": "aircraft",
+  "size": [
+   1.433,
+   1.16,
+   2.195
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 19.8
+ },
+ "first-suite-5": {
+  "label": "First-class suite, quilt over a sleeper; aisle side at x 0, front wall at z 0",
+  "area": "aircraft",
+  "size": [
+   1.299,
+   1.432,
+   2.347
+  ],
+  "files": [
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 23.2
+ },
+ "premium-seats": {
+  "label": "Pair of premium economy seats, one leaned back",
+  "area": "aircraft",
+  "size": [
+   1.184,
+   1.263,
+   1.16
+  ],
+  "files": [
+   "films/house.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 19.5
+ },
+ "domestic-first-seats": {
+  "label": "Pair of first-class seats of a single-aisle aircraft",
+  "area": "aircraft",
+  "size": [
+   1.353,
+   1.263,
+   0.821
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 14.1
+ },
+ "tray-meal": {
+  "label": "Economy meal on its tray",
+  "area": "aircraft",
+  "size": [
+   0.345,
+   0.079,
+   0.235
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "laid-table": {
+  "label": "Main course as served in the front cabins",
+  "area": "aircraft",
+  "size": [
+   0.48,
+   0.19,
+   0.34
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "folded-blanket": {
+  "label": "Folded cabin blanket",
+  "area": "aircraft",
+  "size": [
+   0.331,
+   0.064,
+   0.244
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg"
+  ],
+  "mb": 3.3
+ },
+ "cabin-pillow": {
+  "label": "Cabin pillow",
+  "area": "aircraft",
+  "size": [
+   0.4,
+   0.105,
+   0.28
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg"
+  ],
+  "mb": 3.3
+ },
+ "main-deck-container": {
+  "label": "Contoured container for a freighter's main deck, 125 x 88 inches",
+  "area": "cargo",
+  "size": [
+   3.2,
+   2.03,
+   2.257
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg"
+  ],
+  "mb": 5.1
+ },
+ "netted-pallet": {
+  "label": "Aircraft pallet of cartons and crates under a net",
+  "area": "cargo",
+  "size": [
+   3.12,
+   1.559,
+   2.215
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 8.8
+ },
+ "stroller": {
+  "label": "Folding pushchair",
+  "area": "terminal",
+  "size": [
+   0.586,
+   1.067,
+   0.992
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 13.2
+ },
+ "stroller-baby": {
+  "label": "Pushchair with a sleeping baby",
+  "area": "terminal",
+  "size": [
+   0.586,
+   1.067,
+   0.992
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 13.2
+ },
+ "bassinet": {
+  "label": "Cot on the cabin wall with a sleeping baby; wall at z 0",
+  "area": "aircraft",
+  "size": [
+   0.76,
+   0.32,
+   0.39
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 13.2
+ },
+ "bassinet-empty": {
+  "label": "Cot on the cabin wall, empty; wall at z 0",
+  "area": "aircraft",
+  "size": [
+   0.76,
+   0.32,
+   0.39
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.9
+ },
+ "oversize-counter": {
+  "label": "Oversize baggage counter with its belt and scanner",
+  "area": "terminal",
+  "size": [
+   4.06,
+   3.04,
+   1.905
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.9
+ },
+ "ski-bag": {
+  "label": "Ski bag",
+  "area": "luggage",
+  "size": [
+   0.328,
+   0.324,
+   1.85
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "golf-bag": {
+  "label": "Golf travel bag",
+  "area": "luggage",
+  "size": [
+   0.367,
+   1.21,
+   0.355
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "bike-box": {
+  "label": "Bicycle in its cardboard box",
+  "area": "luggage",
+  "size": [
+   1.38,
+   0.802,
+   0.223
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "guitar-case": {
+  "label": "Hard guitar case",
+  "area": "luggage",
+  "size": [
+   0.463,
+   1.16,
+   0.139
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 9.5
+ },
+ "loop-chair": {
+  "label": "Lounge armchair with looped oak arms",
+  "area": "lounge",
+  "size": [
+   0.745,
+   0.925,
+   0.756
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 9.9
+ },
+ "tub-chair": {
+  "label": "Tub armchair",
+  "area": "lounge",
+  "size": [
+   0.74,
+   0.52,
+   0.72
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg"
+  ],
+  "mb": 4.6
+ },
+ "bar-stool": {
+  "label": "Leather bar stool",
+  "area": "lounge",
+  "size": [
+   0.44,
+   1.053,
+   0.458
+  ],
+  "files": [
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 8.6
+ },
+ "dining-chair": {
+  "label": "Dining chair",
+  "area": "lounge",
+  "size": [
+   0.47,
+   0.863,
+   0.53
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 8.6
+ },
+ "coffee-machine": {
+  "label": "Bean-to-cup coffee machine",
+  "area": "lounge",
+  "size": [
+   0.42,
+   0.8,
+   0.59
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "chafing-dish": {
+  "label": "Buffet dish of scrambled eggs",
+  "area": "lounge",
+  "size": [
+   0.56,
+   0.496,
+   0.525
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "fruit-bowl": {
+  "label": "Bowl of fruit",
+  "area": "lounge",
+  "size": [
+   0.34,
+   0.201,
+   0.34
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
+  ],
+  "mb": 5.8
+ },
+ "juice-jar": {
+  "label": "Juice dispenser",
+  "area": "lounge",
+  "size": [
+   0.21,
+   0.475,
+   0.314
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "wine-cooler": {
+  "label": "Ice bowl of wine bottles",
+  "area": "lounge",
+  "size": [
+   0.25,
+   0.343,
+   0.25
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg"
+  ],
+  "mb": 1.9
+ },
+ "sofa": {
+  "label": "Worn two-seat sofa",
+  "area": "office",
+  "size": [
+   1.56,
+   0.861,
+   0.86
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg"
+  ],
+  "mb": 4.6
+ },
+ "vending-machine-snacks": {
+  "label": "Snack vending machine",
+  "area": "office",
+  "size": [
+   0.92,
+   1.83,
+   0.828
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "vending-machine-drinks": {
+  "label": "Drinks vending machine",
+  "area": "office",
+  "size": [
+   0.92,
+   1.83,
+   0.828
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.6
+ },
+ "water-cooler": {
+  "label": "Bottled water cooler",
+  "area": "office",
+  "size": [
+   0.381,
+   1.35,
+   0.385
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "turnout-coat": {
+  "label": "Firefighter's coat on its hook",
+  "area": "fire",
+  "size": [
+   0.85,
+   0.889,
+   0.202
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 6.8
+ },
+ "fire-helmet": {
+  "label": "Fire helmet with visor",
+  "area": "fire",
+  "size": [
+   0.34,
+   0.194,
+   0.347
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "fire-boots": {
+  "label": "Boots standing in turnout trousers",
+  "area": "fire",
+  "size": [
+   0.432,
+   0.381,
+   0.349
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 6.8
+ },
+ "hose-roll": {
+  "label": "Rolled fire hose",
+  "area": "fire",
+  "size": [
+   0.462,
+   0.423,
+   0.1
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg"
+  ],
+  "mb": 3.8
+ },
+ "breathing-set": {
+  "label": "Breathing apparatus",
+  "area": "fire",
+  "size": [
+   0.357,
+   0.6,
+   0.262
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 6.8
+ },
+ "foam-drum": {
+  "label": "Drum of foam concentrate",
+  "area": "fire",
+  "size": [
+   0.604,
+   0.88,
+   0.605
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "person-checkin-agent-four": {
+  "label": "Check-in agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.331
+  ],
+  "files": [
+   "cast/Business_Female_03.glb",
+   "cast/Female_Adult_09.glb"
+  ],
+  "mb": 6.1
+ },
+ "person-barista": {
+  "label": "Coffee bar staff, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.722,
+   0.391
+  ],
+  "files": [
+   "cast/Female_Adult_07.glb",
+   "cast/Female_Adult_08.glb"
+  ],
+  "mb": 6.7
+ },
+ "person-barista-two": {
+  "label": "Coffee bar staff, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.812,
+   0.34
+  ],
+  "files": [
+   "cast/Male_Adult_05.glb",
+   "cast/Male_Adult_06.glb"
+  ],
+  "mb": 8.1
+ },
+ "person-shopkeeper": {
+  "label": "Shop assistant, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.751,
+   0.299
+  ],
+  "files": [
+   "cast/Business_Female_02.glb",
+   "cast/Female_Adult_13.glb"
+  ],
+  "mb": 8.0
+ },
+ "person-shopkeeper-two": {
+  "label": "Shop assistant, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.373
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Male_Adult_16.glb"
+  ],
+  "mb": 4.7
+ },
+ "person-shopkeeper-three": {
+  "label": "Shop assistant, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.755,
+   0.346
+  ],
+  "files": [
+   "cast/Female_Adult_04.glb",
+   "cast/Female_Adult_17.glb"
+  ],
+  "mb": 5.2
+ },
+ "person-hire-agent": {
+  "label": "Car hire agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.807,
+   0.337
+  ],
+  "files": [
+   "cast/Business_Male_06.glb",
+   "cast/Male_Adult_03.glb"
+  ],
+  "mb": 5.8
+ },
+ "person-hire-agent-two": {
+  "label": "Car hire agent, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.331
+  ],
+  "files": [
+   "cast/Business_Female_03.glb",
+   "cast/Female_Adult_09.glb"
+  ],
+  "mb": 6.1
+ },
+ "person-tower-controller-three": {
+  "label": "Tower controller, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.816,
+   0.356
+  ],
+  "files": [
+   "cast/Business_Male_03.glb",
+   "cast/Male_Adult_16.glb",
+   "faces/towerControllerThree.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg"
+  ],
+  "mb": 18.8
+ },
+ "person-tower-planner": {
+  "label": "Tower flight planner, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.73,
+   0.394
+  ],
+  "files": [
+   "cast/Business_Female_04.glb",
+   "cast/Female_Adult_12.glb",
+   "faces/towerPlanner.jpg",
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 10.3
+ },
+ "person-passenger-31": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.824,
+   0.339
+  ],
+  "files": [
+   "cast/Male_Adult_01.glb",
+   "cast/Male_Adult_02.glb"
+  ],
+  "mb": 5.8
+ },
+ "person-passenger-32": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.831,
+   0.321
+  ],
+  "files": [
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_14.glb"
+  ],
+  "mb": 6.3
+ },
+ "person-passenger-33": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.806,
+   0.343
+  ],
+  "files": [
+   "cast/Male_Adult_03.glb",
+   "cast/Male_Adult_13.glb"
+  ],
+  "mb": 6.7
+ },
+ "person-passenger-34": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.812,
+   0.34
+  ],
+  "files": [
+   "cast/Male_Adult_05.glb",
+   "cast/Male_Adult_06.glb"
+  ],
+  "mb": 8.1
+ },
+ "person-passenger-35": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.825,
+   0.349
+  ],
+  "files": [
+   "cast/Male_Adult_08.glb",
+   "cast/Male_Adult_20.glb"
+  ],
+  "mb": 5.4
+ },
+ "person-passenger-36": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.373
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Male_Adult_16.glb"
+  ],
+  "mb": 4.7
+ },
+ "person-passenger-37": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.805,
+   0.339
+  ],
+  "files": [
+   "cast/Male_Adult_08.glb",
+   "cast/Male_Adult_20.glb"
+  ],
+  "mb": 5.4
+ },
+ "person-passenger-38": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.807,
+   0.337
+  ],
+  "files": [
+   "cast/Business_Male_06.glb",
+   "cast/Male_Adult_03.glb"
+  ],
+  "mb": 5.8
+ },
+ "person-passenger-39": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.348,
+   1.831,
+   0.351
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_06.glb"
+  ],
+  "mb": 6.3
+ },
+ "person-passenger-40": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.735,
+   0.349
+  ],
+  "files": [
+   "cast/Female_Adult_01.glb",
+   "cast/Female_Adult_02.glb"
+  ],
+  "mb": 6.6
+ },
+ "person-passenger-41": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.731,
+   0.365
+  ],
+  "files": [
+   "cast/Female_Adult_02.glb",
+   "cast/Female_Adult_12.glb"
+  ],
+  "mb": 6.5
+ },
+ "person-passenger-42": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.755,
+   0.346
+  ],
+  "files": [
+   "cast/Female_Adult_04.glb",
+   "cast/Female_Adult_17.glb"
+  ],
+  "mb": 5.2
+ },
+ "person-passenger-43": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.373
+  ],
+  "files": [
+   "cast/Female_Adult_05.glb",
+   "cast/Female_Adult_11.glb"
+  ],
+  "mb": 7.3
+ },
+ "person-passenger-44": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.722,
+   0.391
+  ],
+  "files": [
+   "cast/Female_Adult_07.glb",
+   "cast/Female_Adult_08.glb"
+  ],
+  "mb": 6.7
+ },
+ "person-passenger-45": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.322
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_09.glb"
+  ],
+  "mb": 7.0
+ },
+ "person-passenger-46": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.375
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_15.glb"
+  ],
+  "mb": 6.7
+ },
+ "person-passenger-47": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.38
+  ],
+  "files": [
+   "cast/Female_Adult_01.glb",
+   "cast/Female_Adult_13.glb"
+  ],
+  "mb": 6.3
+ },
+ "person-passenger-48": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.751,
+   0.299
+  ],
+  "files": [
+   "cast/Business_Female_02.glb",
+   "cast/Female_Adult_13.glb"
+  ],
+  "mb": 8.0
+ },
+ "person-passenger-49": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.331
+  ],
+  "files": [
+   "cast/Business_Female_03.glb",
+   "cast/Female_Adult_09.glb"
+  ],
+  "mb": 6.1
+ },
+ "person-passenger-50": {
+  "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+  "area": "people",
+  "size": [
+   1.217,
+   1.729,
+   0.332
+  ],
+  "files": [
+   "cast/Business_Female_02.glb",
+   "cast/Female_Adult_12.glb"
+  ],
+  "mb": 8.0
+ }
+}

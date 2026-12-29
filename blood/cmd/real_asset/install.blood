@@ -68,13 +68,27 @@ priv fn claim(files: Vec<str>, start: str, whole: bool, mut carried: Set<str>) -
     found
 }
 
-/// The packs with only what one part of a place loads, by the place's `parts.json`.
-priv fn keep_part(layers: Vec<Pack>, world: str, part: str, worlds: str) -> Vec<Pack> needs { std.sys.Fs } fails { args.Halt } {
-    let path = js.path.join(js.path.join(worlds, world), "parts.json")
+/// What one part of a place loads, by the place's `parts.json`.
+priv fn part_files(world: str, part: str, dir: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let path = js.path.join(js.path.join(dir, world), "parts.json")
     if !is_there(path) { fail broken("pack \"$world\" has no parts: --part is for the places in film-worlds") }
     let record = js.json.get(read_json(path)?, part)
     if record is .Null { fail broken("\"$world\" has no part \"$part\": bun run find <word> --kind prop lists film-worlds:$world:<part>") }
-    let loads = js.json.strs(js.json.get(record, "files"))
+    js.json.strs(js.json.get(record, "files"))
+}
+
+/// What the areas of a place load, each file once.
+priv fn area_files(world: str, names: Vec<str>, dir: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    for area in worlds.areas(dir, world, names) catch { e => fail broken(e.why) } {
+        for file in area.files { if seen.insert(file.clone()) { out.push(file.clone()) } }
+    }
+    out
+}
+
+/// The packs with only the files in `loads`.
+priv fn keep_files(layers: Vec<Pack>, world: str, loads: Vec<str>) -> Vec<Pack> fails { args.Halt } {
     let carried: Set<str> = Set.new()
     let kept: Vec<Pack> = []
     for layer in layers {
@@ -97,7 +111,7 @@ priv fn keep_part(layers: Vec<Pack>, world: str, part: str, worlds: str) -> Vec<
         kept.push(next)
     }
     let left = ["  - $file" for file in loads if !carried.contains(file)]
-    if !left.is_empty() { fail broken("pack \"$world\" does not carry what \"$part\" loads:\n${std.text.join(left, "\n")}") }
+    if !left.is_empty() { fail broken("pack \"$world\" does not carry these files; pack it again (bun run real-asset pack export $world --from <film>):\n${std.text.join(left, "\n")}") }
     kept
 }
 
@@ -245,17 +259,25 @@ priv fn install_local(mut run: Install, item: Item) needs { std.sys.Clock, std.s
     if needed(one) { run.required.push(to) }
 }
 
+/// What to take of a place instead of all of it.
+priv struct Portion { part: Option<str> = .None, areas: Vec<str> = [] }
+
 /// Whether both files are there with the same bytes.
 priv fn is_same(from: str, to: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.exists(to)? && std.sys.Fs.stat(to)?.len == std.sys.Fs.stat(from)?.len && files.sha256(std.sys.Fs.read(to)?) == files.sha256(std.sys.Fs.read(from)?)
 }
 
-priv fn install_pack(d: Desk, film: str, name: str, part: Option<str>, skip_fab: bool) -> InstallReport
+priv fn install_pack(d: Desk, film: str, name: str, only: Portion, skip_fab: bool) -> InstallReport
     needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let public = js.path.join(film, "assets/public")
     std.sys.Fs.make_dir_all(public) catch { e => fail unread(e) }
     let layers = layers_of(packs_dir(d), name)?
-    if part is .Some(wanted) { layers = keep_part(layers, name, wanted, js.path.join(d.v.root, "packages/film-worlds/src"))? }
+    if only.part.is_some() || !only.areas.is_empty() {
+        let dir = js.path.join(d.v.root, worlds.DIR)
+        let loads = area_files(name, only.areas, dir)?
+        if only.part is .Some(part) { loads.append_move(part_files(name, part, dir)?) }
+        layers = keep_files(layers, name, loads)?
+    }
     let run = Install { d: d.clone(), at: storage(d), pack: name.clone(), film: film.clone(), public, assets: [], cast: [], local: [], skipped: [], required: [], licences: Set.new() }
     {
         let browser = browser_of(d)
@@ -302,8 +324,8 @@ priv fn install_all(mut run: Install, mut browser: Browser, layers: Vec<Pack>, s
 priv fn install_command(a: Asked, d: Desk) -> str
     needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let name = a.rest.get_cloned(1) ?? ""
-    if name.is_empty() || a.rest.len() > 2 { fail wrong("pack install takes <pack> [--part <id>] [--film <dir>] [--skip-fab]") }
-    let done = install_pack(d, film_dir(a, d)?, name, a.value("--part"), a.has("--skip-fab"))?
+    if name.is_empty() || a.rest.len() > 2 { fail wrong("pack install takes <pack> [--part <id>] [--area <names>] [--film <dir>] [--skip-fab]") }
+    let done = install_pack(d, film_dir(a, d)?, name, Portion { part: a.value("--part"), areas: if a.value("--area") is .Some(typed) { typed.split(",") } else { [] } }, a.has("--skip-fab"))?
     if a.json { return json(done) }
     let left = if done.skipped.is_empty() { "" } else { ", ${done.skipped.len()} skipped" }
     let lines: Vec<str> = ["installed ${done.pack} -> ${done.film}/assets/public (${done.assets.len()} api, ${done.cast.len()} cast, ${done.local.len()} local; ${done.verified} required verified$left)"]
@@ -317,19 +339,19 @@ test "a part of a place takes only what it loads, with the licence text beside i
         std.sys.Fs.make_dir_all("C:\\w\\inn")?
         std.sys.write_text("C:\\w\\inn\\parts.json", "{\"bar\":{\"files\":[\"models/stool/stool.glb\",\"props/cup.glb\",\"cast/ann.glb\",\"motion/mixamo/sit.fbx\"]},\"attic\":{\"files\":[\"props/none.glb\"]}}")?
         let inn = read_pack(doc("{\"name\":\"inn\",\"installUnder\":\"places/inn\",\"assets\":[{\"id\":\"polyhaven:stool\",\"rename\":\"stool\",\"dir\":\"places/inn/models\"},{\"id\":\"polyhaven:bed\",\"rename\":\"bed\",\"dir\":\"places/inn/models\"}],\"cast\":[{\"name\":\"ann\"},{\"name\":\"bob\"}],\"local\":[{\"relPath\":\"props/cup.glb\",\"sourceMeta\":{\"license\":\"CC0\"}},{\"relPath\":\"props/LICENSE.txt\",\"skipLedger\":true,\"sourceMeta\":{\"license\":\"CC0\"}},{\"relPath\":\"other/LICENSE.txt\",\"skipLedger\":true,\"sourceMeta\":{\"license\":\"CC0\"}}],\"clips\":[{\"id\":\"mixamo:1\",\"file\":\"sit.fbx\"}]}"), "inn")?
-        let moved = inn.clone()
-        moved.under = ""
-        let why = match try keep_part([inn.clone()], "inn", "attic", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
-        assert why == "pack \"inn\" does not carry what \"attic\" loads:\n  - props/none.glb\n"
+        let why = match try keep_files([inn.clone()], "inn", part_files("inn", "attic", "C:\\w")?) { .Ok(_) => "", .Err(h) => h.err }
+        assert why.starts_with("pack \"inn\" does not carry these files") && why.ends_with(":\n  - props/none.glb\n")
         // The clip lies in the film's own motion folder, outside `installUnder`.
-        let outside = match try keep_part([inn.clone()], "inn", "bar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
-        assert outside == "pack \"inn\" does not carry what \"bar\" loads:\n  - motion/mixamo/sit.fbx\n"
+        let outside = match try keep_files([inn.clone()], "inn", part_files("inn", "bar", "C:\\w")?) { .Ok(_) => "", .Err(h) => h.err }
+        assert outside.ends_with(":\n  - motion/mixamo/sit.fbx\n")
         std.sys.write_text("C:\\w\\inn\\parts.json", "{\"bar\":{\"files\":[\"models/stool/stool.glb\",\"props/cup.glb\",\"cast/ann.glb\",\"../../motion/mixamo/sit.fbx\"]}}")?
-        let bar = keep_part([inn.clone()], "inn", "bar", "C:\\w")?
+        let bar = keep_files([inn.clone()], "inn", part_files("inn", "bar", "C:\\w")?)?
         assert bar[0].assets.len() == 1 && bar[0].cast.len() == 1 && bar[0].clips.len() == 1
         assert [js.json.str(one, "relPath") ?? "" for one in bar[0].local] == ["props/cup.glb", "props/LICENSE.txt"]
-        let none = match try keep_part([inn.clone()], "inn", "cellar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
+        let none = match try part_files("inn", "cellar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
         assert none.starts_with("\"inn\" has no part \"cellar\": ")
+        std.sys.write_text("C:\\w\\inn\\areas.json", "{\"door\":{\"files\":[\"cast/ann.glb\"]},\"yard\":{\"files\":[\"models/bed/bed.glb\",\"cast/ann.glb\",\"cast/bob.glb\"]}}")?
+        assert area_files("inn", ["door", "yard"], "C:\\w")? == ["cast/ann.glb", "models/bed/bed.glb", "cast/bob.glb"]
     }
 }
 

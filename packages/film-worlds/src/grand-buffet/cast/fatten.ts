@@ -141,7 +141,7 @@ export function fatten(person: THREE.Object3D, amount = 1, face = amount) {
   for (const mesh of meshes)
     perVertex(mesh, (i, weights) => {
       const lead = mesh.skeleton.bones[weights.reduce((a, b) => (b[1] > a[1] ? b : a))[0]]!;
-      if (/Head$/.test(lead.name)) skull.expandByPoint(p.fromBufferAttribute(mesh.geometry.attributes.position!, i).applyMatrix4(one));
+      if (lead.name.endsWith("Head")) skull.expandByPoint(p.fromBufferAttribute(mesh.geometry.attributes.position!, i).applyMatrix4(one));
     });
 
   const moved = [0, 1, 2, 3].map(() => new THREE.Vector3());

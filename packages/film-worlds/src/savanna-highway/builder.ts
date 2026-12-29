@@ -38,7 +38,8 @@ export const WALL_BUILDS = [29.95, 30.12, 30.28, 30.45, 30.62, 30.78, 30.95, 31.
   return { t, wall, at: [x, BZ - 15.8] as [number, number], yaw: Math.PI };
 });
 export const wallsAt = (t: number) => {
-  const up = new Array<number>(2 * WALL_LENGTHS).fill(smooth(t, ...NORTH_RISES));
+  const rise = smooth(t, ...NORTH_RISES);
+  const up = Array.from({ length: 2 * WALL_LENGTHS }, () => rise);
   for (const b of WALL_BUILDS) up[b.wall] = smooth(t, b.t + 0.04, b.t + WALL_RISE);
   return up;
 };

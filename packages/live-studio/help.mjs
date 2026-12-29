@@ -125,7 +125,7 @@ const GROUPS = [
     "Set up",
     {
       "new-film":
-        "create a photoreal starter: bun run new-film <name> [port] [--ratio 16:9|9:16] [--world <place>]",
+        "create a photoreal starter: bun run new-film <name> [port] [--ratio 16:9|9:16] [--world <place> [--area <names>]]",
       setup:
         "a new machine in one go: --profile real-film runs bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, and setup:check; default/minecraft runs bun install, setup:vault, and link (--vault-zip <core.zip> --vault-zip <heavy.zip>)",
       "setup:check":

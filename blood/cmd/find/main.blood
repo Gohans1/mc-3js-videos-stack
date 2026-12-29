@@ -35,20 +35,19 @@ priv fn Stock.props(s: Stock) -> Vec<entries.Entry> needs { std.sys.Fs } fails {
     entries.props(s.d.p, s.catalogued) catch { e => fail broken(e) }
 }
 
-/// Which entries `--kind` calls for.
+/// Which entries `--kind` calls for. `places` adds the finished places of `film-worlds` alone.
 @derive(Copy)
-priv struct Wants { props: bool, others: bool }
+priv struct Wants { props: bool, others: bool, places: bool }
 
 priv fn is_prop(asked: str) -> bool {
     let kind = asked.split("/")[0]
     (entries.kind_alias(bm25.stem(kind)) ?? kind.clone()) == "prop"
 }
 
-/// The entries `--kind` calls for; without it, all but the props. They are taken out of the stock.
+/// The entries `--kind` calls for; without it, all but the props that are no place. They are taken out of the stock.
 priv fn Stock.take_pool(mut s: Stock, wants: Wants, banned_too: bool) -> Vec<entries.Entry> needs { std.sys.Fs } fails { args.Halt } {
-    if !wants.props { return s.marked(std.mem.take(mut s.base), banned_too) }
     let all: Vec<entries.Entry> = if wants.others { std.mem.take(mut s.base) } else { [] }
-    all.append_move(s.props()?)
+    if wants.props { all.append_move(s.props()?) } else if wants.places { all.append_move(entries.world_parts(s.d.p) catch { e => fail broken(e) }) }
     s.marked(all, banned_too)
 }
 
@@ -123,7 +122,7 @@ priv fn shown(mut s: Stock, a: Asked, ids: Vec<str>, asked: Vec<str>, sources: V
     if !extra.is_empty() {
         fail wrong("--show takes ids, --kind and --source only (a comma list for several: --show dissolve,push; --kind text-in for one kind's of a shared id); drop $extra")
     }
-    let all = s.take_pool(wants, true)?
+    let all = s.take_pool(Wants { props: wants.props, others: wants.others, places: false }, true)?
     let missed = ids.any({ id => !all.any { x => x.is_named(entries.lower(id)) } }) || sources.any { source => !all.any { x => x.is_from(source) } }
     if !wants.props && missed { all.append_move(s.marked(s.props()?, true)) }
     if sources.any({ source => !all.any { x => x.is_from(source) } }) { fail wrong("Unknown --source; ${values_said(s.d, "--source", all)}") }
@@ -334,7 +333,7 @@ priv fn answer(argv: Vec<str>) -> str
         asked.push("${entries.lower(kind[..cut])}${kind[cut..]}")
     }
     let sources = comma_list(entries.lower(a.value("--source") ?? ""))
-    let wants = Wants { props: asked.any({ kind => is_prop(kind) }), others: asked.is_empty() || asked.any { kind => !is_prop(kind) } }
+    let wants = Wants { props: asked.any({ kind => is_prop(kind) }), others: asked.is_empty() || asked.any { kind => !is_prop(kind) }, places: asked.is_empty() && sources.is_empty() && a.bare.is_empty() && !a.has("--jev") && !a.has("--semantic") }
     for option in ["--kit", "--min-rating", "--include-banned"] {
         if a.has(option) && wants.props && !wants.others { fail wrong("$option filters sounds only; props have none") }
     }
@@ -346,7 +345,7 @@ priv fn answer(argv: Vec<str>) -> str
     }
     let s = stock(v, p, list) catch { e => fail broken(e) }
     let banned_too = a.has("--include-banned")
-    if a.has("--fav") && asked.is_empty() && s.stars.effects.any({ id => entries.lower(id).starts_with("prop:") }) { wants = Wants { props: true, others: true } }
+    if a.has("--fav") && asked.is_empty() && s.stars.effects.any({ id => entries.lower(id).starts_with("prop:") }) { wants = Wants { props: true, others: true, places: false } }
     if !a.bare.is_empty() { fail needs_value(s.d, a, asked, sources, s.take_pool(wants, banned_too)?) }
     if a.has("--kind") && asked.is_empty() { fail wrong("--kind needs a value, e.g. ${example_of("--kind") ?? ""}.") }
     if a.has("--source") && sources.is_empty() { fail wrong("--source needs a value, e.g. ${example_of("--source") ?? ""}.") }

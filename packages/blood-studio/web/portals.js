@@ -43,7 +43,8 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent, onFailur
 
   function hear(event) {
     if (event.type === 'state') view = event.state
-    for (const listener of [...listeners]) listener(event)
+    const now = [...listeners]
+    for (const listener of now) listener(event)
     onViewerEvent(event)
   }
 

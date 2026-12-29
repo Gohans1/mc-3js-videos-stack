@@ -232,49 +232,81 @@ priv fn metres(length: f64) -> str {
     "${cm / 100}.${if cm % 100 < 10 { "0" } else { "" }}${cm % 100}"
 }
 
-/// The parts `film-worlds` splits its worlds into.
+/// `4 × 2.5 × 0.8 m`.
+priv fn size_of(v: std.json.Value) -> str {
+    let sides: Vec<str> = []
+    if v.get_view("size") is .Some(size) {
+        for i in 0..size.len() { if size.at_view(i) is .Some(x) { sides.push(catalog.metres(x.as_f64() ?? 0.0)) } }
+    }
+    "${std.text.join(sides, " × ")} m"
+}
+
+/// The finished places of `film-worlds`: whole areas, working corners and single things.
 @derive(Copy)
 pub struct WorldParts {}
 
 impl catalog.Source for catalog.WorldParts {
     fn name() -> str { "film-worlds" }
 
-    fn inputs() -> Vec<catalog.Input> { [catalog.read("{repo}/packages/film-worlds/src/*/parts.json")] }
+    fn inputs() -> Vec<catalog.Input> {
+        [catalog.read("{repo}/packages/film-worlds/src/*/areas.json"), catalog.read("{repo}/packages/film-worlds/src/*/parts.json")]
+    }
 
     fn records(files: catalog.Files, mut out: catalog.Out) {
         for doc in files.docs {
-            let world: view str = catalog.file_name(catalog.parent_dir(doc.path))
+            let dir: view str = catalog.parent_dir(doc.path)
+            let whole = catalog.stem(doc.path) == "areas"
             let .Some(root) = out.json(doc) else { continue }
-            let parts = catalog.keys(root)
-            for i in 0..parts.len() {
-                let .Some(p) = root.get_view(parts[i]) else { continue }
-                let size = ""
-                if p.get_view("size") is .Some(s) {
-                    for k in 0..s.len() {
-                        if s.at_view(k) is .Some(x) {
-                            if !size.is_empty() { size.push(" × ") }
-                            size.push(catalog.metres(x.as_f64() ?? 0.0))
-                        }
-                    }
-                }
-                // A world files its own cast under the `people` area.
-                let cast = catalog.text(p, "area") == "people"
-                let node = if cast { "People/World casts" } else { "Assets/Props/Film worlds" }
-                out.add(protocol.Record {
-                    uid: "film-worlds:$world:${parts[i]}"
-                    kind: "prop"
-                    path: "$node/${catalog.words(world)}"
-                    title: catalog.text(p, "label")
-                    about: "${catalog.text(p, "area")}, $size m"
-                    tags: [catalog.text(p, "area")]
-                    origin: "home-made"
-                    import_path: "film-worlds/$world loadPart(\"${parts[i]}\")"
-                    cli: "bun run find --show film-worlds:$world:${parts[i]}"
-                    preview: protocol.Preview { loader: "world-part" }
-                })
+            for name in catalog.keys(root) {
+                let .Some(v) = root.get_view(name) else { continue }
+                out.add(if whole { catalog.world_area(dir, name, v) } else { catalog.world_part(dir, name, v) })
             }
         }
     }
+}
+
+/// What an area and a part have in common. `dir` is the folder of their place.
+priv fn world_piece(dir: str, v: std.json.Value) -> protocol.Record {
+    let still = catalog.text(v, "still")
+    let facts: Vec<protocol.Fact> = []
+    if catalog.number(v, "mb") is .Some(mb) { facts.push(catalog.fact("MB", "$mb")) }
+    facts.push(catalog.fact("files", "${catalog.strings(v, "files").len()}"))
+    protocol.Record {
+        uid: "", kind: "prop", path: "", title: catalog.text(v, "label"), origin: "home-made", facts
+        preview: protocol.Preview { thumb: if still.is_empty() { "" } else { "$dir/$still" } }
+    }
+}
+
+priv fn world_area(dir: str, name: str, v: std.json.Value) -> protocol.Record {
+    let world = catalog.file_name(dir)
+    let record = catalog.world_piece(dir, v)
+    record.uid = "film-worlds:$world:area:$name"
+    record.path = "Assets/Props/Film props/Sets/${catalog.words(world)}"
+    record.about = "${catalog.text(v, "about")}, ${catalog.size_of(v)}"
+    record.tags = ["whole area", name.clone()]
+    record.cli = "bun run new-film <name> --world $world --area $name"
+    record
+}
+
+priv fn world_part(dir: str, name: str, v: std.json.Value) -> protocol.Record {
+    let world = catalog.file_name(dir)
+    let group = catalog.text(v, "area")
+    let place = catalog.words(world)
+    let about = catalog.text(v, "about")
+    let record = catalog.world_piece(dir, v)
+    record.uid = "film-worlds:$world:$name"
+    // A place files its own cast under the group `people`, and its corners under `corners`.
+    record.path = match group {
+        "people" => "People/World casts/$place"
+        "corners" => "Assets/Props/Film worlds/$place/Corners"
+        _ => "Assets/Props/Film worlds/$place"
+    }
+    record.about = "${if about.is_empty() { group.clone() } else { about }}, ${catalog.size_of(v)}"
+    record.tags = [move group]
+    record.import_path = "film-worlds/$world loadPart(\"$name\")"
+    record.cli = "bun run real-asset pack install $world --part $name --film films/<film>"
+    record.preview.loader = "world-part"
+    record
 }
 
 /// The Minecraft mod blocks and items a film picked out of the packs.

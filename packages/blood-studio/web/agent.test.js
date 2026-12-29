@@ -7,7 +7,8 @@ function page(answer) {
   let view = null
   const say = event => {
     if (event.type === 'state') view = event.state
-    for (const hear of [...listeners]) hear(event)
+    const now = [...listeners]
+    for (const hear of now) hear(event)
   }
   const viewer = {
     view: () => view,

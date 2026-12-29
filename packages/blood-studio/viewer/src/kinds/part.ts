@@ -12,7 +12,9 @@ type Module = Record<string, unknown>;
 type LoadPart = (renderer: THREE.WebGLRenderer, id: string) => Promise<THREE.Object3D>;
 
 const MODULES: Record<string, () => Promise<Module>> = {
+  "film-worlds/airport": () => import("../../../../film-worlds/src/airport"),
   "film-worlds/grand-buffet": () => import("../../../../film-worlds/src/grand-buffet"),
+  "film-worlds/korea-border": () => import("../../../../film-worlds/src/korea-border"),
   "film-worlds/office-tower": () => import("../../../../film-worlds/src/office-tower"),
   "film-worlds/savanna-highway": () => import("../../../../film-worlds/src/savanna-highway"),
   "film-props/cloth": () => import("film-props/cloth"),

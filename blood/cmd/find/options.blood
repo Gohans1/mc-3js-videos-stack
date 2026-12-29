@@ -7,7 +7,7 @@ const OPTIONS: [(str, str); 26] = [
     ("--help", ""), ("-h", ""), ("--jev", ""), ("--semantic", ""), ("--json", ""), ("--offline", ""), ("--yes", "")
     ("--db", "--db path.sqlite"), ("--dimensions", "--dimensions 768"), ("--provider", "--provider auto|gemini|openrouter")
     ("--fav", ""), ("--kit", ""), ("--min-rating", "--min-rating 4"), ("--include-banned", "")
-    ("--star", "--star dissolve"), ("--unstar", "--unstar dissolve"), ("--kind", "--kind sfx"), ("--source", "--source minecraft")
+    ("--star", "--star dissolve"), ("--unstar", "--unstar dissolve"), ("--kind", "--kind sfx"), ("--source", "--source film-stage")
     ("--group", "--group fade"), ("--offset", "--offset 40"), ("--origin", "--origin real"), ("--edition", "--edition vanilla")
     ("--license", "--license free"), ("--dur", "--dur 0-1"), ("-n", "-n 20"), ("--show", "--show dissolve")
 ]

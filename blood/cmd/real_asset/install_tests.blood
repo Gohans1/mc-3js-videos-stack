@@ -33,14 +33,14 @@ test "what one film exports another film installs, each file with its licence" {
         let _ = export_pack(d, "bundle", "C:\\f")?
         assert list_packs(d)?.packs[1].shelf.ready
         std.sys.Fs.make_dir_all("$NEW\\src")?
-        let done = install_pack(d, NEW, "bundle", .None, true)?
+        let done = install_pack(d, NEW, "bundle", Portion {}, true)?
         assert ["${one.item}: ${one.reason}" for one in done.skipped] == ["fab:$UID: --skip-fab"]
         for file in ["models/lion.glb", "models/bucket.glb", "textures/bark/surface.json", "textures/spruce/branch.png", "cast/Male_Adult_11.glb", "cast/LICENSE-rocketbox.txt"] { assert is_there(js.path.join("$NEW\\assets\\public", file)) }
         assert booked(NEW, "models", "lion.glb", "license")? == "Creative Commons Attribution" && booked(NEW, "models", "lion.glb", "changes")? == "repainted skin"
         assert booked(NEW, "models", "bucket.glb", "license")? == "CC BY 4.0" && booked(NEW, "models", "bucket.glb", "author")? == "Artist"
         assert booked(NEW, "textures", "bark", "license")? == "CC0 1.0" && booked(NEW, "textures", "spruce", "license")? == "CC0 1.0"
         assert booked(NEW, "cast", "Male_Adult_11.glb", "license")? == "MIT"
-        assert install_pack(d, NEW, "bundle", .None, false)?.skipped.is_empty() && is_there("$NEW\\assets\\public\\models\\historic-wardrobe\\wardrobe.gltf")
+        assert install_pack(d, NEW, "bundle", Portion {}, false)?.skipped.is_empty() && is_there("$NEW\\assets\\public\\models\\historic-wardrobe\\wardrobe.gltf")
         assert web.Asked.asked().is_empty()
     }
 }
@@ -52,9 +52,13 @@ test "a pack with a folder of its own leaves the film's file of the same name al
             ("C:\\ext\\real\\packs\\world\\models\\deer.glb", "the world's deer"),
             ("$PUBLIC\\models\\deer.glb", "the film's own deer"),
         ])?
-        let _ = install_pack(d, "C:\\f", "world", .None, false)?
+        let _ = install_pack(d, "C:\\f", "world", Portion {}, false)?
         assert files.read("$PUBLIC\\models\\deer.glb")? == "the film's own deer" && files.read("$PUBLIC\\worlds\\savanna\\models\\deer.glb")? == "the world's deer"
         assert js.stringify(js.json.get(book_of("$PUBLIC\\worlds\\savanna\\models")?, "deer.glb"), 0)? == "{\"title\":\"World deer\",\"author\":\"A\",\"license\":\"CC0 1.0\",\"kind\":\"animal\",\"origin\":\"edited\"}"
+        // Packed again from that film, the files come from the pack's own folder.
+        std.sys.write_text("$PUBLIC\\worlds\\savanna\\models\\deer.glb", "the world's deer, repaired")?
+        let again = export_pack(d, "world", "C:\\f")?
+        assert again.exported.len() == 1 && files.read("C:\\ext\\real\\packs\\world\\models\\deer.glb")? == "the world's deer, repaired"
     }
 }
 
@@ -64,7 +68,7 @@ test "a person whose licence text is missing is not installed quietly" {
             ("$PACKS\\cast-only.json", "{\"name\":\"cast-only\",\"cast\":[{\"name\":\"Bo\",\"licenseFile\":\"cast/LICENSE-rocketbox.txt\"}]}"),
             ("C:\\ext\\real\\packs\\cast-only\\cast\\Bo.glb", "person"),
         ])?
-        let why = match try install_pack(d, "C:\\f", "cast-only", .None, false) { .Ok(_) => "", .Err(h) => "${h.code} ${h.err}" }
+        let why = match try install_pack(d, "C:\\f", "cast-only", Portion {}, false) { .Ok(_) => "", .Err(h) => "${h.code} ${h.err}" }
         assert why.starts_with("1 ") && why.contains("missing files") && why.contains("LICENSE-rocketbox.txt")
     }
 }

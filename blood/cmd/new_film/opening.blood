@@ -1,0 +1,89 @@
+/// The first cut of a film made for some areas of a place: one slow shot in each, from the view the
+/// place itself calls its best.
+namespace new_film
+
+/// Seconds of each opening shot.
+const SHOT: f64 = 4.0
+
+/// How far the camera moves towards what it looks at within its shot.
+const PUSH: f64 = 0.03
+
+@derive(std.Json)
+priv struct Shot { t: f64, name: str, area: str, size: str, what: str, clock: f64, id: str }
+
+@derive(std.Json)
+priv struct Key {
+    t: f64
+    @std.Json(rename: "p") eye: Vec<f64>
+    @std.Json(rename: "l") target: Vec<f64>
+    fov: f64
+    wave: f64
+    @std.Json(omit_empty: true) cut: Option<bool>
+    id: str
+}
+
+/// An area and the camera that shows it.
+priv struct Stop { area: worlds.Area, view: worlds.View }
+
+priv fn opening_of(root: str, ask: Ask) -> Vec<Stop> needs { std.sys.Fs } fails { args.Halt } {
+    let .Some(place) = ask.world else { return [] }
+    if ask.areas.is_empty() { return [] }
+    let dir = js.path.resolve(root, worlds.DIR)
+    try {
+        let out: Vec<Stop> = []
+        for area in worlds.areas(dir, place, ask.areas)? { out.push(Stop { area: area.clone(), view: worlds.best_view(dir, place, area)? }) }
+        out
+    } catch { worlds.Broken { why } => fail stop(2, why) }
+}
+
+/// A version 4 UUID, as the studio gives every row of a timeline.
+priv fn new_id() -> str needs { std.sys.Random } fails { args.Halt } {
+    let b = std.sys.Random.bytes(16) catch { _ => fail stop(1, "this computer gave no random bytes") }
+    b[6] = (b[6] & 0x0f) | 0x40
+    b[8] = (b[8] & 0x3f) | 0x80
+    let hex = std.enc.hex_str(b)
+    "${hex[..8]}-${hex[8..12]}-${hex[12..16]}-${hex[16..20]}-${hex[20..]}"
+}
+
+priv fn shots_of(stops: Vec<Stop>) -> Vec<Shot> needs { std.sys.Random } fails { args.Halt } {
+    let out: Vec<Shot> = []
+    for i in 0..stops.len() {
+        let a = stops[i].area
+        out.push(Shot {
+            t: i.to_f64() * SHOT, name: a.label.clone(), area: a.name.clone(), size: "wide (WS)", what: a.about.clone()
+            clock: stops[i].view.clock ?? SHOT, id: new_id()?
+        })
+    }
+    out
+}
+
+priv fn cameras_of(stops: Vec<Stop>) -> Vec<Key> needs { std.sys.Random } fails { args.Halt } {
+    let out: Vec<Key> = []
+    for i in 0..stops.len() {
+        let v = stops[i].view
+        let t = i.to_f64() * SHOT
+        let near = [js.rounded(v.eye[k] + (v.target[k] - v.eye[k]) * PUSH, 3) for k in 0..3]
+        out.push(Key { t, eye: v.eye.clone(), target: v.target.clone(), fov: v.fov, wave: 0.0, cut: .Some(true), id: new_id()? })
+        out.push(Key { t: js.rounded(t + SHOT - 0.01, 2), eye: near, target: v.target.clone(), fov: v.fov, wave: 0.0, cut: .None, id: new_id()? })
+    }
+    out
+}
+
+/// Puts the shots, their cameras and the film's length over those of the place's starter.
+priv fn write_opening(home: str, stops: Vec<Stop>)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError }
+{
+    let edit = js.path.resolve(home, "src/edit.json")
+    let cut = try { std.json.Value.parse(files.read(edit)?)? } catch {
+        std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+        std.Malformed { .. } => fail stop(1, "$edit is not UTF-8"),
+        std.json.Bad { .. } => fail stop(1, "$edit is not valid JSON"),
+    }
+    let end = js.json.of(stops.len().to_f64() * SHOT)
+    let texts: Vec<(str, str)> = try { [
+        ("src/edit.json", js.stringify(with(cut, "end", end), 1)?)
+        ("src/timeline/shots.json", js.stringify(shots_of(stops)?, 1)?)
+        ("src/timeline/cam.json", js.stringify(cameras_of(stops)?, 1)?)
+    ] } catch { args.Halt { code, err, .. } => fail args.Halt { code, err }, std.json.Bad { .. } => fail stop(1, "the first shots cannot be written as JSON") }
+    for one in texts { files.write(js.path.resolve(home, one.0), "${one.1}\n")? }
+}

@@ -382,7 +382,7 @@ export async function buildGrandBuffet(renderer: THREE.WebGLRenderer, opts: Gran
         { name: `the ${name} top`, parent: station, at: at(name === "drinks" ? 0.9 : COUNTER_TOP), w, d, reach: 0.16, px: 1536, hide: (o) => hide(o) || o.parent === cast.group },
       ];
     });
-    const tables = (inWorld(furniture.group) ? furniture.tables : []).map((table): Ground => ({ name: `table ${table.id}`, parent: group, at: [table.at[0], TABLE_TOP, table.at[1]], w: table.w, d: table.d, reach: 0.16, px: 320, hide: (o) => (o.parent === cast.group && /'s place$/.test(o.name)) || o === bowls }));
+    const tables = (inWorld(furniture.group) ? furniture.tables : []).map((table): Ground => ({ name: `table ${table.id}`, parent: group, at: [table.at[0], TABLE_TOP, table.at[1]], w: table.w, d: table.d, reach: 0.16, px: 320, hide: (o) => (o.parent === cast.group && o.name.endsWith("'s place")) || o === bowls }));
     contactShade(renderer, scene, [...floors, ...tops, ...tables]);
   };
 

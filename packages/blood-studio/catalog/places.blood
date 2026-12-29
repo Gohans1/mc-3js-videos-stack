@@ -180,7 +180,7 @@ pub fn guide() -> Vec<(str, str)> {
         ("Animals", "Animals, alone and in groups."),
         ("Sets", "Whole places, ready to film in."),
         ("Props", "Single things to put into a scene."),
-        ("World parts", "What our ready-made places are built from: rooms, walls, furniture."),
+        ("World parts", "What our ready-made places are built from: rooms, corners, walls, furniture."),
         ("Models & textures", "Downloaded things and surfaces, each with its licence."),
         ("Asset packs", "Everything one film collected, as one pack."),
         ("Used in films", "Downloads that a film already uses, with their licences."),

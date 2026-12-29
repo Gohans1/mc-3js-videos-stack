@@ -8,12 +8,15 @@ priv fn help(worlds: Vec<str>) -> str {
     """
     A new film, from the repo root: copies templates/real-film into films/<name>, connects it to the studio
     (package.json link and scripts, bun install).
-      bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--world <place>]
+      bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--world <place> [--area <names>]]
       name: lowercase-with-dashes; port: studio's (default one above films' highest)
       --world <place>       the film opens inside a finished place of packages/film-worlds, with its light, look and
                             files (${std.text.join(worlds, ", ")}); then change src/world.ts, cameras and acting
+      --area <names>        with --world airport|korea-border: only these areas, comma-separated; brings only their
+                            files and opens with one shot in each
     Example: bun run new-film river-crossing | bun run new-film cave-escape 47920
       bun run new-film lunch-rush --world grand-buffet
+      bun run new-film the-theft --world airport --area house,baggage
     The template opens with a portrait demo. Use --ratio 16:9 for a wide film.
     New machine: bun run setup first. Downloads dependencies; each child step has a 5-minute limit.
     The film name must also be unused by any existing workspace package.
@@ -29,6 +32,8 @@ priv struct Ask {
     port: Option<u64>
     ratio: Option<str>
     world: Option<str>
+    /// The areas of `world` to open in; none for the whole place.
+    areas: Vec<str>
 }
 
 priv fn stop(code: u8, why: str) -> args.Halt { args.Halt { code, err: "$why\n" } }
@@ -75,7 +80,10 @@ priv fn read_ask(given: args.Given, worlds: Vec<str>) -> Ask fails { args.Halt }
     for ratio in ratios {
         if ratio != "16:9" && ratio != "9:16" { fail stop(2, "--ratio takes 16:9 or 9:16, got ${std.json.encode(ratio)}") }
     }
-    Ask { name, port, ratio: ratios.get_cloned(0), world }
+    let listed = given.values("--area")
+    let areas: Vec<str> = if listed.is_empty() { [] } else { listed[listed.len() - 1].split(",") }
+    if !areas.is_empty() && world.is_none() { fail stop(2, "--area names areas of a place: add --world airport") }
+    Ask { name, port, ratio: ratios.get_cloned(0), world, areas }
 }
 
 /// Makes the film in the repository `root` and answers what to print last.
@@ -83,9 +91,10 @@ priv fn answer(root: str, argv: Vec<str>) -> str
     needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio }
     fails { args.Halt, std.sys.IoError }
 {
-    let worlds = names_in(js.path.resolve(root, STARTERS))
-    let given = args.read(args.Rules { help: help(worlds), options: ["--ratio RATIO", "--world PLACE"], words: .Some(2) }, argv)?
-    let ask = read_ask(given, worlds)?
+    let places = names_in(js.path.resolve(root, STARTERS))
+    let given = args.read(args.Rules { help: help(places), options: ["--ratio RATIO", "--world PLACE", "--area NAMES"], words: .Some(2) }, argv)?
+    let ask = read_ask(given, places)?
+    let opening = opening_of(root, ask)?
     let home = js.path.resolve(root, "films/${ask.name}")
     let again = "next: bun packages/live-studio/init.mjs films/${ask.name}"
     if is_there(home) {
@@ -95,12 +104,19 @@ priv fn answer(root: str, argv: Vec<str>) -> str
     let port = free_port(root, films, ask)?
     copy_tree(js.path.resolve(root, TEMPLATE), home)?
     if ask.world is .Some(place) { copy_tree(js.path.resolve(root, "$STARTERS/$place"), home)? }
+    if !opening.is_empty() { write_opening(home, opening)? }
     std.sys.Fs.make_dir_all(js.path.resolve(home, "assets/public"))?
     name_film(js.path.resolve(home, "package.json"), ask.name, port, ask.ratio)?
     seed_hosts(films, home, { => tailnet_status() })?
 
     step(root, ["packages/live-studio/init.mjs", home.clone()], again)?
-    if ask.world is .Some(place) { step(root, ["run", "real-asset", "pack", "install", place.clone(), "--film", home.clone()], again)? }
+    if ask.world is .Some(place) {
+        let words: Vec<str> = ["run", "real-asset", "pack", "install", place.clone()]
+        if !ask.areas.is_empty() { words.push("--area"); words.push(std.text.join(ask.areas, ",")) }
+        words.push("--film")
+        words.push(home.clone())
+        step(root, words, again)?
+    }
     farewell(ask, port)
 }
 

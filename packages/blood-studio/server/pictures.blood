@@ -2,7 +2,7 @@
 /// sources changed, so a new item gets its picture without anyone asking.
 namespace server
 
-const WORLD_DEMOS: [str; 3] = ["grand-buffet-demo", "office-tower-demo", "savanna-highway-demo"]
+const WORLD_DEMOS: [str; 5] = ["airport-world", "korea-border-world", "grand-buffet-demo", "office-tower-demo", "savanna-highway-demo"]
 
 /// `GET /pic/<name>`: the name is a hash of the bytes, so a page keeps the picture for good.
 pub fn picture_file(pictures: str, name: str) -> std.Result<str, http.Response> {

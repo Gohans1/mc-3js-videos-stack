@@ -1,0 +1,8 @@
+/// The finished places of `packages/film-worlds`, and the areas the big ones fall into.
+Package {
+    name: "worlds"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

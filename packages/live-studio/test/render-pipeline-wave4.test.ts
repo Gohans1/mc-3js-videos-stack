@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -95,12 +95,9 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
     const lockPath = join(dir, "gpu.lock");
     const holder = await acquireGpuRenderLock({ lockPath, film: "holder", what: "clip" });
     try {
-      let stopped = false;
+      let polls = 0;
       const t0 = Date.now();
       let errorMsg = "";
-      setTimeout(() => {
-        stopped = true;
-      }, 50);
       try {
         await acquireGpuRenderLock({
           lockPath,
@@ -108,7 +105,7 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
           what: "stills",
           pollMs: 15,
           timeoutMs: 30_000,
-          isStopped: () => stopped,
+          isStopped: () => ++polls > 2,
           log: () => {},
         });
       } catch (err) {
@@ -163,12 +160,14 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
         join(dir, "src/scene.ts"),
         "export const DURATION = 35; export const SHOTS_OUT = [{ t: 0 }]; export function buildScene() { return () => {}; }\n",
       );
+      const clip = join(dir, "clip.mp4");
+      spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=black:s=16x16:r=30:d=0.1", "-pix_fmt", "yuv420p", clip]);
       writeFileSync(
         join(dir, "lab/deadline-closing.ts"),
         `import { config, post } from "live-studio/lab";
 (async () => {
   await config();
-  await post("/chunk/0", new Uint8Array([0, 0, 0, 1]));
+  await post("/chunk/0", new Uint8Array(${JSON.stringify([...readFileSync(clip)])}));
   await post("/recycle", "2");
 })();
 `,

@@ -1,0 +1,2767 @@
+{
+ "fence-gop": {
+  "label": "Southern GOP fence: tan mesh, Y arms and three coils, 11 m",
+  "area": "fortifications",
+  "size": [
+   12.178,
+   3.666,
+   3.114
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 5.5
+ },
+ "fence-kpa": {
+  "label": "North Korean electric fence: concrete posts, insulators and strands, 14 m",
+  "area": "fortifications",
+  "size": [
+   12.071,
+   3.203,
+   1.246
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 5.0
+ },
+ "fence-china": {
+  "label": "Chinese border fence: green welded mesh with a coil on top, 11 m",
+  "area": "fortifications",
+  "size": [
+   12.041,
+   3.464,
+   0.787
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 5.5
+ },
+ "fence-minefield": {
+  "label": "Minefield wire on iron pickets, 12 m",
+  "area": "fortifications",
+  "size": [
+   12.03,
+   1.143,
+   0.155
+  ],
+  "files": [
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 1.1
+ },
+ "gop-post": {
+  "label": "South Korean guard post with sandbags, camouflage net and a furnished watch room",
+  "area": "fortifications",
+  "size": [
+   8.342,
+   9.91,
+   10.343
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/hessian_230/hessian_230_arm_1k.jpg",
+   "textures/hessian_230/hessian_230_diff_1k.jpg",
+   "textures/hessian_230/hessian_230_nor_gl_1k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_arm_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_diff_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_nor_gl_1k.jpg"
+  ],
+  "mb": 24.2
+ },
+ "kpa-post": {
+  "label": "North Korean guard post, two floors, furnished, with flag and slogan",
+  "area": "fortifications",
+  "size": [
+   6.235,
+   11.67,
+   6.573
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+   "textures/hessian_230/hessian_230_arm_1k.jpg",
+   "textures/hessian_230/hessian_230_diff_1k.jpg",
+   "textures/hessian_230/hessian_230_nor_gl_1k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_arm_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_diff_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_arm_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_diff_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_nor_gl_1k.jpg"
+  ],
+  "mb": 27.3
+ },
+ "kpa-post-small": {
+  "label": "North Korean guard post, one floor",
+  "area": "fortifications",
+  "size": [
+   6.25,
+   6.982,
+   6.57
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+   "textures/hessian_230/hessian_230_arm_1k.jpg",
+   "textures/hessian_230/hessian_230_diff_1k.jpg",
+   "textures/hessian_230/hessian_230_nor_gl_1k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_arm_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_diff_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_arm_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_diff_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_nor_gl_1k.jpg"
+  ],
+  "mb": 27.3
+ },
+ "river-post": {
+  "label": "White North Korean riverside guard box",
+  "area": "fortifications",
+  "size": [
+   2.9,
+   3.11,
+   3.7
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_arm_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_diff_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_nor_gl_1k.jpg"
+  ],
+  "mb": 8.0
+ },
+ "bunker": {
+  "label": "Concrete bunker with a firing slit and sandbags",
+  "area": "fortifications",
+  "size": [
+   5.373,
+   2.721,
+   3.943
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg",
+   "textures/hessian_230/hessian_230_arm_1k.jpg",
+   "textures/hessian_230/hessian_230_diff_1k.jpg",
+   "textures/hessian_230/hessian_230_nor_gl_1k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 24.8
+ },
+ "wooden-tower": {
+  "label": "Timber watchtower, 6 m",
+  "area": "fortifications",
+  "size": [
+   3.3,
+   8.903,
+   3.781
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_arm_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_diff_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_nor_gl_1k.jpg"
+  ],
+  "mb": 9.1
+ },
+ "sandbag-wall": {
+  "label": "Sandbag wall, 3.4 m",
+  "area": "fortifications",
+  "size": [
+   3.783,
+   0.883,
+   0.745
+  ],
+  "files": [
+   "textures/hessian_230/hessian_230_arm_1k.jpg",
+   "textures/hessian_230/hessian_230_diff_1k.jpg",
+   "textures/hessian_230/hessian_230_nor_gl_1k.jpg"
+  ],
+  "mb": 3.2
+ },
+ "jersey-barrier": {
+  "label": "Concrete barrier with warning stripes",
+  "area": "fortifications",
+  "size": [
+   2.4,
+   0.825,
+   0.64
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 4.5
+ },
+ "hedgehog": {
+  "label": "Steel anti-tank hedgehog",
+  "area": "fortifications",
+  "size": [
+   1.458,
+   2.017,
+   1.184
+  ],
+  "files": [
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 1.1
+ },
+ "dragon-tooth": {
+  "label": "Concrete dragon's tooth",
+  "area": "fortifications",
+  "size": [
+   1.5,
+   1.335,
+   1.5
+  ],
+  "files": [
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 4.3
+ },
+ "mines": {
+  "label": "Anti-personnel mines breaking the soil",
+  "area": "fortifications",
+  "size": [
+   5.846,
+   0.52,
+   2.465
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 6.1
+ },
+ "mine-triangle": {
+  "label": "Red MINE triangle that hangs on minefield wire",
+  "area": "fortifications",
+  "size": [
+   0.3,
+   0.26,
+   0.008
+  ],
+  "files": [],
+  "mb": 0.0
+ },
+ "camera-pole": {
+  "label": "Pole with border cameras",
+  "area": "fortifications",
+  "size": [
+   1.546,
+   6.944,
+   0.632
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 5.5
+ },
+ "mdl-marker": {
+  "label": "Rusted Military Demarcation Line marker, two sided",
+  "area": "signs",
+  "size": [
+   0.937,
+   1.842,
+   0.254
+  ],
+  "files": [
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 3.5
+ },
+ "sign-mines": {
+  "label": "Red Korean minefield sign",
+  "area": "signs",
+  "size": [
+   0.853,
+   2.279,
+   0.133
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 3.3
+ },
+ "sign-dmz-warning": {
+  "label": "Korean and English civilian control sign",
+  "area": "signs",
+  "size": [
+   1.006,
+   2.313,
+   0.134
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 3.3
+ },
+ "sign-north-warning": {
+  "label": "North Korean warning board",
+  "area": "signs",
+  "size": [
+   1.162,
+   2.399,
+   0.136
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 3.3
+ },
+ "sign-china-warning": {
+  "label": "Chinese border warning sign",
+  "area": "signs",
+  "size": [
+   1.868,
+   2.493,
+   0.138
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 3.3
+ },
+ "sign-china-border": {
+  "label": "Chinese border sign",
+  "area": "signs",
+  "size": [
+   2.256,
+   2.412,
+   0.136
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 3.3
+ },
+ "sign-yalu": {
+  "label": "Stone-footed photo board of the Yalu promenade with both flags",
+  "area": "signs",
+  "size": [
+   1.42,
+   1.635,
+   0.36
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg"
+  ],
+  "mb": 8.2
+ },
+ "flag-un": {
+  "label": "UN flag on a 12 m pole",
+  "area": "signs",
+  "size": [
+   3.15,
+   12.2,
+   1
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 3.4
+ },
+ "flag-rok": {
+  "label": "South Korean flag on a 12 m pole",
+  "area": "signs",
+  "size": [
+   3.15,
+   12.2,
+   1
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 3.4
+ },
+ "flag-dprk": {
+  "label": "North Korean flag on a 12 m pole",
+  "area": "signs",
+  "size": [
+   3.15,
+   12.2,
+   1
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 3.4
+ },
+ "flag-china": {
+  "label": "Chinese flag on a 12 m pole",
+  "area": "signs",
+  "size": [
+   3.15,
+   12.2,
+   1
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 3.4
+ },
+ "conference-hut": {
+  "label": "Blue JSA conference hut, furnished, door open",
+  "area": "buildings",
+  "size": [
+   20.3,
+   4.98,
+   6.667
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 15.8
+ },
+ "grey-hut": {
+  "label": "Grey JSA hut",
+  "area": "buildings",
+  "size": [
+   20.788,
+   5.423,
+   8.81
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 27.4
+ },
+ "freedom-house": {
+  "label": "Freedom House with its sail roof",
+  "area": "buildings",
+  "size": [
+   44,
+   22.5,
+   25.9
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_NormalGL.jpg",
+   "textures/Rubber004/Rubber004_Roughness.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 22.9
+ },
+ "panmungak": {
+  "label": "Panmungak hall",
+  "area": "buildings",
+  "size": [
+   46,
+   15.76,
+   18.95
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 13.1
+ },
+ "blue-post": {
+  "label": "Blue JSA guard building with a tower",
+  "area": "buildings",
+  "size": [
+   16.355,
+   16.9,
+   10.35
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 13.6
+ },
+ "pavilion": {
+  "label": "Korean pavilion with a painted hip roof",
+  "area": "buildings",
+  "size": [
+   9.896,
+   13.7,
+   9.896
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg"
+  ],
+  "mb": 6.4
+ },
+ "flag-tower-north": {
+  "label": "Kijong-dong flag tower, 130 m",
+  "area": "buildings",
+  "size": [
+   33.579,
+   143.462,
+   17.758
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "customs-hall": {
+  "label": "Chinese customs hall, furnished",
+  "area": "buildings",
+  "size": [
+   34.9,
+   9.45,
+   16.15
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_arm_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_diff_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_nor_gl_1k.jpg"
+  ],
+  "mb": 16.6
+ },
+ "barracks": {
+  "label": "Border guard barracks",
+  "area": "buildings",
+  "size": [
+   23.31,
+   8.673,
+   10.805
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 14.3
+ },
+ "port-gate": {
+  "label": "Chinese border port gate",
+  "area": "buildings",
+  "size": [
+   24.955,
+   15.467,
+   6.955
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_arm_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_diff_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_nor_gl_1k.jpg"
+  ],
+  "mb": 25.8
+ },
+ "guard-booth": {
+  "label": "Checkpoint booth, furnished",
+  "area": "buildings",
+  "size": [
+   3.33,
+   3.27,
+   6.3
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_arm_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_diff_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_nor_gl_1k.jpg"
+  ],
+  "mb": 17.1
+ },
+ "lane-roof": {
+  "label": "Steel roof over the checkpoint lanes",
+  "area": "buildings",
+  "size": [
+   15.5,
+   6.59,
+   9.48
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 9.0
+ },
+ "north-house": {
+  "label": "North Korean village house with a furnished room",
+  "area": "buildings",
+  "size": [
+   13.854,
+   5.035,
+   13.758
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/bark_brown_02/bark_brown_02_arm_1k.jpg",
+   "textures/bark_brown_02/bark_brown_02_diff_1k.jpg",
+   "textures/bark_brown_02/bark_brown_02_nor_gl_1k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/red_brick_03/red_brick_03_arm_2k.jpg",
+   "textures/red_brick_03/red_brick_03_diff_2k.jpg",
+   "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 30.4
+ },
+ "north-house-two": {
+  "label": "North Korean village house, second kind",
+  "area": "buildings",
+  "size": [
+   17.26,
+   5.123,
+   13.74
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/bark_brown_02/bark_brown_02_arm_1k.jpg",
+   "textures/bark_brown_02/bark_brown_02_diff_1k.jpg",
+   "textures/bark_brown_02/bark_brown_02_nor_gl_1k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/red_brick_03/red_brick_03_arm_2k.jpg",
+   "textures/red_brick_03/red_brick_03_diff_2k.jpg",
+   "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_arm_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_diff_1k.jpg",
+   "textures/white_rough_plaster/white_rough_plaster_nor_gl_1k.jpg"
+  ],
+  "mb": 39.0
+ },
+ "mill-shed": {
+  "label": "Sinuiju factory shed",
+  "area": "buildings",
+  "size": [
+   41,
+   11.216,
+   21.691
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 13.0
+ },
+ "chimney": {
+  "label": "Brick factory chimney, 44 m",
+  "area": "buildings",
+  "size": [
+   5.25,
+   44.5,
+   5.25
+  ],
+  "files": [
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/red_brick_03/red_brick_03_arm_2k.jpg",
+   "textures/red_brick_03/red_brick_03_diff_2k.jpg",
+   "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 10.5
+ },
+ "disc-block": {
+  "label": "Sinuiju's round apartment block",
+  "area": "buildings",
+  "size": [
+   49,
+   49,
+   17.42
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg"
+  ],
+  "mb": 8.3
+ },
+ "dandong-tower": {
+  "label": "Dandong residential tower, 26 floors",
+  "area": "buildings",
+  "size": [
+   29.3,
+   91.785,
+   17.3
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_arm_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_diff_1k.jpg",
+   "textures/rectangular_facade_tiles/rectangular_facade_tiles_nor_gl_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_arm_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_diff_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_nor_gl_1k.jpg"
+  ],
+  "mb": 13.8
+ },
+ "floating-restaurant": {
+  "label": "Five-tier restaurant on piles in the river",
+  "area": "buildings",
+  "size": [
+   34,
+   31.673,
+   24
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+   "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 13.0
+ },
+ "friendship-panel": {
+  "label": "Friendship Bridge truss, one 7.9 m panel; road deck at y 5.3",
+  "area": "bridges",
+  "size": [
+   12.81,
+   9.985,
+   9.096
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/road_damaged/road_damaged_arm_1k.jpg",
+   "textures/road_damaged/road_damaged_diff_1k.jpg",
+   "textures/road_damaged/road_damaged_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 9.4
+ },
+ "friendship-tower": {
+  "label": "Friendship Bridge tower with its curved chords, half a span each way",
+  "area": "bridges",
+  "size": [
+   11.1,
+   22.15,
+   78.655
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "friendship-approach": {
+  "label": "Friendship Bridge approach, one 13 m bay",
+  "area": "bridges",
+  "size": [
+   11.6,
+   6.75,
+   14.05
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/road_damaged/road_damaged_arm_1k.jpg",
+   "textures/road_damaged/road_damaged_diff_1k.jpg",
+   "textures/road_damaged/road_damaged_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 10.1
+ },
+ "bridge-pier": {
+  "label": "Oval river pier of the Yalu bridges",
+  "area": "bridges",
+  "size": [
+   16.724,
+   10.67,
+   6.554
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg"
+  ],
+  "mb": 4.9
+ },
+ "broken-span": {
+  "label": "Broken Bridge, one 79 m bow span with its walkway",
+  "area": "bridges",
+  "size": [
+   13.5,
+   14.24,
+   79.676
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 3.7
+ },
+ "broken-end": {
+  "label": "Broken Bridge, the torn last span",
+  "area": "bridges",
+  "size": [
+   14.4,
+   15.821,
+   54.627
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 4.8
+ },
+ "broken-head": {
+  "label": "Broken Bridge stone head with stairs and gate",
+  "area": "bridges",
+  "size": [
+   15.3,
+   13.386,
+   19.5
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg"
+  ],
+  "mb": 11.8
+ },
+ "old-bridge-bay": {
+  "label": "Tumen port bridge, one concrete bay",
+  "area": "bridges",
+  "size": [
+   8.18,
+   3.05,
+   13.6
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 7.2
+ },
+ "bridge-lamp": {
+  "label": "Tumen port bridge lamp",
+  "area": "bridges",
+  "size": [
+   0.5,
+   4.37,
+   0.5
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg"
+  ],
+  "mb": 2.9
+ },
+ "border-gate": {
+  "label": "Chained gate in the middle of the port bridge",
+  "area": "bridges",
+  "size": [
+   7.3,
+   2.9,
+   0.168
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "boom-gate": {
+  "label": "Boom gate with STOP plate, 3.2 m",
+  "area": "road",
+  "size": [
+   4,
+   1.21,
+   0.66
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 5.8
+ },
+ "crowd-barrier": {
+  "label": "Steel crowd barrier",
+  "area": "road",
+  "size": [
+   2.142,
+   1.071,
+   0.52
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "spike-strip": {
+  "label": "Tyre spike strip",
+  "area": "road",
+  "size": [
+   3.47,
+   0.17,
+   0.63
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "traffic-cone": {
+  "label": "Traffic cone",
+  "area": "road",
+  "size": [
+   0.36,
+   0.705,
+   0.36
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "light-pole": {
+  "label": "Floodlight pole",
+  "area": "road",
+  "size": [
+   1.476,
+   9.874,
+   0.574
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg"
+  ],
+  "mb": 5.9
+ },
+ "utility-pole": {
+  "label": "Timber power pole",
+  "area": "road",
+  "size": [
+   1.902,
+   8.802,
+   0.345
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/bark_brown_02/bark_brown_02_arm_1k.jpg",
+   "textures/bark_brown_02/bark_brown_02_diff_1k.jpg",
+   "textures/bark_brown_02/bark_brown_02_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 5.3
+ },
+ "park-lamp": {
+  "label": "White park lamp",
+  "area": "road",
+  "size": [
+   0.48,
+   3.85,
+   0.48
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+   "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg"
+  ],
+  "mb": 4.5
+ },
+ "balustrade": {
+  "label": "Yalu promenade balustrade, one 2.7 m bay with the river wall",
+  "area": "riverside",
+  "size": [
+   2.96,
+   5.9,
+   0.95
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg"
+  ],
+  "mb": 10.5
+ },
+ "viewer": {
+  "label": "Coin viewer looking across the river",
+  "area": "riverside",
+  "size": [
+   0.32,
+   1.52,
+   0.625
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 2.2
+ },
+ "souvenir-stall": {
+  "label": "Souvenir table with a parasol",
+  "area": "riverside",
+  "size": [
+   4.08,
+   2.55,
+   3
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 7.5
+ },
+ "shore-crane": {
+  "label": "North Korean harbour crane",
+  "area": "riverside",
+  "size": [
+   19.783,
+   24.246,
+   5.204
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_arm_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_diff_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_nor_gl_1k.jpg"
+  ],
+  "mb": 4.2
+ },
+ "tour-boat": {
+  "label": "Dandong tour boat, two decks, seats inside",
+  "area": "riverside",
+  "size": [
+   27.27,
+   9.95,
+   6.38
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+   "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 8.7
+ },
+ "sand-barge": {
+  "label": "North Korean sand barge",
+  "area": "riverside",
+  "size": [
+   30.45,
+   9.45,
+   6.592
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/gravel_ground_01/gravel_ground_01_arm_2k.jpg",
+   "textures/gravel_ground_01/gravel_ground_01_diff_2k.jpg",
+   "textures/gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_arm_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_diff_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_nor_gl_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_arm_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_diff_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 22.6
+ },
+ "freighter": {
+  "label": "Rusty North Korean coaster, 62 m",
+  "area": "riverside",
+  "size": [
+   65.85,
+   20.26,
+   10.2
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+   "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_arm_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_diff_1k.jpg",
+   "textures/red_plaster_weathered/red_plaster_weathered_nor_gl_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_arm_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_diff_1k.jpg",
+   "textures/rusty_corrugated_iron/rusty_corrugated_iron_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 13.9
+ },
+ "drum": {
+  "label": "Rusted oil drum",
+  "area": "things",
+  "size": [
+   0.606,
+   0.891,
+   0.615
+  ],
+  "files": [
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 1.1
+ },
+ "crate": {
+  "label": "Ammunition crate",
+  "area": "things",
+  "size": [
+   0.9,
+   0.32,
+   0.46
+  ],
+  "files": [
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 2.7
+ },
+ "desk": {
+  "label": "Guard-room desk",
+  "area": "things",
+  "size": [
+   1.3,
+   0.855,
+   0.65
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+   "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 9.1
+ },
+ "bunk": {
+  "label": "Steel bunk with bedding",
+  "area": "things",
+  "size": [
+   1.945,
+   1.65,
+   0.85
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "stove": {
+  "label": "Iron stove with its pipe",
+  "area": "things",
+  "size": [
+   0.46,
+   2.48,
+   0.46
+  ],
+  "files": [
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 2.9
+ },
+ "rifle-rack": {
+  "label": "Rifle rack",
+  "area": "things",
+  "size": [
+   0.74,
+   1.014,
+   0.226
+  ],
+  "files": [
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+   "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg"
+  ],
+  "mb": 8.1
+ },
+ "field-radio": {
+  "label": "Field radio",
+  "area": "things",
+  "size": [
+   0.46,
+   1.2,
+   0.331
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "binoculars": {
+  "label": "Tripod binoculars",
+  "area": "things",
+  "size": [
+   0.539,
+   1.402,
+   0.613
+  ],
+  "files": [
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 3.5
+ },
+ "woodpile": {
+  "label": "Stacked firewood, 2 m",
+  "area": "things",
+  "size": [
+   2.164,
+   0.903,
+   0.57
+  ],
+  "files": [
+   "textures/bark_brown_02/bark_brown_02_arm_1k.jpg",
+   "textures/bark_brown_02/bark_brown_02_diff_1k.jpg",
+   "textures/bark_brown_02/bark_brown_02_nor_gl_1k.jpg"
+  ],
+  "mb": 1.9
+ },
+ "army-truck": {
+  "label": "Canvas-topped army lorry, benches inside",
+  "area": "vehicles",
+  "size": [
+   2.73,
+   2.742,
+   6.538
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal009/Metal009_NormalGL.jpg",
+   "textures/Metal009/Metal009_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/plywood/plywood_diff_1k.jpg",
+   "textures/plywood/plywood_nor_gl_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 9.9
+ },
+ "jeep": {
+  "label": "Open-sided army jeep",
+  "area": "vehicles",
+  "size": [
+   2.2,
+   1.818,
+   3.995
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Metal012/Metal012_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+   "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg"
+  ],
+  "mb": 7.1
+ },
+ "container-lorry": {
+  "label": "Container lorry of the Friendship Bridge queue",
+  "area": "vehicles",
+  "size": [
+   3.02,
+   3.8,
+   12.859
+  ],
+  "files": [
+   "textures/Fabric026/Fabric026_Color.jpg",
+   "textures/Fabric026/Fabric026_NormalGL.jpg",
+   "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+   "textures/Plastic013A/Plastic013A_NormalGL.jpg"
+  ],
+  "mb": 5.5
+ },
+ "bus": {
+  "label": "Dusty country bus",
+  "area": "vehicles",
+  "size": [
+   2.889,
+   3.1,
+   12.384
+  ],
+  "files": [
+   "models/bus.glb"
+  ],
+  "mb": 0.6
+ },
+ "sedan": {
+  "label": "Dusty sedan",
+  "area": "vehicles",
+  "size": [
+   2.107,
+   1.45,
+   4.923
+  ],
+  "files": [
+   "models/sedan.glb"
+  ],
+  "mb": 1.0
+ },
+ "suv": {
+  "label": "Dusty SUV",
+  "area": "vehicles",
+  "size": [
+   2.139,
+   1.7,
+   4.649
+  ],
+  "files": [
+   "models/suv.glb"
+  ],
+  "mb": 0.7
+ },
+ "minivan": {
+  "label": "Dusty minivan",
+  "area": "vehicles",
+  "size": [
+   2.281,
+   1.76,
+   5.219
+  ],
+  "files": [
+   "models/minivan.glb"
+  ],
+  "mb": 1.2
+ },
+ "pickup": {
+  "label": "Dusty pickup",
+  "area": "vehicles",
+  "size": [
+   2.21,
+   1.82,
+   5.3
+  ],
+  "files": [
+   "models/pickup.glb"
+  ],
+  "mb": 0.9
+ },
+ "kpa-soldier": {
+  "label": "KPA border guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.844,
+   0.444
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Military_Male_01.glb"
+  ],
+  "mb": 8.9
+ },
+ "kpa-soldier-two": {
+  "label": "KPA border guard",
+  "area": "people",
+  "size": [
+   1.348,
+   1.813,
+   0.419
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Military_Male_02.glb"
+  ],
+  "mb": 6.2
+ },
+ "kpa-soldier-three": {
+  "label": "KPA border guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.85,
+   0.465
+  ],
+  "files": [
+   "cast/Male_Adult_10.glb",
+   "cast/Military_Male_03.glb"
+  ],
+  "mb": 8.0
+ },
+ "kpa-soldier-four": {
+  "label": "KPA border guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.848,
+   0.495
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Military_Male_04.glb"
+  ],
+  "mb": 8.2
+ },
+ "kpa-officer": {
+  "label": "KPA officer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_14.glb",
+   "cast/Military_Male_05.glb"
+  ],
+  "mb": 5.6
+ },
+ "kpa-guard-post": {
+  "label": "KPA guard",
+  "area": "people",
+  "size": [
+   1.348,
+   1.813,
+   0.332
+  ],
+  "files": [
+   "cast/Male_Adult_10.glb",
+   "cast/Military_Male_06.glb"
+  ],
+  "mb": 5.7
+ },
+ "kpa-female-guard": {
+  "label": "KPA female guard",
+  "area": "people",
+  "size": [
+   1.218,
+   1.777,
+   0.405
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb",
+   "cast/Military_Female_01.glb"
+  ],
+  "mb": 9.0
+ },
+ "kpa-female-officer": {
+  "label": "KPA female officer",
+  "area": "people",
+  "size": [
+   1.218,
+   1.75,
+   0.4
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Military_Female_02.glb"
+  ],
+  "mb": 8.9
+ },
+ "rok-soldier": {
+  "label": "ROK JSA guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.844,
+   0.444
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Military_Male_01.glb"
+  ],
+  "mb": 8.9
+ },
+ "rok-soldier-two": {
+  "label": "ROK JSA guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.844,
+   0.444
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Military_Male_01.glb"
+  ],
+  "mb": 8.5
+ },
+ "rok-soldier-three": {
+  "label": "ROK JSA guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.844,
+   0.444
+  ],
+  "files": [
+   "cast/Male_Adult_10.glb",
+   "cast/Military_Male_01.glb"
+  ],
+  "mb": 8.6
+ },
+ "rok-field-soldier": {
+  "label": "ROK army guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.844,
+   0.454
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Military_Male_01.glb"
+  ],
+  "mb": 8.9
+ },
+ "rok-field-soldier-two": {
+  "label": "ROK army guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.85,
+   0.465
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Military_Male_03.glb"
+  ],
+  "mb": 7.9
+ },
+ "rok-field-soldier-three": {
+  "label": "ROK army guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.848,
+   0.495
+  ],
+  "files": [
+   "cast/Male_Adult_10.glb",
+   "cast/Military_Male_04.glb"
+  ],
+  "mb": 7.9
+ },
+ "rok-officer": {
+  "label": "ROK officer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.813,
+   0.419
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Military_Male_02.glb"
+  ],
+  "mb": 6.6
+ },
+ "rok-officer-two": {
+  "label": "ROK officer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.35
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Military_Male_05.glb"
+  ],
+  "mb": 5.6
+ },
+ "rok-female-guard": {
+  "label": "ROK female guard",
+  "area": "people",
+  "size": [
+   1.218,
+   1.777,
+   0.405
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb",
+   "cast/Military_Female_01.glb"
+  ],
+  "mb": 9.0
+ },
+ "pla-soldier": {
+  "label": "PLA border guard",
+  "area": "people",
+  "size": [
+   1.348,
+   1.813,
+   0.419
+  ],
+  "files": [
+   "cast/Male_Adult_10.glb",
+   "cast/Military_Male_02.glb"
+  ],
+  "mb": 6.3
+ },
+ "pla-soldier-two": {
+  "label": "PLA border guard",
+  "area": "people",
+  "size": [
+   1.348,
+   1.813,
+   0.332
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Military_Male_06.glb"
+  ],
+  "mb": 6.0
+ },
+ "pla-soldier-three": {
+  "label": "PLA border guard",
+  "area": "people",
+  "size": [
+   1.356,
+   1.848,
+   0.495
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Military_Male_04.glb"
+  ],
+  "mb": 7.8
+ },
+ "pla-officer": {
+  "label": "PLA officer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_10.glb",
+   "cast/Military_Male_05.glb"
+  ],
+  "mb": 5.7
+ },
+ "pla-female-soldier": {
+  "label": "PLA female soldier",
+  "area": "people",
+  "size": [
+   1.218,
+   1.777,
+   0.405
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Military_Female_02.glb"
+  ],
+  "mb": 8.9
+ },
+ "checkpoint-officer": {
+  "label": "Chinese checkpoint officer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Security_Male_01.glb"
+  ],
+  "mb": 6.3
+ },
+ "checkpoint-officer-two": {
+  "label": "Chinese checkpoint officer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.35
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Security_Male_01.glb"
+  ],
+  "mb": 5.9
+ },
+ "checkpoint-officer-three": {
+  "label": "Chinese checkpoint officer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.35
+  ],
+  "files": [
+   "cast/Male_Adult_10.glb",
+   "cast/Security_Male_01.glb"
+  ],
+  "mb": 5.9
+ },
+ "checkpoint-officer-female": {
+  "label": "Chinese checkpoint officer",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.39
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb",
+   "cast/Security_Female_01.glb"
+  ],
+  "mb": 6.2
+ },
+ "chinese-tourist": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.33
+  ],
+  "files": [
+   "cast/Business_Female_02.glb",
+   "cast/Female_Adult_03.glb"
+  ],
+  "mb": 8.3
+ },
+ "chinese-tourist-two": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.34
+  ],
+  "files": [
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_09.glb"
+  ],
+  "mb": 6.7
+ },
+ "chinese-tourist-three": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.217,
+   1.741,
+   0.385
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_14.glb"
+  ],
+  "mb": 8.5
+ },
+ "chinese-tourist-four": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.348,
+   1.823,
+   0.334
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_16.glb"
+  ],
+  "mb": 4.3
+ },
+ "chinese-tourist-five": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.36
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_08.glb"
+  ],
+  "mb": 6.5
+ },
+ "chinese-tourist-six": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.348,
+   1.83,
+   0.339
+  ],
+  "files": [
+   "cast/Male_Adult_08.glb",
+   "cast/Male_Adult_10.glb"
+  ],
+  "mb": 5.4
+ },
+ "chinese-tourist-seven": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.345
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Male_Adult_13.glb"
+  ],
+  "mb": 5.3
+ },
+ "chinese-tourist-eight": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.369
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_15.glb"
+  ],
+  "mb": 6.7
+ },
+ "chinese-tourist-nine": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.348,
+   1.823,
+   0.349
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_20.glb"
+  ],
+  "mb": 4.7
+ },
+ "chinese-tourist-ten": {
+  "label": "Chinese tourist",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.322
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_17.glb"
+  ],
+  "mb": 5.8
+ },
+ "tourist-child": {
+  "label": "Chinese tourist's child",
+  "area": "people",
+  "size": [
+   1.065,
+   1.433,
+   0.261
+  ],
+  "files": [
+   "cast/Male_Child_01.glb"
+  ],
+  "mb": 2.0
+ },
+ "chinese-farmer": {
+  "label": "Chinese farmer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.83,
+   0.363
+  ],
+  "files": [
+   "cast/Construction_Male_02.glb",
+   "cast/Male_Adult_10.glb"
+  ],
+  "mb": 5.2
+ },
+ "chinese-farmer-two": {
+  "label": "Chinese farmer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.373
+  ],
+  "files": [
+   "cast/Construction_Male_07.glb",
+   "cast/Male_Adult_09.glb"
+  ],
+  "mb": 5.1
+ },
+ "chinese-farmer-woman": {
+  "label": "Chinese farmer",
+  "area": "people",
+  "size": [
+   1.217,
+   1.741,
+   0.385
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_14.glb"
+  ],
+  "mb": 8.5
+ },
+ "chinese-farmer-old": {
+  "label": "Chinese farmer",
+  "area": "people",
+  "size": [
+   1.348,
+   1.813,
+   0.329
+  ],
+  "files": [
+   "cast/Male_Adult_14.glb",
+   "cast/Male_Adult_18.glb"
+  ],
+  "mb": 4.4
+ },
+ "chinese-driver": {
+  "label": "Chinese truck driver",
+  "area": "people",
+  "size": [
+   1.348,
+   1.83,
+   0.337
+  ],
+  "files": [
+   "cast/Delivery_Male_01.glb",
+   "cast/Male_Adult_10.glb"
+  ],
+  "mb": 5.5
+ },
+ "chinese-boatman": {
+  "label": "Chinese boatman",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.373
+  ],
+  "files": [
+   "cast/Construction_Male_07.glb",
+   "cast/Male_Adult_09.glb"
+  ],
+  "mb": 5.1
+ },
+ "north-villager": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.348,
+   1.823,
+   0.324
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_11.glb"
+  ],
+  "mb": 4.6
+ },
+ "north-villager-two": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.322
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_09.glb"
+  ],
+  "mb": 7.0
+ },
+ "north-villager-three": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.348,
+   1.83,
+   0.345
+  ],
+  "files": [
+   "cast/Male_Adult_07.glb",
+   "cast/Male_Adult_10.glb"
+  ],
+  "mb": 6.0
+ },
+ "north-villager-four": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.332
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_13.glb"
+  ],
+  "mb": 6.5
+ },
+ "north-villager-five": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.349
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Male_Adult_20.glb"
+  ],
+  "mb": 5.1
+ },
+ "north-villager-old": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.348,
+   1.796,
+   0.368
+  ],
+  "files": [
+   "cast/Male_Adult_05.glb",
+   "cast/Male_Adult_14.glb"
+  ],
+  "mb": 6.5
+ },
+ "north-villager-old-woman": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.374
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb"
+  ],
+  "mb": 3.6
+ },
+ "north-villager-woman": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.217,
+   1.743,
+   0.34
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_14.glb"
+  ],
+  "mb": 8.3
+ },
+ "north-villager-man": {
+  "label": "North Korean villager",
+  "area": "people",
+  "size": [
+   1.348,
+   1.813,
+   0.329
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_18.glb"
+  ],
+  "mb": 4.4
+ },
+ "defector": {
+  "label": "North Korean defector",
+  "area": "people",
+  "size": [
+   1.348,
+   1.822,
+   0.349
+  ],
+  "files": [
+   "cast/Male_Adult_09.glb",
+   "cast/Male_Adult_20.glb"
+  ],
+  "mb": 5.1
+ },
+ "defector-two": {
+  "label": "North Korean defector",
+  "area": "people",
+  "size": [
+   1.217,
+   1.736,
+   0.377
+  ],
+  "files": [
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_13.glb"
+  ],
+  "mb": 6.7
+ },
+ "defector-three": {
+  "label": "North Korean defector",
+  "area": "people",
+  "size": [
+   1.348,
+   1.813,
+   0.329
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_18.glb"
+  ],
+  "mb": 4.4
+ },
+ "defector-four": {
+  "label": "North Korean defector",
+  "area": "people",
+  "size": [
+   1.348,
+   1.83,
+   0.324
+  ],
+  "files": [
+   "cast/Male_Adult_10.glb",
+   "cast/Male_Adult_11.glb"
+  ],
+  "mb": 4.7
+ },
+ "defector-woman": {
+  "label": "North Korean defector",
+  "area": "people",
+  "size": [
+   1.217,
+   1.739,
+   0.324
+  ],
+  "files": [
+   "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_15.glb"
+  ],
+  "mb": 6.5
+ },
+ "defector-child": {
+  "label": "North Korean child",
+  "area": "people",
+  "size": [
+   1.065,
+   1.433,
+   0.261
+  ],
+  "files": [
+   "cast/Male_Child_01.glb"
+  ],
+  "mb": 2.0
+ },
+ "child": {
+  "label": "Child",
+  "area": "people",
+  "size": [
+   1.065,
+   1.433,
+   0.261
+  ],
+  "files": [
+   "cast/Male_Child_01.glb"
+  ],
+  "mb": 2.0
+ },
+ "child-two": {
+  "label": "Child",
+  "area": "people",
+  "size": [
+   0.991,
+   1.433,
+   0.3
+  ],
+  "files": [
+   "cast/Female_Child_01.glb"
+  ],
+  "mb": 1.8
+ },
+ "tourist-guide": {
+  "label": "Tour guide",
+  "area": "people",
+  "size": [
+   1.217,
+   1.737,
+   0.388
+  ],
+  "files": [
+   "cast/Business_Female_03.glb",
+   "cast/Female_Adult_11.glb"
+  ],
+  "mb": 6.2
+ },
+ "boatman": {
+  "label": "Boatman",
+  "area": "people",
+  "size": [
+   1.35,
+   1.822,
+   0.373
+  ],
+  "files": [
+   "cast/Construction_Male_08.glb",
+   "cast/Male_Adult_09.glb"
+  ],
+  "mb": 5.6
+ }
+}

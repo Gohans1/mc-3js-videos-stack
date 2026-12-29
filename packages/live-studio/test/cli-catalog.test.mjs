@@ -291,6 +291,16 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ...pList("packages/blood-studio/viewer/", "build fixture/server", ".ts"),
       "scripts/voice/words.py",
       ...pList("scripts/tools/", "pose-hand rig-canine"),
+      ...pList("scripts/tools/", "bake-impostors tree-cards", ".ts"),
+      ...pList(
+        "packages/film-worlds/tools/",
+        "aerial/build aerial/fetch aerial/grid aerial/streets bake-airport cruise-sky soft-goods turn-sky",
+      ),
+      ...pList(
+        "packages/film-worlds/tools/",
+        "aerial/mesh prepare-airport-models trim-flightdeck",
+        ".mjs",
+      ),
       ...pList("packages/real-actor/scripts/", "lion-skin rig-canine"),
       "scripts/review/frame_metrics.py",
       "scripts/review/solve-keys.mjs",

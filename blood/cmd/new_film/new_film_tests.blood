@@ -43,6 +43,13 @@ priv fn run(root: str, line: str) -> (u8, str)
     }
 }
 
+/// The place `plaza` with a gate and a garden.
+priv fn put_areas(root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dir = "${worlds.DIR}/plaza"
+    put(root, "$dir/areas.json", "{\"gate\":{\"label\":\"The gate\",\"about\":\"guards\",\"view\":\"far\",\"files\":[\"a.glb\"]},\"garden\":{\"label\":\"The garden\",\"about\":\"trees\",\"view\":\"path\",\"files\":[\"b.glb\"]}}")?
+    put(root, "$dir/views.json", "{\"gate\":\"near:0,0,0,1,1,1,30;far@46:0,2,10,0,1,0,55\",\"garden\":\"path:1,1.5,3,1,1,-1,40\"}")?
+}
+
 priv fn doc(root: str, file: str) -> std.json.Value needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     std.json.Value.parse(files.read(js.path.resolve(root, file))?)?
 }
@@ -54,12 +61,15 @@ test "wrong words and taken ports or names end before a file is made" {
         let root = js.path.resolve(box.path(), "")
         repository(root)?
         put(root, "$STARTERS/plaza/src/edit.json", "{\"place\":\"plaza\"}")?
+        put_areas(root)?
         put(root, "films/old/package.json", "{\"name\":\"different-name\",\"scripts\":{\"studio\":\"$STUDIO_LINE 65535\"}}")?
         let cases: Vec<(str, str)> = [
             ("bad-ratio --ratio 4:3", "--ratio takes 16:9 or 9:16, got \"4:3\"\n")
             ("dup --ratio 4:3 --ratio 9:16", "--ratio was passed more than once; pass it once: --ratio 16:9|9:16\n")
             ("lost-vid --world nowhere", "--world takes plaza, got \"nowhere\"\n")
-            ("bad-tpl --template film", "unknown option --template: this command takes --ratio RATIO, --world PLACE (--help for everything)\n")
+            ("no-place --area gate", "--area names areas of a place: add --world airport\n")
+            ("no-area --world plaza --area gate,cellar", "\"plaza\" has no area \"cellar\" (gate, garden)\n")
+            ("bad-tpl --template film", "unknown option --template: this command takes --ratio RATIO, --world PLACE, --area NAMES (--help for everything)\n")
             ("fresh 80", "the studio port is a number from 1024 to 65535, got 80\n")
             ("fresh 47x", "the studio port is a number from 1024 to 65535, got 47x\n")
             ("fresh 65535", "studio port 65535 is already assigned to a film: bun run new-film fresh <unused port from 1024 to 65535>\n")
@@ -127,6 +137,38 @@ test "a place is laid over the template and its files are asked for, and a faile
         let (failed, why) = run(root, "sad-vid 47932 --world plaza")
         assert failed == 1 && why.contains(" failed in $root. Film kept; fix the error.\nnext: bun packages/live-studio/init.mjs films/sad-vid\n")
         assert is_there(js.path.resolve(root, "films/sad-vid/package.json"))
+    }
+}
+
+test "a film of two areas brings their files alone and opens with a shot in each" {
+    provide { std.sys.Host, proc.Kernel } {
+        let box = std.r#test.TempDir.with_prefix("new-film-areas-")?
+        defer box.close_quiet()
+        let root = js.path.resolve(box.path(), "")
+        repository(root)?
+        put(root, "$STARTERS/plaza/src/edit.json", "{\"end\":11.5,\"look\":{\"toneMapping\":\"agx\"}}")?
+        put_areas(root)?
+        put(root, "real-asset.ts", "await Bun.write(\"installed.json\", JSON.stringify(process.argv.slice(2)));")?
+        assert run(root, "two 47933 --world plaza --area garden,gate").0 == 0
+        let asked: Vec<str> = ["pack", "install", "plaza", "--area", "garden,gate", "--film", js.path.resolve(root, "films/two")]
+        assert files.read(js.path.resolve(root, "installed.json"))? == js.stringify(asked, 0)?
+        assert js.stringify(doc(root, "films/two/src/edit.json")?, 0)? == "{\"end\":8,\"look\":{\"toneMapping\":\"agx\"}}"
+        let shots = js.json.list(doc(root, "films/two/src/timeline/shots.json")?)
+        assert [js.stringify(js.json.without(s, ["id"]), 0)? for s in shots] == [
+            "{\"t\":0,\"name\":\"The garden\",\"area\":\"garden\",\"size\":\"wide (WS)\",\"what\":\"trees\",\"clock\":4}"
+            "{\"t\":4,\"name\":\"The gate\",\"area\":\"gate\",\"size\":\"wide (WS)\",\"what\":\"guards\",\"clock\":46}"
+        ]
+        let cams = js.json.list(doc(root, "films/two/src/timeline/cam.json")?)
+        assert [js.stringify(js.json.without(c, ["id"]), 0)? for c in cams] == [
+            "{\"t\":0,\"p\":[1,1.5,3],\"l\":[1,1,-1],\"fov\":40,\"wave\":0,\"cut\":true}"
+            "{\"t\":3.99,\"p\":[1,1.485,2.88],\"l\":[1,1,-1],\"fov\":40,\"wave\":0}"
+            "{\"t\":4,\"p\":[0,2,10],\"l\":[0,1,0],\"fov\":55,\"wave\":0,\"cut\":true}"
+            "{\"t\":7.99,\"p\":[0,1.97,9.7],\"l\":[0,1,0],\"fov\":55,\"wave\":0}"
+        ]
+        let ids: Set<str> = Set.new()
+        for row in shots { let _ = ids.insert(js.json.str(row, "id") ?? "") }
+        for row in cams { let _ = ids.insert(js.json.str(row, "id") ?? "") }
+        assert ids.len() == 6
     }
 }
 

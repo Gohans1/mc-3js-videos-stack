@@ -8,5 +8,6 @@ Package {
         Dep { name: "js", source: .Path { path: "../../lib/js" } },
         Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
         Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "worlds", source: .Path { path: "../../lib/worlds" } },
     ]
 }

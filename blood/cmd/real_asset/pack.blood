@@ -295,11 +295,14 @@ priv fn source_film(d: Desk, from: str) -> str needs { std.sys.Fs } fails { args
 }
 
 /// What to copy. Everything is checked before the first byte moves.
-priv fn plan_export(layers: Vec<Pack>, public: str, mut skipped: Vec<Skipped>) -> Vec<Copying> needs { std.sys.Fs } fails { args.Halt } {
+priv fn plan_export(layers: Vec<Pack>, film_public: str, mut skipped: Vec<Skipped>) -> Vec<Copying> needs { std.sys.Fs } fails { args.Halt } {
     let out: Vec<Copying> = []
     let licences: Set<str> = Set.new()
     for layer in layers {
         let pack = layer.name.clone()
+        // A film that installed the pack has its files under the pack's own folder.
+        let installed = js.path.join(film_public, layer.under)
+        let public = if is_there(installed) { installed } else { film_public.clone() }
         for one in layer.local {
             let file = js.json.str(one, "relPath") ?? ""
             let meta = js.json.get(one, "sourceMeta")
@@ -411,6 +414,6 @@ priv fn pack_command(a: Asked, d: Desk) -> str needs { std.sys.Clock, std.sys.Fs
             let left = if done.skipped.is_empty() { "" } else { ", ${done.skipped.len()} optional skipped" }
             "exported ${done.pack} from ${done.from} -> ${done.root} (${done.exported.len()} files$left)\n"
         },
-        _ => fail wrong("pack takes list, export <pack> --from <filmDir>, or install <pack> [--part <id>] [--film <dir>] [--skip-fab]"),
+        _ => fail wrong("pack takes list, export <pack> --from <filmDir>, or install <pack> [--part <id>] [--area <names>] [--film <dir>] [--skip-fab]"),
     }
 }

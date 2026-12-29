@@ -1,0 +1,93 @@
+/// The areas of a place: `areas.json`, and the first cameras of each in `views.json`.
+namespace worlds
+
+/// Where the places lie, from the repository root.
+pub const DIR: str = "packages/film-worlds/src"
+
+pub struct Broken { why: str }
+
+pub struct Area {
+    name: str
+    label: str
+    about: str
+    /// The view in `views.json` that shows the area best.
+    view: str
+    /// Everything the area loads, as `parts.json` lists files.
+    files: Vec<str>
+}
+
+priv fn read(path: str) -> std.json.Value needs { std.sys.Fs } fails { Broken } {
+    try { std.json.Value.parse(files.read(path)?)? } catch {
+        std.sys.IoError { kind, .. } => fail Broken { why: "cannot read $path: $kind" },
+        std.Malformed { .. } => fail Broken { why: "$path is not UTF-8" },
+        std.json.Bad { .. } => fail Broken { why: "$path is not valid JSON" },
+    }
+}
+
+/// The areas called `names` of the place `world` under `dir`, in that order.
+pub fn areas(dir: str, world: str, names: Vec<str>) -> Vec<Area> needs { std.sys.Fs } fails { Broken } {
+    let path = js.path.resolve(dir, "$world/areas.json")
+    if !files.exists(path) { fail Broken { why: "\"$world\" is one single place: --area is for places with an areas.json" } }
+    let all = read(path)?
+    let known: Vec<str> = []
+    if all is .Object { keys, .. } { for i in 0..keys.len() { known.push(keys.get(i).clone()) } }
+    let out: Vec<Area> = []
+    for name in names {
+        if !known.contains(name) { fail Broken { why: "\"$world\" has no area \"$name\" (${std.text.join(known, ", ")})" } }
+        let one = js.json.get(all, name)
+        let loads = js.json.strs(js.json.get(one, "files"))
+        if loads.is_empty() { fail Broken { why: "\"$world\" does not know yet which files area \"$name\" loads; without --area the whole place is installed" } }
+        out.push(Area { name: name.clone(), label: js.json.str(one, "label") ?? "", about: js.json.str(one, "about") ?? "", view: js.json.str(one, "view") ?? "", files: loads })
+    }
+    out
+}
+
+/// One camera of `views.json`: `name@clock:x,y,z,target x,y,z,lens degrees`.
+pub struct View {
+    eye: Vec<f64>
+    target: Vec<f64>
+    fov: f64
+    /// The second of the area's own time the view was made for.
+    clock: Option<f64>
+}
+
+priv fn read_view(spec: str) -> Option<View> {
+    let halves = spec.split(":")
+    if halves.len() != 2 { return .None }
+    let numbers = [js.parse_number(text) for text in halves[1].split(",")]
+    if numbers.len() != 7 || numbers.any({ n => n.is_nan() }) { return .None }
+    let clock: Option<f64> = .None
+    if halves[0].split("@").get_cloned(1) is .Some(at) { clock = .Some(js.parse_number(at)) }
+    .Some(View { eye: numbers.slice(0, 3), target: numbers.slice(3, 6), fov: numbers[6], clock })
+}
+
+/// The view `area.view` names.
+pub fn best_view(dir: str, world: str, area: Area) -> View needs { std.sys.Fs } fails { Broken } {
+    let all = js.json.str(read(js.path.resolve(dir, "$world/views.json"))?, area.name) ?? ""
+    for spec in all.split(";") {
+        if spec.split(":")[0].split("@")[0] != area.view { continue }
+        if read_view(spec) is .Some(view) { return view }
+        fail Broken { why: "views.json of $world has a view it cannot mean: $spec" }
+    }
+    fail Broken { why: "views.json of $world has no view \"${area.view}\" for ${area.name}" }
+}
+
+priv fn why(place: str, name: str) -> str needs { std.sys.Fs } {
+    match try areas("C:\\w", place, [name.clone()]) { .Ok(_) => "", .Err(e) => e.why }
+}
+
+test "areas come in the order asked for, and a name or place without them is said" {
+    provide { std.sys.MemFs } {
+        for place in ["port", "inn"] { std.sys.Fs.make_dir_all("C:\\w\\$place")? }
+        std.sys.write_text("C:\\w\\port\\areas.json", "{\"gate\":{\"label\":\"Gate\",\"about\":\"waiting\",\"view\":\"row\",\"files\":[\"a.glb\"]},\"hall\":{\"label\":\"Hall\",\"files\":[\"b.glb\",\"c.jpg\"]},\"roof\":{\"files\":[]}}")?
+        std.sys.write_text("C:\\w\\port\\views.json", "{\"gate\":\"wide:1,2,3,4,5,6,70;row@46:-1.5,1.6,3,0,1,-2,55\",\"hall\":\"near:1,2,3\"}")?
+        let found = areas("C:\\w", "port", ["hall", "gate"])?
+        assert [a.label.clone() for a in found] == ["Hall", "Gate"] && found[0].files == ["b.glb", "c.jpg"]
+        let view = best_view("C:\\w", "port", found[1])?
+        assert view.eye == [-1.5, 1.6, 3.0] && view.target == [0.0, 1.0, -2.0] && view.fov == 55.0 && view.clock == Option.Some(46.0)
+        assert why("port", "cellar") == "\"port\" has no area \"cellar\" (gate, hall, roof)"
+        assert why("port", "roof").contains("which files area \"roof\" loads")
+        assert why("inn", "bar").starts_with("\"inn\" is one single place")
+        assert (try best_view("C:\\w", "port", found[0])) is .Err(_)
+    }
+}

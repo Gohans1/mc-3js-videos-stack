@@ -8024,6 +8024,60 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         meta: { effect: "write", speed: "short" },
       },
       {
+        id: "pack",
+        label: "pack",
+        summary:
+          "Shared packs of scripts/real-asset/packs: list them, install one into a film (or only a part or some areas of a finished place), or export a film's local files to the shelf.",
+        inheritFlags: true,
+        args: [
+          {
+            key: "action",
+            label: "Action",
+            type: "enum",
+            options: ["list", "install", "export"],
+            required: true,
+          },
+          {
+            key: "pack",
+            label: "Pack (install and export)",
+            type: "string",
+            placeholder: "airport",
+          },
+        ],
+        flags: [
+          {
+            key: "--part",
+            flag: "--part",
+            label: "Install one part of a finished place",
+            type: "string",
+            placeholder: "queue",
+            tier: "common",
+          },
+          {
+            key: "--area",
+            flag: "--area",
+            label: "Install only these areas of a finished place",
+            type: "csv",
+            placeholder: "security,lounge",
+            tier: "common",
+          },
+          {
+            key: "--from",
+            flag: "--from",
+            label: "Film to export from",
+            type: "choice",
+            choiceSource: "filmDirs",
+          },
+          {
+            key: "--skip-fab",
+            flag: "--skip-fab",
+            label: "Leave out Fab Standard License assets",
+            type: "boolean",
+          },
+        ],
+        meta: { effect: "write", speed: "long" },
+      },
+      {
         id: "unused",
         label: "unused",
         summary:
@@ -9300,9 +9354,18 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--world",
         label: "Finished Place",
         type: "enum",
-        options: ["grand-buffet", "office-tower", "savanna-highway"],
+        options: ["airport", "grand-buffet", "korea-border", "office-tower", "savanna-highway"],
         tier: "common",
         hint: "Open the film inside a finished place of packages/film-worlds, with its light, look and files.",
+      },
+      {
+        key: "--area",
+        flag: "--area",
+        label: "Areas of the Place",
+        type: "csv",
+        tier: "common",
+        placeholder: "house,baggage",
+        hint: "With --world airport or korea-border: only these areas and their files, with one opening shot in each (bun run find <word> lists them).",
       },
     ],
     meta: {

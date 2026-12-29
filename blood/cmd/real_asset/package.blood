@@ -17,5 +17,6 @@ Package {
         Dep { name: "unpack", source: .Path { path: "../../lib/unpack" } },
         Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
         Dep { name: "web", source: .Path { path: "../../lib/web" } },
+        Dep { name: "worlds", source: .Path { path: "../../lib/worlds" } },
     ]
 }

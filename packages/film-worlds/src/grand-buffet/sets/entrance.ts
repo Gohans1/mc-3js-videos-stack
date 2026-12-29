@@ -31,7 +31,7 @@ export function ropeLine(m: Materials, points: [number, number][], name = "Rope 
   return g;
 }
 
-const ENTRANCE_PLANT = () => prop("models/plants/tropical.glb", { keep: (n) => /^SM_MZRa_Banana_B091/.test(n), tall: 1.7 });
+const ENTRANCE_PLANT = () => prop("models/plants/tropical.glb", { keep: (n) => n.startsWith("SM_MZRa_Banana_B091"), tall: 1.7 });
 export { ENTRANCE_PLANT };
 
 export async function frontDesk(m: Materials) {

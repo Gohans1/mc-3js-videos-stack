@@ -15,6 +15,7 @@ globalThis.EventSource = class extends EventTarget {
   }
 };
 globalThis.document = { querySelector: () => ({ content: "build-1" }) };
+globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 const { onEvent, onHello } = await import("../app/core/events.ts");
 const stream = () => streams.at(-1);
 

@@ -68,6 +68,7 @@ export interface PCSSOptions {
   renderer?: THREE.WebGLRenderer;
   autoSwitchShadowMapType?: boolean;
   lightSize?: number;
+  searchScale?: number;
   blockerSamples?: number;
   pcfSamples?: number;
   minPenumbra?: number;
@@ -264,6 +265,7 @@ interface StablePCFConfig {
 
 interface PCSSConfig {
   lightSize: number;
+  searchScale: number;
   blockerSamples: number;
   pcfSamples: number;
   minPenumbra: number;
@@ -339,7 +341,7 @@ float getShadow( sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity,
     float phi = fsShadowIgn( gl_FragCoord.xy ) * 6.283185307179586;
     float radiusMul = max( shadowRadius, 0.25 );
     float lightWidth = ${lightSize} * radiusMul;
-    float searchRadius = clamp( lightWidth, ${minPenumbra}, ${maxPenumbra} );
+    float searchRadius = clamp( lightWidth * ${cfg.searchScale.toFixed(4)}, ${minPenumbra}, ${maxPenumbra} );
     float blockerSum = 0.0;
     int blockers = 0;
     for ( int i = 0; i < ${bSamples}; i ++ ) {
@@ -505,6 +507,7 @@ export function validatePCSSRenderer(renderer: THREE.WebGLRenderer): PCSSValidat
 
 export function enablePCSS(opts: PCSSOptions = {}): PCSSHandle {
   const lightSize = clamp(finiteOr(opts.lightSize, 0.02), 0.001, 0.2);
+  const searchScale = clamp(finiteOr(opts.searchScale, 1), 0.01, 1);
   const blockerSamples = clamp(Math.round(finiteOr(opts.blockerSamples, 12)), 4, 32);
   const pcfSamples = clamp(Math.round(finiteOr(opts.pcfSamples, 16)), 4, 32);
   const minPenumbra = clamp(finiteOr(opts.minPenumbra, 0.0008), 0.0001, 0.05);
@@ -517,6 +520,7 @@ export function enablePCSS(opts: PCSSOptions = {}): PCSSHandle {
 
   activePcss = {
     lightSize,
+    searchScale,
     blockerSamples,
     pcfSamples,
     minPenumbra,

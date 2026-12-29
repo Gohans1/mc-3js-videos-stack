@@ -240,7 +240,7 @@ export async function buildSavannaHighway(renderer: THREE.WebGLRenderer, scene: 
     way.money.visible = state >= 5;
     way.crossing.fill(spanned);
     way.crossing.extend(spanned);
-    way.crossing.walls(new Array<number>(20).fill(state >= 6 ? 1 : 0));
+    way.crossing.walls(Array.from({ length: 20 }, () => (state >= 6 ? 1 : 0)));
     way.crossing.grow(state >= 7 ? 1 : 0);
     valley.deck.visible = state >= 7;
     valley.deck.scale.set(1, 1, 1);

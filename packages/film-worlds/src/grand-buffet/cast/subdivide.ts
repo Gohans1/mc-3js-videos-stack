@@ -35,7 +35,7 @@ export function roundOff(mesh: THREE.SkinnedMesh) {
     return new THREE.BufferAttribute(out, a.itemSize);
   };
   const to = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(from.attributes)) if (!/^skin/.test(name)) to.setAttribute(name, grown(a));
+  for (const [name, a] of Object.entries(from.attributes)) if (!name.startsWith("skin")) to.setAttribute(name, grown(a));
   const [pa, pb, na, nb, edge, at] = Array.from({ length: 6 }, () => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
   pairs.forEach(([a, b], n) => {
     pa.fromBufferAttribute(position!, a);
