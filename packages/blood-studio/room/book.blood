@@ -39,7 +39,7 @@ priv fn Book.after(mut b: room.Book, mut rows: Vec<std.json.Value>, parcel: room
         let .Some(i) = at else { return }
         if has_taken(rows[i], parcel.id) { return }
         b.gone.insert(id, rows[i].clone())
-        let _ = try rows.remove(i)
+        let _ = rows.try_remove(i)
         return
     }
     if js.json.truthy(js.json.get(what, "restore")) {

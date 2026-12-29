@@ -228,7 +228,7 @@ pub fn Listed.line(p: Listed) -> str {
 priv fn list_packs(d: Desk) -> Listing needs { std.sys.Fs } fails { args.Halt } {
     let at = storage(d)
     let dir = packs_dir(d)
-    let catalog = sources.read_file(js.path.join(d.shelf, "catalog.json")) catch { _ => std.json.Value.Null }
+    let catalog = sources.read_file(js.path.join(d.shelf, "catalog.json")) catch { std.sys.IoError { .. } | sources.Unreadable { .. } => std.json.Value.Null }
     let names: Vec<str> = []
     if is_there(dir) {
         let entries = files.list(dir) catch { e => fail unread(e) }
@@ -302,7 +302,7 @@ priv fn plan_export(layers: Vec<Pack>, film_public: str, mut skipped: Vec<Skippe
         let pack = layer.name.clone()
         // A film that installed the pack has its files under the pack's own folder.
         let installed = js.path.join(film_public, layer.under)
-        let public = if is_there(installed) { installed } else { film_public.clone() }
+        let public: view str = if is_there(installed) { installed } else { film_public }
         for one in layer.local {
             let file = js.json.str(one, "relPath") ?? ""
             let meta = js.json.get(one, "sourceMeta")

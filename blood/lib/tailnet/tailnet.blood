@@ -33,8 +33,10 @@ pub fn links_in(status: str, port: u64) -> Vec<str> {
     let out: Vec<str> = []
     for (name, site) in js.json.entries(js.json.get(std.json.Value.parse(status) ?? .Null, "Web")) {
         let target = js.json.text(js.json.get(js.json.get(site, "Handlers"), "/"), "Proxy")
-        for host in ["127.0.0.1", "localhost"] {
-            if target == "http://$host:$port" || target == "http://$host:$port/" { out.push("https://${if name.ends_with(":443") { name[..name.len() - 4].clone() } else { name.clone() }}") }
+        let is_ours = ["127.0.0.1", "localhost"].any { host => target == "http://$host:$port" || target == "http://$host:$port/" }
+        if is_ours {
+            let shown: view str = if name.ends_with(":443") { name[..name.len() - 4] } else { name }
+            out.push("https://$shown")
         }
     }
     out

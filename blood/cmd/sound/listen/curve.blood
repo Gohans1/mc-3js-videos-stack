@@ -239,7 +239,7 @@ test "a hit is judged against the narration and the quiet before it" {
     let rest = steady(8.0, { t => if t > 3.0 && t <= 3.5 { -38.0 } else if t > 6.0 && t <= 6.5 { -26.0 } else { -30.0 } })
     let h = heed(voice, rest, [], [cue_at(6.0, "thud"), cue_at(6.02, "crack"), cue_at(3.0, "tick")], 8.0)
     assert h.buried.len() == 2 && h.buried[1].name == "thud + crack" && h.buried[1].by == 4.0
-    let far = heed(voice, steady(8.0, { t => -40.0 }), [], [cue_at(3.0, "tick")], 8.0)
+    let far = heed(voice, steady(8.0, { _ => -40.0 }), [], [cue_at(3.0, "tick")], 8.0)
     assert far.quiet.len() == 1 && far.quiet[0].by == 20.0
 }
 

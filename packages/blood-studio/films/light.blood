@@ -62,7 +62,7 @@ priv fn make(dir: str, path: str, version: str, target: str) -> bool needs { std
         if films.version(dir, path) != .Some(version.clone()) { return false }
         files.rename(part, target)?
         true
-    } catch { _ => false }
+    } catch { std.sys.IoError { .. } | ffmpeg.Failed { .. } => false }
 }
 
 /// Whether `path` has a light copy, making it when it is worth one. Two are made at a time; who asks

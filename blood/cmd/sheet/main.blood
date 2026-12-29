@@ -364,19 +364,18 @@ priv fn review_video(a: Ask, s: Source, mode: Mode, here: str)
     let job = Job { ours: s.ours.clone(), start: s.start, clock: s.clock, is_overview, times, reference, grid, is_exact: a.is_exact }
     let looks = job.run(context_of(here, s.render, s.clock), if place is .Folder(path) { .Some(path.clone()) } else { .None }, here)?
     if place is .Picture(path) {
+        let written: Vec<str> = if looks.len() == 1 { [path.clone()] } else { [numbered(path, if n < 10 { "0$n" } else { "$n" }) for n in 1..=looks.len()] }
         for i in 0..looks.len() {
-            let n = i + 1
-            let to = if looks.len() == 1 { path.clone() } else { numbered(path, if n < 10 { "0$n" } else { "$n" }) }
             try {
-                if ending(to) == ".jpg" || ending(to) == ".jpeg" {
-                    std.sys.Fs.make_dir_all(js.path.parent(to))?
-                    std.sys.Fs.write_atomic(to, std.sys.Fs.read(looks[i])?.view_of())?
-                } else { canvas.save(canvas.open(looks[i])?, to)? }
+                if ending(written[i]) == ".jpg" || ending(written[i]) == ".jpeg" {
+                    std.sys.Fs.make_dir_all(js.path.parent(written[i]))?
+                    std.sys.Fs.write_atomic(written[i], std.sys.Fs.read(looks[i])?.view_of())?
+                } else { canvas.save(canvas.open(looks[i])?, written[i])? }
             } catch {
-                canvas.Unusable { why } => fail stop("could not write ${shown_path(to, here)}: $why", 1),
+                canvas.Unusable { why } => fail stop("could not write ${shown_path(written[i], here)}: $why", 1),
                 std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
             }
-            std.sys.Stdio.write_out("out: ${shown_path(to, here)}\n")?
+            std.sys.Stdio.write_out("out: ${shown_path(written[i], here)}\n")?
         }
     }
 }

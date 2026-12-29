@@ -11,7 +11,7 @@ priv fn install(t: Tool) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std
         let size = js.json.whole(asset, "size") ?? 0
         if !url.starts_with("https://") { fail Fault { why: "native asset URLs require HTTPS" } }
         let target = inside_home(t, text(asset, "path"))?
-        if (std.sys.Fs.stat(target)?.len catch { _ => 0 }) != size || !files.is_file(target) {
+        if (std.sys.Fs.stat(target)?.len catch { std.sys.IoError { .. } => 0 }) != size || !files.is_file(target) {
             std.sys.Fs.make_dir_all(js.path.parent(target))?
             let _ = ffmpeg.run("curl.exe", ["--fail", "--location", "--retry", "2", "--connect-timeout", "20", "--max-time", "300", "--continue-at", "-", "--output", target.clone(), url], 330)?
         }
@@ -66,8 +66,8 @@ priv fn unpack_checked(archive: str, folder: str) needs { std.sys.Clock, std.sys
 /// The repository's files at `revision` in `source`, cloned without its other history.
 priv fn checked_out(repository: str, revision: str, source: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed } {
     if !files.exists(source) { let _ = ffmpeg.run("git", ["-c", "core.symlinks=false", "clone", "--filter=blob:none", "--no-checkout", repository.clone(), source.clone()], 180)? }
-    let head = try { std.text.from_utf8_lossy(ffmpeg.run("git", ["-C", source.clone(), "rev-parse", "HEAD"], 15)?.out).trim().clone() } catch { _ => "" }
-    if head != revision { let _ = ffmpeg.run("git", ["-C", source.clone(), "fetch", "--depth", "1", "origin", revision.clone()], 180)? }
+    let head = try { Option.Some(std.text.from_utf8_lossy(ffmpeg.run("git", ["-C", source.clone(), "rev-parse", "HEAD"], 15)?.out).trim().clone()) } catch { ffmpeg.Failed { .. } => .None }
+    if head != .Some(revision.clone()) { let _ = ffmpeg.run("git", ["-C", source.clone(), "fetch", "--depth", "1", "origin", revision.clone()], 180)? }
     let _ = ffmpeg.run("git", ["-C", source.clone(), "checkout", "--detach", revision.clone()], 180)?
 }
 

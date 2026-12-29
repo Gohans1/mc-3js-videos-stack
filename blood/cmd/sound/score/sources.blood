@@ -29,8 +29,7 @@ priv fn find_vaults(home: Home, config: std.json.Value, mut documents: Map<str, 
     while true {
         let file = js.path.resolve(at, "vault.json")
         if files.exists(file) {
-            let stated = try { documents.insert(home.stored(file), .Some(stamp_of(file)?)); files.read(file)? } catch { _ => "" }
-            let v = std.json.Value.parse(stated) ?? std.json.Value.Null
+            let v = try { documents.insert(home.stored(file), .Some(stamp_of(file)?)); std.json.Value.parse(files.read(file)?)? } catch { std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } => std.json.Value.Null }
             let vault = js.path.resolve(at, get(v, "root").as_str() ?? "./vault")
             let out: Vec<str> = []
             for name in ["mc-sound", "sound"] { let dir = js.path.resolve(vault, name); if files.exists(dir) { out.push(dir) } }

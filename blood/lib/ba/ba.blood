@@ -42,7 +42,7 @@ pub fn run(program: str, words: Vec<str>, seconds: u64) -> std.sys.Output needs 
 }
 
 priv fn version_of(path: str) -> Option<str> needs { std.sys.Process } {
-    let done = run(path, ["--version"], 8) catch { _ => return .None }
+    let done = run(path, ["--version"], 8) catch { std.sys.IoError { .. } => return .None }
     if done.status is .Code { code: 0 } { version_in("${done.stdout} ${done.stderr}") } else { .None }
 }
 
@@ -83,7 +83,7 @@ pub struct Config {
 
 pub fn config(path: str) -> Config needs { std.sys.Fs } {
     let c = Config { path: path.clone() }
-    let bytes = std.sys.Fs.read(path) catch { _ => { c.risks = ["missing host config"]; return c } }
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => { c.risks = ["missing host config"]; return c } }
     c.exists = true
     let text = std.text.from_utf8_lossy(bytes)
     let doc = std.json.Value.parse(text.strip_prefix("\u{feff}") ?? text) catch { bad => {

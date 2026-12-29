@@ -19,7 +19,7 @@ priv fn ask(program: str, words: Vec<str>, seconds: u64) -> Option<(u32, str)> n
     cmd.stdout = .Capture
     cmd.stderr = .Capture
     cmd.timeout_ns = seconds * 1_000_000_000
-    let done = std.sys.Process.run_status(cmd) catch { _ => return .None }
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { .. } => return .None }
     let code: u32 = match done.status { .Code(c) => if done.timed_out { 1 } else { c.to_u32() }, .Signal(_) => 1, .Unknown => 1 }
     .Some((code, "${done.stdout} ${done.stderr}".trim()))
 }

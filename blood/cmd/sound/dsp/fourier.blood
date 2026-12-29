@@ -79,7 +79,7 @@ priv fn convolve(left: [f64], right: [f64], left_ir: [f64], right_ir: [f64]) -> 
 priv fn padded(x: [f64], from: u64, count: u64, n: u64) -> Vec<f64> {
     let out: Vec<f64> = Vec.with_capacity(n)
     for i in from..std.num.min(x.len(), from + count) { out.push(x[i]) }
-    while out.len() < n { out.push(0.0) }
+    for _ in out.len()..n { out.push(0.0) }
     out
 }
 

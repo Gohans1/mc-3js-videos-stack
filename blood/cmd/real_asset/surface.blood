@@ -79,10 +79,10 @@ priv fn write_surface(folder: str, names: Vec<str>, tile: Option<Tile>, decal: b
 priv fn tile_in(size: str) -> Option<Tile> {
     let parts = size.split(" x ")
     if parts.len() < 2 { return .None }
-    let wide = std.num.parse_f64(parts[0].trim()) catch { _ => return .None }
+    let wide = std.num.parse_f64(parts[0].trim()) catch { std.Malformed { .. } => return .None }
     let rest = parts[1].split(" ")
     if rest.len() < 2 || rest[1] != "m" { return .None }
-    let high = std.num.parse_f64(rest[0]) catch { _ => return .None }
+    let high = std.num.parse_f64(rest[0]) catch { std.Malformed { .. } => return .None }
     .Some(Tile { wide, high })
 }
 

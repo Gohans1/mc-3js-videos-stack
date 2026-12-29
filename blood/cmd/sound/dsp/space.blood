@@ -145,12 +145,12 @@ pub struct Past { x1: f64, x2: f64, y1: f64, y2: f64 }
 pub fn Past.run(mut h: Past, q: Biquad, mut x: Vec<f64>) {
     let z0 = q.b1 * h.x1 + q.b2 * h.x2 - q.a1 * h.y1 - q.a2 * h.y2
     let z1 = q.b2 * h.x1 - q.a2 * h.y1
-    for i in 0..x.len() {
-        let into = x[i]
+    for sample in mut x {
+        let into = sample
         let y = z0 + q.b0 * into
         z0 = z1 + into * q.b1 - y * q.a1
         z1 = into * q.b2 - y * q.a2
-        x[i] = y
+        sample = y
         h.x2 = h.x1
         h.x1 = into
         h.y2 = h.y1

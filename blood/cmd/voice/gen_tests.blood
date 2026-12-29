@@ -4,7 +4,7 @@ namespace voice
 priv fn refusal(film: str, words: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } {
     try {
         let given = args.read(args.Rules { help: GEN_HELP, options: ["--try", "--takes N", "--guide FILE", "--dry-run", "--yes"] }, words)?
-        let _ = preview(order_of(film, given)?)?
+        let _ = preview(order_of(film, given)?)
         ""
     } catch { args.Halt { code, err, .. } => "$code $err" }
 }
@@ -44,12 +44,12 @@ test "a preview names every file and its cost, and the command that sends it" {
         let film = dir.path()
         narration.test_film(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"Hello.\"},{\"id\":\"02\",\"voice\":\"v\",\"text\":\"New.\"},{\"id\":\"03\",\"voice\":\"v\",\"text\":\"Same.\"}]}", ["02.mp3", "03.wav"])?
         std.sys.write_text("$film/$TEXTS", "{\"02\":\"Old.\",\"03\":\"Same.\"}")?
-        let rows = preview(order_of(film, args.Given { words: [], options: [], film: .None })?)?
+        let rows = preview(order_of(film, args.Given { words: [], options: [], film: .None })?)
         assert rows.len() == 2 && rows[0].1 == "voice/takes/01.mp3" && js.stringify(rows[0].2, 0)? == "{\"chars\":6,\"voice\":\"v\"}"
         assert rows[1].1 == "voice/takes/02.mp3, replacing its audio: its words changed since"
         std.sys.Fs.make_dir_all("$film/voice/try")?
         std.sys.write_text("$film/voice/try/01_1.mp3", "x")?
-        let tries = preview(order_of(film, args.Given { words: ["01"], options: [args.Typed { flag: "--try" }, args.Typed { flag: "--takes", value: .Some("2") }], film: .None })?)?
+        let tries = preview(order_of(film, args.Given { words: ["01"], options: [args.Typed { flag: "--try" }, args.Typed { flag: "--takes", value: .Some("2") }], film: .None })?)
         assert tries.len() == 2 && tries[0].1 == "voice/try/01_2.mp3" && tries[1].1 == "voice/try/01_3.mp3"
     }
     assert again(["--dry-run", "02", "--film", "x", "--guide", "voice/my guide.wav"]) == "02 --guide \"voice/my guide.wav\" --yes"

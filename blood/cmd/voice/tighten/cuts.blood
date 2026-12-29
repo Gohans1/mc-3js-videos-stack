@@ -57,7 +57,7 @@ priv fn levels(x: [f32]) -> Vec<f32> {
         db.push(level)
         i += HOP
     }
-    for k in 0..db.len() { db[k] = db[k] - top }
+    for level in mut db { level -= top }
     db
 }
 

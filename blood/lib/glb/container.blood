@@ -28,7 +28,7 @@ pub fn doc_of(path: str) -> Option<std.json.Value> needs { std.sys.Fs } fails { 
     let length = le(head, 12, 4)
     if le(head, 0, 4) != MAGIC || 20 + length > size { return .None }
     let text = std.sys.Fs.read_exact_at(fd, 20, length)?
-    try { .Some(std.json.Value.parse_bytes(text)?) } catch { _ => .None }
+    try { .Some(std.json.Value.parse_bytes(text)?) } catch { std.json.Bad { .. } => .None }
 }
 
 /// The whole GLB. Chunks of kinds it does not know are left out.
@@ -61,11 +61,11 @@ pub fn to_bytes(json: str, bin: [u8]) -> Vec<u8> {
     let out: Vec<u8> = Vec.with_capacity(total)
     for word in [MAGIC, 2, total, json_len, JSON_CHUNK] { out.push_u32_le(word.to_u32()) }
     out.push_str(json)
-    while out.len() < 20 + json_len { out.push(' ') }
+    for _ in out.len()..20 + json_len { out.push(' ') }
     if bin_len > 0 {
         for word in [bin_len, BIN_CHUNK] { out.push_u32_le(word.to_u32()) }
         out.push_bytes(bin)
-        while out.len() < total { out.push(0) }
+        for _ in out.len()..total { out.push(0) }
     }
     out
 }

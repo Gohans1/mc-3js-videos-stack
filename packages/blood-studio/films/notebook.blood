@@ -266,5 +266,5 @@ pub fn small_picture(dir: str, name: str, width: u32) -> Option<Vec<u8>> needs {
         if whole.w <= width { return .None }
         let height = std.num.max((whole.h.to_f64() * width.to_f64() / whole.w.to_f64() + 0.5).to_u32(), 1)
         .Some(image.jpeg_encode_420(image.resize(whole, width, height)?, 85)?)
-    } catch { _ => .None }
+    } catch { std.sys.IoError { .. } | image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => .None }
 }

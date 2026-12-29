@@ -53,7 +53,7 @@ priv fn write_json(path: str, v: std.json.Value, indent: u64) needs { std.sys.Cl
 
 /// One of the numbers after the slug.
 priv fn number_at(words: Vec<str>, at: u64, name: str, fallback: f64) -> f64 fails { args.Halt } {
-    let .Some(text) = words.get_cloned(at) else { return fallback }
+    let .Some(text) = words.get_view(at) else { return fallback }
     args.number(name, text, args.Range {})?
 }
 

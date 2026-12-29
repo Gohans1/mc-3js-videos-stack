@@ -64,7 +64,7 @@ priv fn media_program(root: str) -> str { js.path.resolve(root, "dist/bin/media.
 
 /// This program's environment, with the folder that a tool of the media program fills.
 priv fn into_folder(out: str) -> Option<Vec<str>> needs { std.sys.Env } {
-    try { Option.Some(proc.env_with(std.sys.EnvPatch.new().set("MC_MEDIA_RUN_DIR", out)?)?) } catch { _ => .None }
+    try { Option.Some(proc.env_with(std.sys.EnvPatch.new().set("MC_MEDIA_RUN_DIR", out)?)?) } catch { std.Malformed { .. } => .None }
 }
 
 /// What a tool said, or `fallback` when it said nothing.

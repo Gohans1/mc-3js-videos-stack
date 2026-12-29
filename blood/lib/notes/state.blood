@@ -167,7 +167,7 @@ priv fn with_better_fix(row: std.json.Value, fix: std.json.Value, at: str) -> st
     let what = js.json.text(fix, "what")
     whole.push("what", .Str(if what.is_empty() { js.json.text(before, "what") } else { what }))
     for key in ["rating", "checkpoint"] {
-        let from = if js.json.has(fix, key) { fix.clone() } else { before.clone() }
+        let from: view std.json.Value = if js.json.has(fix, key) { fix } else { before }
         if js.json.has(from, key) { whole.push(key, js.json.get(from, key)) }
     }
     let (after, reason) = ((js.json.str(fix, "after") ?? "").trim(), (js.json.str(fix, "noAfterReason") ?? "").trim())

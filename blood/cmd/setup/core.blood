@@ -72,7 +72,7 @@ priv fn module_report(have: Vec<str>, has_scenes: bool, has_python: bool, qc: Op
 
 /// The checkout this one is a worktree of.
 priv fn main_checkout(root: str) -> Option<str> needs { std.sys.Fs } {
-    let text = std.sys.Fs.read_text(js.path.join(root, ".git")) catch { _ => return .None }
+    let text = std.sys.Fs.read_text(js.path.join(root, ".git")) catch { std.sys.IoError { .. } | std.Malformed { .. } => return .None }
     if !text.starts_with("gitdir:") { return .None }
     let common = js.path.parent(js.path.parent(js.path.resolve(root, text[7..(text.find("\n") ?? text.len())].trim())))
     if js.path.name(common) == ".git" { .Some(js.path.parent(common)) } else { .None }

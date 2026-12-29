@@ -177,7 +177,7 @@ priv fn check(video: str, t: Tracks, source: Source) -> Verdict needs { std.sys.
         Broken { why } => fail Unreadable { why: why.clone() },
         ffmpeg.NoLevel { why } => fail Unreadable { why: why.clone() },
         std.sys.IoError { kind, path } => fail Unreadable { why: "$path: ${kind.message()}" },
-        t => fail Unreadable { why: t.why.clone() },
+        timing => fail Unreadable { why: timing.why.clone() },
     }
 }
 

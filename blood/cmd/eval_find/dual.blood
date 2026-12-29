@@ -270,7 +270,8 @@ pub fn dual(root: str, argv: Vec<str>) -> u8
     for item in cases {
         if done.lookup(item.id) is .Some(before) { if !is_late(before) { continue } }
         if std.sys.Clock.now() >= until { break }
-        let eligible = if item.kind is .Some(kind) { entries.kinds([kind.clone()], searched).keep(searched) } else { searched.clone() }
+        let of_kind = if item.kind is .Some(kind) { entries.kinds([kind.clone()], searched).keep(searched) } else { [] }
+        let eligible: view Vec<entries.Entry> = if item.kind.is_some() { of_kind } else { searched }
         let ask: Vec<str> = [item.query.clone(), "--json", "-n", "$SLOTS"]
         if item.kind is .Some(kind) { ask.append_move(["--kind", kind.clone()]) }
         if !live { ask.push("--offline") }

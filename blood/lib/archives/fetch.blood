@@ -23,7 +23,7 @@ pub fn drive_url(link: str) -> str {
 }
 
 priv fn starts_as_zip(path: str) -> bool needs { std.sys.Fs } {
-    let fd = std.sys.Fs.open(path, .Read) catch { _ => return false }
+    let fd = std.sys.Fs.open(path, .Read) catch { std.sys.IoError { .. } => return false }
     defer std.sys.Fs.close_quiet(move fd)
     let head = std.sys.Fs.read_exact_at(fd, 0, 4) ?? []
     head == [0x50, 0x4b, 0x03, 0x04]

@@ -34,7 +34,7 @@ pub fn Lock.film(l: Lock) -> str { let name = js.json.str(l.data, "film") ?? "";
 pub fn Lock.pid(l: Lock) -> Option<u64> { js.json.whole(l.data, "pid") }
 
 priv fn lock_of(path: str) -> Lock needs { std.sys.Fs, std.sys.Process } {
-    let text = files.read(path) catch { _ => return Lock { path: path.clone() } }
+    let text = files.read(path) catch { std.sys.IoError { .. } | std.Malformed { .. } => return Lock { path: path.clone() } }
     let data = std.json.Value.parse(text) ?? std.json.Value.Null
     let l = Lock { path: path.clone(), data }
     if l.pid() is .Some(pid) { l.active = proc.alive(pid) }

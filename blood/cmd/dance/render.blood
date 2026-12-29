@@ -57,7 +57,7 @@ priv fn only_glides(p: Place, slug: str) -> str needs { std.sys.Fs } fails { arg
 
 /// Four frames a second, six in a row.
 priv fn sheet(video: str, out: str) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
-    let seconds = (ffmpeg.length(video) catch { _ => .None }) ?? 0.0
+    let seconds = (ffmpeg.length(video) catch { ffmpeg.Failed { .. } => .None }) ?? 0.0
     let frames = if seconds > 0.0 { std.num.max(4, (seconds * 4.0).ceil().to_u64()) } else { 28 }
     let filter = "fps=4,crop=iw:iw*16/9:0:0,scale=270:-1,tile=6x${(frames + 5) / 6}"
     ffmpeg.run_shown("ffmpeg", ["-y", "-i", video.clone(), "-frames:v", "1", "-vf", filter, "-q:v", "2", out.clone()], 600) catch { f => fail broken("the sheet of 4 frames a second failed: ${f.text()}") }

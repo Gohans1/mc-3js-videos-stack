@@ -146,7 +146,7 @@ priv fn Room.tell(mut r: room.Room, title: str, detail: str, tone: room.Tone, mo
     // What holds words nobody has any more is not pushed out.
     while r.notices.len() > MOST_NOTICES {
         let i = r.notices.find_index { n => n.until > 0 } ?? break
-        let _ = try r.notices.remove(i)
+        let _ = r.notices.try_remove(i)
     }
 }
 
@@ -430,7 +430,7 @@ priv fn Room.take_back(mut r: room.Room, notice: u64) {
         .Draft { writer } => r.take_up(writer)
         .Words { id, text } => { let _ = r.change(id, step_of("text", .Str(text.clone())), "") }
         .Deleted { id } => r.post_change(id, step_of("restore", .Bool(true)))
-        .Picture { at, url } => if r.writer.mode == .New && r.writer.refs.len() < MOST_PICTURES { let _ = try r.writer.refs.insert(std.num.min(at, r.writer.refs.len()), url.clone()) }
+        .Picture { at, url } => if r.writer.mode == .New && r.writer.refs.len() < MOST_PICTURES { r.writer.refs.insert(std.num.min(at, r.writer.refs.len()), url.clone()) ?? () }
     }
 }
 

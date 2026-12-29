@@ -35,7 +35,7 @@ pub fn simplify(pts: Vec<ink.Point>) -> Vec<ink.Point> {
             let d = off_line(out[i], out[i - 1], out[i + 1])
             if d < least { least = d; at = i }
         }
-        let _ = try out.remove(at)
+        let _ = out.try_remove(at)
     }
     out
 }
@@ -65,7 +65,7 @@ pub fn shape_of(pts: Vec<ink.Point>) -> ink.Kind {
     while turns.len() > 3 && i < turns.len() {
         let n = turns.len()
         if off_line(turns[i], turns[(i + n - 1) % n], turns[(i + 1) % n]) <= eps {
-            let _ = try turns.remove(i)
+            let _ = turns.try_remove(i)
             i = 0
         } else { i += 1 }
     }

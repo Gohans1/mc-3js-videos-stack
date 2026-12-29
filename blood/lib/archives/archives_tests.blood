@@ -103,7 +103,7 @@ test "other programs read the archive" {
         let done = std.sys.Process.run_status(cmd)?
         assert done.stdout.trim() == "[('sound/a.json', 5000, 8), ('sound/\\xe9.wav', 4, 0)]"
         assert pack_vault("$root/none", "$root/none.zip", .Sound, .Nowhere)?.files == 0
-        let empty = try { let _ = pack_vault("$root/none", "$root/none.zip", .Heavy, .Nowhere)?; "" } catch { Bad { why } => why, _ => "io" }
+        let empty = try { let _ = pack_vault("$root/none", "$root/none.zip", .Heavy, .Nowhere)?; "" } catch { Bad { why } => why, std.sys.IoError { kind, .. } => "$kind" }
         assert empty == "No matching vault assets found in $root/none to pack into $root/none.zip"
     }
 }
@@ -126,7 +126,7 @@ test "the realistic films' assets go to their two places and back, and nothing e
         assert second.written == 0 && second.kept == 2
         for name in ["real/../../escape.txt", "notes/escape.txt"] {
             odd(js.path.resolve(root, "odd.zip"), name, "$root/in/ies/sample.txt")?
-            let why = try { let _ = restore_real(js.path.resolve(root, "odd.zip"), "$root/bad", "$root/worse", .Nowhere)?; "" } catch { Bad { why } => why, _ => "io" }
+            let why = try { let _ = restore_real(js.path.resolve(root, "odd.zip"), "$root/bad", "$root/worse", .Nowhere)?; "" } catch { Bad { why } => why, std.sys.IoError { kind, .. } => "$kind" }
             assert why.contains("is not a real-film vault archive")
         }
         assert !(std.sys.Fs.exists("$root/bad")?) && !(std.sys.Fs.exists("$root/worse")?)

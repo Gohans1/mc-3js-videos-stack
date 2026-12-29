@@ -122,7 +122,7 @@ priv fn without_end(s: str) -> str {
 
 /// `.wav` of `hit.wav`; empty when what follows the last dot is no ending.
 priv fn ending_of(name: str) -> str {
-    let at = name.rfind(".") catch { _ => return "" }
+    let at = name.rfind(".") ?? return ""
     let end = name[at + 1..]
     if end.len() >= 1 && end.len() <= 5 && std.bytes.of_str(end).all({ c => std.text.is_ascii_alnum(c) }) { name[at..].clone() } else { "" }
 }

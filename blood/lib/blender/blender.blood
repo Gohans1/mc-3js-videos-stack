@@ -37,7 +37,7 @@ pub fn program(named: Option<str>) -> str needs { std.sys.Env, std.sys.Fs } {
 }
 
 priv fn folders_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
-    let entries = files.list(dir) catch { _ => return [] }
+    let entries = files.list(dir) catch { std.sys.IoError { .. } => return [] }
     [entry.name.clone() for entry in entries if entry.kind == .Dir]
 }
 

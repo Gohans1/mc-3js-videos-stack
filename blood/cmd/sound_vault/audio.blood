@@ -14,13 +14,13 @@ priv fn is_wav(path: str) -> bool needs { std.sys.Fs } {
         let _ = std.sys.Fs.read_at(fd, 0, 12, mut head)?
         let h = head.into_vec()
         h.len() == 12 && std.bytes.eq(h[0..4], std.bytes.of_str("RIFF")) && std.bytes.eq(h[8..12], std.bytes.of_str("WAVE"))
-    } catch { _ => false }
+    } catch { std.sys.IoError { .. } => false }
 }
 
 /// A download that plays.
 priv fn is_audio(path: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
-    if !files.is_file(path) || (std.sys.Fs.stat(path)?.len catch { _ => 0 }) < 44 { return false }
-    (ffmpeg.length(path, 30) catch { _ => Option<f64>.None } ?? 0.0) > 0.0
+    if !files.is_file(path) || (std.sys.Fs.stat(path)?.len catch { std.sys.IoError { .. } => 0 }) < 44 { return false }
+    (ffmpeg.length(path, 30) catch { ffmpeg.Failed { .. } => Option<f64>.None } ?? 0.0) > 0.0
 }
 
 priv fn seconds_of(path: str) -> f64 needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
@@ -132,7 +132,7 @@ priv struct Measured { size: u64, changed: f64, seconds: Option<f64>, takes: Opt
 
 pub fn Cache.of(folder: str) -> Cache needs { std.sys.Fs } {
     let rows: Map<str, Measured> = Map.new()
-    let doc = document(js.path.resolve(folder, ".sort-cache.json")) catch { _ => std.json.Value.Null }
+    let doc = document(js.path.resolve(folder, ".sort-cache.json")) catch { Fault { .. } => std.json.Value.Null }
     if js.json.str(doc, "params") == Option.Some(TAKE_RULES) {
         for (name, row) in js.json.entries(js.json.get(doc, "files")) {
             let takes: Option<Vec<(f64, f64)>> = if js.json.get(row, "takes") is .List(_) {

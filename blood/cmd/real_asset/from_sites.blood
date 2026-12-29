@@ -202,7 +202,7 @@ priv fn stock_acg(d: Desk, id: str, want: str) -> std.json.Value needs { web.Net
 /// was missing.
 priv fn unpack_maps(path: str, folder: str, name: str, url: str, tile: Option<Tile>, decal: bool) -> (Vec<str>, bool, Surface)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
-    let zip = unpack.open(path, path) catch { unpack.Bad { why } => fail broken(why), std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)) }
+    let zip = unpack.open(path, path) catch { unpack.Bad { why } => fail broken(why), io => fail unread(io) }
     defer zip.close()
     let pieces: Vec<Piece> = []
     let at: Vec<u64> = []

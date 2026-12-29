@@ -39,7 +39,7 @@ priv fn wanted(text: str) -> Vec<Wanted> {
     for line in text.replace("\r\n", "\n").split("\n") {
         if line.trim().is_empty() { continue }
         let cell = [part.clone() for part in line.split("\t")]
-        while cell.len() < 4 { cell.push("") }
+        for _ in cell.len()..4 { cell.push("") }
         out.push(Wanted { id: cell[0].clone(), kind: if cell[1] == "-" { "" } else { cell[1].clone() }, query: cell[2].clone(), accept: cell[3].clone() })
     }
     out

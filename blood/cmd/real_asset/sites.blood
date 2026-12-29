@@ -26,9 +26,9 @@ priv fn ask_site(url: str, headers: Vec<(str, str)>, none: str) -> std.json.Valu
     let all: Vec<(str, str)> = [("User-Agent", "mc-films-real-asset")]
     for (name, value) in headers { all.push((name.clone(), value.clone())) }
     web.get_json(url, all) catch {
-        web.Refused { url, status, reason } => {
+        web.Refused { url: asked, status, reason } => {
             if status == 404 && !none.is_empty() { fail wrong(none) }
-            fail broken(web.Refused { url, status, reason }.text())
+            fail broken(web.Refused { url: asked, status, reason }.text())
         },
         web.Down { why } => fail broken(why),
     }

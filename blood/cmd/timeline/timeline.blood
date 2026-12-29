@@ -20,7 +20,7 @@ priv fn is_guarded(film: str, rel: str) -> bool needs { std.sys.Fs } {
     for name in [rel.clone(), std.text.lower(rel)] {
         let record = js.path.resolve(film, ".studio/collaboration/${files.sha256(std.bytes.of_str(name))}.json")
         if !files.exists(record) { continue }
-        let state = try { std.json.Value.parse(files.read(record)?)? } catch { _ => return true }
+        let state = try { std.json.Value.parse(files.read(record)?)? } catch { std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } => return true }
         if !js.json.list(js.json.get(state, "guards")).is_empty() { return true }
     }
     false

@@ -22,7 +22,7 @@ priv fn agent() -> Vec<(str, str)> { [("User-Agent", AGENT.clone())] }
 
 /// Whether there is a file at `path`, of the size it must have.
 priv fn has_size(path: str, size: Option<u64>) -> bool needs { std.sys.Fs } {
-    let found = std.sys.Fs.stat(path) catch { _ => return false }
+    let found = std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => return false }
     if size is .Some(n) { found.len == n } else { true }
 }
 

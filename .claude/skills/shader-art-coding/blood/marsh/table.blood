@@ -254,11 +254,7 @@ pub fn solver_new() -> Solver {
         for d in 0..6i32 {
             let key = edge_key(st.edges[d.to_u64()])
             let list = states_by_edge[d.to_u64()].clone()
-            let found = false
-            for k in 0..list.len() {
-                if list[k].0 == key { list[k].1.push(s.to_i32()); found = true; break }
-            }
-            if !found { list.push((key, [s.to_i32()])) }
+            if list.find_index({ row => row.0 == key }) is .Some(k) { list[k].1.push(s.to_i32()) } else { list.push((key, [s.to_i32()])) }
             states_by_edge[d.to_u64()] = list
         }
     }

@@ -89,7 +89,7 @@ priv fn build(at: Places, parts: Parts) -> u64
 
 /// The waveform of every WAV in the vault, for the Studio; only new and changed files are read.
 priv fn keep_peaks(folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { std.sys.IoError } {
-    let before = document("$folder/PEAKS.json") catch { _ => std.json.Value.Null }
+    let before = document("$folder/PEAKS.json") catch { Fault { .. } => std.json.Value.Null }
     let old: Map<str, std.json.Value> = Map.new()
     for (name, row) in js.json.entries(before) { old.insert(name.clone(), row.clone()) }
     let paths = wavs_in(folder)
@@ -100,14 +100,14 @@ priv fn keep_peaks(folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Proce
 }
 
 priv fn peaks_of(path: str, old: Map<str, std.json.Value>) -> Option<std.json.Value> needs { std.sys.Fs } {
-    let s = files.followed(path) catch { _ => return .None }
+    let s = files.followed(path) catch { std.sys.IoError { .. } => return .None }
     let changed = (s.modified.ns.to_f64() / 1000000.0 + 0.5).floor()
     if old.lookup(stem(path)) is .Some(row) {
         let is_same = js.json.number(row, "size") == Option.Some(s.len.to_f64()) && js.json.number(row, "mtimeMs") == Option.Some(changed)
         if is_same && js.json.number(row, "seconds").is_some() && js.json.get(row, "peaks") is .List(_) { return .Some(row.clone()) }
     }
-    let about = wav.info(path) catch { _ => Option<wav.Info>.None }
-    let peaks = wav.peaks(path, 0.02, 3) catch { _ => Option<Vec<f64>>.None }
+    let about = wav.info(path) catch { std.sys.IoError { .. } => Option<wav.Info>.None }
+    let peaks = wav.peaks(path, 0.02, 3) catch { std.sys.IoError { .. } => Option<Vec<f64>>.None }
     let (.Some(info), .Some(p)) = (about, peaks) else { return .None }
     .Some(object([
         ("seconds", amount(js.rounded(info.seconds, 3))), ("step", amount(0.02)), ("peaks", listed([amount(x) for x in p]))

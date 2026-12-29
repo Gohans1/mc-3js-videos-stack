@@ -13,7 +13,7 @@ priv fn is_shelf_id(word: str) -> bool {
 priv fn film_key(film: str) -> str needs { std.sys.Fs } {
     let path = js.path.join(film, "src/timeline/lights.json")
     if !is_there(path) { return KEY_ID.clone() }
-    let lights = read_json(path) catch { _ => return KEY_ID.clone() }
+    let lights = read_json(path) catch { args.Halt { .. } => return KEY_ID.clone() }
     let keys = js.json.list(js.json.get(lights, "keys"))
     let id = if keys.is_empty() { "" } else { (js.json.str(keys[0], "id") ?? "").trim().clone() }
     if id.is_empty() { KEY_ID.clone() } else { id }

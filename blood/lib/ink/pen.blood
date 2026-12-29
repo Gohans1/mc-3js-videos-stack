@@ -166,8 +166,8 @@ priv fn with_step(marks: Vec<ink.Mark>, t: f64, at: ink.Point, sides: ink.Sides)
     let k: u64 = 0
     while k < path.ts.len() && path.ts[k] < t - SAME { k += 1 }
     if k < path.ts.len() && (path.ts[k] - t).abs() <= SAME { path.pts[k] = at } else {
-        let _ = try path.pts.insert(k, at)
-        let _ = try path.ts.insert(k, t)
+        path.pts.insert(k, at) ?? ()
+        path.ts.insert(k, t) ?? ()
     }
     path.t = path.ts[0]
     out[which] = path.on(sides)

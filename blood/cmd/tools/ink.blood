@@ -96,7 +96,6 @@ priv fn ink(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Proce
     let gamma = number(g, "--gamma", 0.88)?
     if gamma <= 0.0 { fail lost("gamma must be positive, got ${py.number(gamma)}") }
     let quality = number(g, "--quality", 92.0, args.Range { min: 1.0, max: 100.0, whole: true })?.to_u64()
-    let is_webp = std.text.lower(out).ends_with(".webp")
     let temp = temp_folder()?
     defer { std.sys.Fs.remove_tree(temp) ?? () }
     let lifted = try {

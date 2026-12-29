@@ -119,7 +119,7 @@ priv fn foley_run(words: Vec<str>, out: str, env: Vec<str>, seconds: u64) needs 
 /// Whether `foley index` refuses this configuration for a reason that says `why`.
 priv fn is_refused(config: str, toml: str, why: str, limit: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
     std.sys.write_text(config, toml) ?? ()
-    try { let _ = foley_plan(["index", "--config", config.clone(), "--limit", limit.clone()])?; false } catch { args.Halt { code, err, .. } => code == 2 && err.contains(why), _ => false }
+    try { let _ = foley_plan(["index", "--config", config.clone(), "--limit", limit.clone()])?; false } catch { args.Halt { code, err, .. } => code == 2 && err.contains(why), std.sys.IoError { .. } => false }
 }
 
 test "a library needs its root and a store outside it, and limits above zero" {

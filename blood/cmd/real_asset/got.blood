@@ -97,7 +97,7 @@ priv fn pictures_of(path: str) -> Vec<str> needs { std.sys.Fs } fails { args.Hal
 /// `decodeURIComponent`; what is no escape stays.
 priv fn decoded(text: str) -> str {
     let out = ""
-    std.url.decode_component(text, mut out) catch { _ => return text.clone() }
+    std.url.decode_component(text, mut out) catch { std.Malformed { .. } => return text.clone() }
     out
 }
 

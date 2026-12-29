@@ -18,7 +18,7 @@ pub fn walk(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError }
     while next < folders.len() {
         let folder = folders[next].clone()
         next += 1
-        for entry in list(if folder.is_empty() { dir.clone() } else { js.path.join(dir, folder) })? {
+        for entry in list(js.path.join(dir, folder))? {
             let name = if folder.is_empty() { entry.name.clone() } else { "$folder\\${entry.name}" }
             if entry.kind == .Dir { folders.push(name.clone()) }
             out.push(name)

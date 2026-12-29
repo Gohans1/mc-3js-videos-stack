@@ -114,14 +114,14 @@ pub fn Sheet.mark(mut s: ink.Sheet, m: ink.Mark, color: str, strength: f64, widt
 priv fn Sheet.path(mut s: ink.Sheet, m: ink.Mark, pts: Vec<ink.Point>, flat: Vec<f64>, color: str, alpha: f64, width_of: |str| -> f64) {
     let k = s.scale()
     if pts.len() > 1 { s.line(flat, false, true, color, alpha) }
+    let here = s.colors.here.clone()
     for i in 0..pts.len() {
         let t = m.ts.get_cloned(i) ?? m.t
         let on = (t - s.now).abs() <= SAME
         let fill = if on { color.clone() } else { s.colors.hollow.clone() }
         s.items.push(.Dot { x: pts[i].x, y: pts[i].y, r: (if on { 6.0 } else { 4.5 }) * k, width: 2.0 * k, stroke: color.clone(), fill, alpha })
         let text = "${i + 1} · ${ink.stamp(t)[3..]}"
-        let tone = if on { s.colors.here.clone() } else { color.clone() }
-        s.label(text, pts[i].x + 9.0 * k, pts[i].y - 10.0 * k, width_of(text), tone, alpha)
+        s.label(text, pts[i].x + 9.0 * k, pts[i].y - 10.0 * k, width_of(text), if on { here } else { color }, alpha)
     }
     for i in 1..std.num.max(std.num.min(m.ts.len(), pts.len()), 1) {
         if s.now <= m.ts[i - 1] + SAME || s.now >= m.ts[i] - SAME { continue }

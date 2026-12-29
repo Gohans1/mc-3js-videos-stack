@@ -53,13 +53,13 @@ pub fn Code.built_by(c: Code, s: Spot) -> Option<str> {
 priv fn has_mesh(path: str) -> bool needs { std.sys.Fs } {
     let end = std.text.lower(ending(path))
     if end != ".glb" && end != ".gltf" && end != ".fbx" { return false }
-    let raw = std.sys.Fs.read(path) catch { _ => return true }
+    let raw = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => return true }
     if end == ".fbx" { return std.bytes.find(raw, 0, raw.len(), "PolygonVertexIndex") < raw.len() }
     let doc = if raw.len() >= 20 && std.text.from_utf8_lossy(raw[..4]) == "glTF" {
         let last = 20 + glb.le(raw, 12, 4)
-        std.json.Value.parse_bytes(raw[20..std.num.min(last, raw.len())]) catch { _ => return true }
+        std.json.Value.parse_bytes(raw[20..std.num.min(last, raw.len())]) catch { std.json.Bad { .. } => return true }
     } else {
-        std.json.Value.parse_bytes(raw) catch { _ => return true }
+        std.json.Value.parse_bytes(raw) catch { std.json.Bad { .. } => return true }
     }
     !js.json.list(js.json.get(doc, "meshes")).is_empty()
 }

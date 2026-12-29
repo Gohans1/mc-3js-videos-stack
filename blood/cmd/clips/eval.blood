@@ -55,7 +55,7 @@ priv fn done_before(text: str, path: str, own: Setting) -> Map<str, Picks> fails
             continue
         }
         // The last line of a run that was killed may be cut off: its scene is asked again.
-        let p = std.json.decode<Picks>(line) catch { _ => { continue } }
+        let p = std.json.decode<Picks>(line) catch { std.json.Bad { .. } => continue }
         out.insert(p.scene.clone(), p)
     }
     out

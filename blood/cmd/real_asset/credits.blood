@@ -77,8 +77,8 @@ priv fn credit_line(r: std.json.Value) -> str {
 
 priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
     sources.read_file(path) catch {
-        sources.Unreadable { path, why } => fail broken("$path: $why"),
-        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+        sources.Unreadable { path: file, why } => fail broken("$file: $why"),
+        io => fail unread(io),
     }
 }
 
@@ -121,8 +121,8 @@ priv fn sounds_of(film: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt 
 /// What the books of `folder` say about files that are there.
 priv fn book_rows(film: str, folder: str, kind: sources.Kind) -> Vec<Row> needs { std.sys.Fs } fails { args.Halt } {
     let held = sources.live(film, js.path.join(film, folder), kind) catch {
-        sources.Unreadable { path, why } => fail broken("$path: $why"),
-        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+        sources.Unreadable { path: file, why } => fail broken("$file: $why"),
+        io => fail unread(io),
     }
     [row(one.file, one.entry) for one in held]
 }

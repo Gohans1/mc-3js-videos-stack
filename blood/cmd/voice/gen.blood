@@ -71,8 +71,8 @@ pub fn gen(argv: Vec<str>)
     let (film, given) = film_of(rules, ["LIVE_PROJECT", "ASR_PYTHON", "ASR_DEVICE", "THREEJS_LAB", "RHUBARB"], argv)?
     let order = order_of(film, given)?
     if given.has("--yes") && !given.has("--dry-run") { return send(order)? }
-    let shown = preview(order)?
-    if shown.is_empty() { return nothing_left(order)? }
+    let shown = preview(order)
+    if shown.is_empty() { return nothing_left(order) }
     for row in shown { say("${row.0} would write ${row.1} ${js.stringify(row.2, 0) ?? "{}"}") }
     say_unheard(order)
     let chars: f64 = 0.0
@@ -243,7 +243,7 @@ priv fn send(order: Order)
     needs { gpu_lock.Caller, gpu_lock.Machine, proc.Kernel, std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net }
     fails { args.Halt }
 {
-    if order.ids.is_empty() { return nothing_left(order)? }
+    if order.ids.is_empty() { return nothing_left(order) }
     let who = try { speaker_of(seller())? } catch { f => fail ended(f) }
     can_pay(order, who)?
     let requests = requests_of(order)?

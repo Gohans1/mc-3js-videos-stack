@@ -142,12 +142,12 @@ pub fn Page.write(p: Page, here: str) needs { std.sys.Clock, std.sys.Env, std.sy
     let size = p.per_sheet ?? total
     let pages = (total + size - 1) / size
     let first = ""
+    let written: Vec<str> = if pages == 1 { [p.out.clone()] } else { [numbered(p.out, "$n") for n in 0..pages] }
     for n in 0..pages {
         let (from, to) = (n * size, std.num.min(total, (n + 1) * size))
-        let file = if pages == 1 { p.out.clone() } else { numbered(p.out, "$n") }
-        let shown = shown_path(file, here)
+        let shown = shown_path(written[n], here)
         let sheet = drawn(p, from, to) catch { canvas.Unusable { why } => fail stop("could not draw $shown: $why", 1), args.Halt { code, out, err } => fail args.Halt { code, out: out.clone(), err: err.clone() } }
-        canvas.save(sheet, file) catch { canvas.Unusable { why } => fail stop("could not write $shown: $why", 1) }
+        canvas.save(sheet, written[n]) catch { canvas.Unusable { why } => fail stop("could not write $shown: $why", 1) }
         std.sys.Stdio.write_out("$shown  ${std.text.join([p.captions[i].clone() for i in from..to], ", ")}\n")?
         if n == 0 { first = shown }
     }

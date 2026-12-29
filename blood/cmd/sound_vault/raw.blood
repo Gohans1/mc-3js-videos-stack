@@ -30,7 +30,7 @@ priv fn raw(v: vault.Vault, rest: Vec<str>)
     let given = args.read(args.Rules { help: RAW_HELP, options: ["--no-torrents", "--json"], words: .Some(0) }, rest)?
     if !files.exists(v.external) { fail Fault { why: "${v.external} is not there: mount it, or set vault.json \"externalRoot\" (or MC_VAULT_EXTERNAL) to a drive with room" } }
     let is_json = given.has("--json")
-    let r = fetch(Places.of(v), !given.has("--no-torrents"), { line => if is_json { std.sys.Stdio.eprintln(line) } else { say(line) } }, { input => aria2(input)? })?
+    let r = fetch(Places.of(v), !given.has("--no-torrents"), { line => if is_json { std.sys.Stdio.eprintln(line) } else { say(line) } }, { input => aria2(input) })?
     if is_json { say(js.stringify(r, 2) ?? "{}") } else {
         say("Sound packs in ${js.path.resolve(v.external, "sound-raw")}: ${r.unpacked.len()} unpacked, ${r.kept.len()} already there.")
         for w in r.waiting { say("Waiting for you: $w") }
@@ -41,7 +41,7 @@ priv fn raw(v: vault.Vault, rest: Vec<str>)
 /// The file somebody downloaded with a browser: `Sounds (1).zip` serves for `sounds.zip`.
 priv fn by_hand(folders: Vec<str>, name: str) -> Option<str> needs { std.sys.Fs } {
     let low = std.text.lower(name)
-    let dot = low.rfind(".") catch { _ => low.len() }
+    let dot = low.rfind(".") ?? low.len()
     for folder in folders {
         let hits: Vec<str> = []
         for e in std.sys.Fs.list(folder) ?? [] {
@@ -110,7 +110,7 @@ priv fn fetch(at: Places, has_torrents: bool, tell: |str| from { tell }, downloa
                     continue
                 }
                 if js.json.str(p, "file") is .Some(url) {
-                    let _ = web.bring(url, zip, .None, { path => (try { files.sha256(std.sys.Fs.read(path)?) } catch { std.sys.IoError { .. } => "" }) == pin })?
+                    let _ = web.bring(url, zip, .None, { path => try { files.sha256(std.sys.Fs.read(path)?) == pin } catch { std.sys.IoError { .. } => false } })?
                 } else {
                     let name = text(p, "byHand")
                     let .Some(found) = by_hand([inbox.clone(), at.downloads.clone()], name) else {

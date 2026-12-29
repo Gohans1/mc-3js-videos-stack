@@ -394,7 +394,7 @@ pub fn gather_build(grid: LeafGrid, n_samples: i32, seed_offset: f64) -> Gather 
     let hit_side: Vec<u8> = []
     for _ in 0..(2 * p * k) { hit_idx.push(-1); hit_side.push(0) }
     for side in 0..2 {
-        let nrm = if side == 0 { grid.n_front.clone() } else { grid.n_back.clone() }
+        let nrm: view Vec<f64> = if side == 0 { grid.n_front } else { grid.n_back }
         for pi in 0..p {
             let o = pi * 3
             let nx = nrm[o]
