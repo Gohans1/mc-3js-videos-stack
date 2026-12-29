@@ -3,4 +3,4 @@ export { BUILD_STATES, buildSavannaHighway, LIGHTS, MOOD_AZIMUTH, PRESETS, SAVAN
 export type { Area, BuildState, MoodName, SavannaHighway, SavannaHighwayOptions } from "./world";
 export { loadPart, PARTS } from "./parts";
 export { natural, patchesAt } from "./layout";
-export { footY, lightAt, MOODS, standingY } from "./story";
+export { footY, GRAZE, lightAt, MOODS, signTipAt, standingY } from "./story";

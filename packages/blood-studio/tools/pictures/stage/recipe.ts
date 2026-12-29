@@ -2,7 +2,7 @@ import type { ViewerRecord } from "../../../viewer/src/messages";
 import type { Item } from "../store";
 import type { PictureRequest } from "./request";
 
-const VIEWED = ["gltf", "hdri", "fbx-clip", "ual-clip", "dance", "film-prop", "prop", "world-part", "character", "camera"];
+const VIEWED = ["actor", "gltf", "hdri", "fbx-clip", "ual-clip", "dance", "film-prop", "prop", "world-part", "character", "camera", "surface"];
 const FACE_ACTOR = "rocketbox:Female_Adult_08";
 
 export function requestFor(item: Item, actors: ReadonlyMap<string, Item>): PictureRequest | null {

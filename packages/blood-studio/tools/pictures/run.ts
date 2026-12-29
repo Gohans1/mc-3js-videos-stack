@@ -84,7 +84,7 @@ const isLegacy = (item: Item) => item.kind !== "mc" && item.path.startsWith("Min
 const items = readItems(values.catalog ?? newestCatalog()).sort((a, b) => Number(isLegacy(a)) - Number(isLegacy(b)));
 const store = new PictureStore(picturesDir());
 const stage = new PictureStage(items);
-const planner = new Planner(items, resolve(import.meta.dir, "../../../.."), stage);
+const planner = new Planner(items, resolve(import.meta.dir, "../../../.."), stage, (uid) => store.pictureOf(uid));
 const kinds = values.kind ? new Set(values.kind.split(",")) : null;
 
 const lanes: Record<Lane, Job[]> = { disk: [], network: [], stage: [] };

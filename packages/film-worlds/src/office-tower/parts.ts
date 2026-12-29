@@ -149,6 +149,7 @@ async function tower(renderer: THREE.WebGLRenderer, floors: number[], facade: bo
     loadSkyline(),
   ]);
   const built = await buildTower(f, d, { floors, facade });
+  built.showCards(0);
   if (inside) {
     const portraits = await faces(renderer);
     for (const r of built.rooms) paintLaptop(r.laptop.screen, 5.2, portraits);

@@ -144,8 +144,10 @@ export async function buildOfficeTower(renderer: THREE.WebGLRenderer, opts: Offi
     scene.environmentRotation.set(0, handle?.env ? 0 : turn, 0);
   };
   const update = (t: number, shot = shotAt(t)) => {
-    showSet(SHOTS[shot]?.set ?? "office");
+    const set = SHOTS[shot]?.set ?? "office";
+    showSet(set);
     stage.update(t - HOOK, shot);
+    stage.cast.visible = !without.includes(set as LeftOut);
   };
   const ready = (scene: THREE.Scene) => {
     stageScene = scene;
@@ -210,7 +212,7 @@ export async function buildOfficeTower(renderer: THREE.WebGLRenderer, opts: Offi
     update(SHOTS[0]!.t);
   };
   const bake = async (lookdev: LookdevHandle, camera: THREE.Camera) => {
-    const progress = reportBakeProgress(readyScene());
+    const progress = reportBakeProgress(lookdev.renderer);
     try {
       bakeRooms(lookdev);
       await linkShaders(lookdev, camera, progress.step);

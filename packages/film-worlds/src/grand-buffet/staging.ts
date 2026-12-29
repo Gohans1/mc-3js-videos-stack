@@ -23,6 +23,14 @@ export interface Staging {
   doors: (Timed & { amount: number })[];
 }
 export const STAGING = data as unknown as Staging;
+export const stagedWith = (own: Partial<Staging> = {}): Staging => ({
+  ...STAGING,
+  ...own,
+  stations: { ...STAGING.stations, ...own.stations },
+  fill: { ...STAGING.fill, ...own.fill },
+  boards: { ...STAGING.boards, ...own.boards },
+  props: { ...STAGING.props, ...own.props },
+});
 
 export const held = <T extends Timed>(keys: T[] | undefined, t: number): T | undefined => {
   let now = keys?.[0];

@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, relative } from "node:path";
 
+import { ACTORS } from "../viewer/src/kinds/actor-casts.ts";
+
 type Origin = "downloaded" | "edited" | "home-made";
 
 export type Animal = {
@@ -8,12 +10,14 @@ export type Animal = {
   kind: "animal";
   path: string;
   title: string;
+  about?: string;
   origin: Origin;
   author?: string;
   url?: string;
   license?: string;
   import_path?: string;
   file?: string;
+  files?: string[];
   films: string[];
   facts?: { key: string; value: string }[];
   preview: { model?: string; loader?: string };
@@ -156,6 +160,36 @@ export async function collectAnimals(root: string) {
   const copies = Map.groupBy(ledgerEntries.filter((entry) => entry.model), identity);
   const filmsOf = (entries: Entry[]) => [...new Set(entries.map((entry) => entry.film).filter(Boolean))].sort();
 
+  const filmCode = new Map<string, string>();
+  const codeOf = (film: string) => {
+    if (!filmCode.has(film))
+      filmCode.set(
+        film,
+        walk(`${top}/films/${film}/src`, [])
+          .filter((path) => SOURCE_CODE.test(path))
+          .map((path) => readFileSync(path, "utf8"))
+          .join("\n"),
+      );
+    return filmCode.get(film)!;
+  };
+
+  const castsOf = (raw: Animal, source: string): Animal[] => {
+    const { model } = raw.preview;
+    const casts = model ? ACTORS.filter((actor) => actor.source === source) : [];
+    if (!model || casts.length === 0) return [raw];
+    const assets = model.slice(0, model.lastIndexOf("/models/") + 1);
+    return casts.map((actor) => ({
+      ...raw,
+      uid: `animal:${actor.id}`,
+      title: actor.title,
+      about: actor.about,
+      import_path: actor.importPath,
+      files: actor.files?.map((file) => `${assets}${file}`),
+      films: films.filter((film) => actor.usedIn.test(codeOf(film))),
+      preview: { model, loader: "actor" },
+    }));
+  };
+
   const inTables: string[] = [];
   const tagged = new Set<string>();
   const seenEntries = new Set<object>();
@@ -185,7 +219,7 @@ export async function collectAnimals(root: string) {
             import_path: group === "packages" ? `${name}/${module} ${factory}` : `${shown} ${factory}`,
             file,
             films: group === "films" ? [name] : [],
-            preview: { loader: "code" },
+            preview: { loader: group === "packages" ? "prop" : "code" },
           });
         }
 
@@ -222,7 +256,7 @@ export async function collectAnimals(root: string) {
               ? films.map((film) => `${top}/films/${film}/assets/public/${row.path.replace(/^\//, "")}`).find(existsSync)
               : undefined;
             const model = used[0]?.model ?? kept;
-            records.push({
+            const raw: Animal = {
               uid: `animal:${id}`,
               kind: "animal",
               path: NODES[origin],
@@ -236,7 +270,8 @@ export async function collectAnimals(root: string) {
               films: filmsOf(used),
               facts: row.source ? [{ key: "source", value: row.source }] : [],
               preview: model ? { model, loader: "gltf" } : {},
-            });
+            };
+            records.push(...castsOf(raw, id));
           }
         }
       }
@@ -251,7 +286,7 @@ export async function collectAnimals(root: string) {
         warn(`${declared.key}: "origin" is ${Object.keys(NODES).join(", ")}, not ${origin}`, declared.ledger);
         continue;
       }
-      records.push({
+      const raw: Animal = {
         uid: `animal:${id}`,
         kind: "animal",
         path: NODES[origin],
@@ -263,7 +298,8 @@ export async function collectAnimals(root: string) {
         file: declared.model,
         films: filmsOf(entries),
         preview: { model: declared.model, loader: "gltf" },
-      });
+      };
+      records.push(...castsOf(raw, id));
       continue;
     }
     if (entries.some((entry) => entry.meta.kind || inTables.some((source) => entry.meta.url?.includes(source)))) continue;

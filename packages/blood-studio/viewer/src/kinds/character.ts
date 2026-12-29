@@ -1,6 +1,6 @@
 
 import { DanceMannequin } from "../../../../camera-lab/src/dances/DanceMannequin";
-import { ARKIT_EXPRESSIONS, EXPRESSION_PRESET_IDS, scaleExpression } from "real-actor/expressions";
+import { ARKIT_EXPRESSIONS, EXPRESSION_PRESET_IDS, type FaceWeights, scaleExpression } from "real-actor/expressions";
 import { setFace } from "real-actor/face";
 import {
   applyHandPose,
@@ -13,16 +13,19 @@ import {
   disposePersonClone,
   getLazyMorphRecord,
   loadPerson,
+  type PersonLook,
 } from "real-actor/person";
 import * as THREE from "three";
 
 import { Clock } from "../clock";
+import { fetchBytes, fileUrl } from "../files";
 import { Follower } from "../follower";
 import type { Control, ViewerRecord } from "../messages";
 import { loadMotion } from "../motion";
 import { type OpenContext, type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection, type Stage } from "../stage";
 import { angleChoices, meshFacts, requireStage } from "./common";
+import { matchFurToPixels } from "./fur-pixels";
 import { download, range, unknownControl } from "./plain";
 
 const MOTION_LOADERS = ["fbx-clip", "ual-clip", "dance"];
@@ -30,28 +33,69 @@ const isMotion = (record: ViewerRecord) => MOTION_LOADERS.includes(record.previe
 const SIDES = ["Left", "Right"] as const;
 const BOUND_SAMPLES = 8;
 const POSE_SECONDS = 0.05;
+const FILM_LOOK: PersonLook = { realism: { groomHair: true, hair: false } };
 
 interface Body {
   root: THREE.Object3D;
   mannequin: DanceMannequin | null;
+  face(weights: FaceWeights): void;
   dispose(): void;
+}
+
+const blobUrl = (data: ArrayBuffer) => URL.createObjectURL(new Blob([data], { type: "model/gltf-binary" }));
+
+async function loadDressed(context: OpenContext, actor: ViewerRecord): Promise<Body> {
+  const { castHuman, CHARACTER_PRESETS } = await import("real-actor/characters");
+  const { releasePeople } = await import("real-actor/perform");
+  const spec = CHARACTER_PRESETS[actor.uid.slice("character:".length) as keyof typeof CHARACTER_PRESETS];
+  if (!spec) throw new ViewerError(`${actor.title} is no longer in its package.`, { cause: actor.uid });
+  const body = blobUrl(await download(context, "model", actor.uid));
+  const head = spec.head && blobUrl(await fetchBytes(fileUrl(context.apiBase, actor.uid, "model", `${spec.head}.glb`), context.signal, () => {}));
+  context.progress("prepare", 0, 0);
+  const forget = () => {
+    for (const url of [body, head]) {
+      if (!url) continue;
+      releasePeople(url);
+      URL.revokeObjectURL(url);
+    }
+  };
+  try {
+    const human = await castHuman(actor.title, { ...spec, body, head });
+    const { stage } = context.surface;
+    const releaseFur = stage ? matchFurToPixels(stage) : () => {};
+    return {
+      root: human.person,
+      mannequin: null,
+      face: (weights) => human.face(weights),
+      dispose() {
+        releaseFur();
+        human.person.removeFromParent();
+        human.dispose();
+        forget();
+      },
+    };
+  } catch (error) {
+    forget();
+    throw new ViewerError(`${actor.title} could not be dressed.`, { cause: error });
+  }
 }
 
 async function loadBody(context: OpenContext, actor: ViewerRecord | null): Promise<Body> {
   if (!actor) {
     const mannequin = new DanceMannequin();
     mannequin.setTheme(context.theme);
-    return { root: mannequin.root, mannequin, dispose: () => mannequin.dispose() };
+    return { root: mannequin.root, mannequin, face: () => {}, dispose: () => mannequin.dispose() };
   }
   if (!actor.preview?.model) {
     throw new ViewerError(`${actor.title} has not been built yet, so there is nothing to show.`, { cause: actor.cli });
   }
+  if (actor.preview.loader === "character") return loadDressed(context, actor);
   const data = await download(context, "model", actor.uid);
   context.progress("prepare", 0, 0);
-  const url = URL.createObjectURL(new Blob([data], { type: "model/gltf-binary" }));
+  const url = blobUrl(data);
   let person: THREE.Object3D;
   try {
-    person = await loadPerson(url);
+    person = await loadPerson(url, FILM_LOOK);
   } catch (error) {
     throw new ViewerError(`${actor.title} could not be read: the file may be damaged.`, { cause: error });
   } finally {
@@ -62,7 +106,7 @@ async function loadBody(context: OpenContext, actor: ViewerRecord | null): Promi
     disposePersonClone(person);
     clearSharedPersonTextures(url);
   };
-  return { root: person, mannequin: null, dispose };
+  return { root: person, mannequin: null, face: (weights) => setFace(person, weights), dispose };
 }
 
 function faceShapes(root: THREE.Object3D): Set<string> {
@@ -228,7 +272,7 @@ async function openBody(context: OpenContext, stage: Stage, body: Body, firstMot
 
   const setExpression = () => {
     const weights = scaleExpression(ARKIT_EXPRESSIONS[expression as keyof typeof ARKIT_EXPRESSIONS], strength);
-    setFace(root, Object.fromEntries(Object.entries(weights).filter(([name]) => shapes.has(name))));
+    body.face(Object.fromEntries(Object.entries(weights).filter(([name]) => shapes.has(name))));
   };
 
   await setMotion(firstMotion);

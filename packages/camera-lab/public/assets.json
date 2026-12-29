@@ -1746,14 +1746,14 @@
       "category": "outdoor",
       "subpath": "swarm",
       "factory": "createInsectSwarm",
-      "argsLiteral": "{ count: 48, radius: 0.65 }",
+      "argsLiteral": "{ count: 90, radius: 0.5, bodyLength: 0.06, motionStreak: false }",
       "hasAnimation": true,
       "tags": [
         "swarm",
         "nature",
         "animated"
       ],
-      "importSnippet": "import { createInsectSwarm } from \"film-props/swarm\";\nconst item = createInsectSwarm({ count: 48, radius: 0.65 });"
+      "importSnippet": "import { createInsectSwarm } from \"film-props/swarm\";\nconst item = createInsectSwarm({ count: 90, radius: 0.5, bodyLength: 0.06, motionStreak: false });"
     },
     {
       "id": "outdoor-shore-finds",

@@ -48,7 +48,7 @@ export async function buildStory(renderer: THREE.WebGLRenderer, f: Furniture, dr
   let warnings: string[] = [];
   if (peopled) {
     const actors = await buildActors(cast, desks);
-    const bubbles = buildBubbles(actors.speakers, faces);
+    const bubbles = buildBubbles(actors.speakers, faces, say);
     people.add(actors.group, bubbles.group);
     [act, afterCamera, warnings] = [actors.update, bubbles.face, actors.warnings];
   } else {
@@ -60,7 +60,7 @@ export async function buildStory(renderer: THREE.WebGLRenderer, f: Furniture, dr
   }
   const update = (t: number, shot: number) => {
     desks.update(t);
-    for (const r of tower.rooms) r.laptop.screen.show("mail", (c) => paintMail(c, 5.2, faces));
+    for (const r of tower.rooms) r.laptop.screen.show("mail", (c) => paintMail(c, 5.2, faces, say));
     tower.showCards(t);
     const pulled = act(t, shot);
     if (pulled) building.curtain.draw(pulled.lead, pulled.swing);

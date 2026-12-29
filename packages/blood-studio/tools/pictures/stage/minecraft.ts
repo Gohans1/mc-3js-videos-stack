@@ -1,10 +1,13 @@
 import * as THREE from "three";
 
-import { configure, type PreparedAssets, prepareAssets, readFile, renderBlock, renderItem, type VirtualHandler, zipAssetsFromSlices } from "../../../../mc-assets/node_modules/block-model-renderer/dist/block-model-renderer.min.js";
+import { configure, DISPLAYS, type PreparedAssets, prepareAssets, readFile, renderBlock, renderItem, type VirtualHandler, zipAssetsFromSlices } from "../../../../mc-assets/node_modules/block-model-renderer/dist/block-model-renderer.min.js";
 import { props } from "../../../../mc-assets/src/pack";
 import type { PictureRequest } from "./request";
 
 const SIZE = 400;
+const MISSING_SHARE = 0.08;
+const BLOCK_SCALE = 0.625;
+const LARGEST = 8;
 
 let assets: Promise<PreparedAssets> | null = null;
 
@@ -25,8 +28,16 @@ async function prepare(): Promise<PreparedAssets> {
 }
 
 async function modelOf(kind: "item" | "block", id: string, sources: PreparedAssets): Promise<HTMLCanvasElement> {
-  const options = { id, assets: sources, width: SIZE, height: SIZE };
-  return copyOf((await (kind === "item" ? renderItem(options) : renderBlock(options))) as HTMLCanvasElement);
+  const draw = async (width: number, display?: object) => {
+    const options = { id, assets: sources, width, height: width, ...(display && { display }) };
+    return copyOf((await (kind === "item" ? renderItem(options) : renderBlock(options))) as HTMLCanvasElement);
+  };
+  let drawn = await draw(SIZE);
+  for (let blocks = 2; blocks <= LARGEST && isCut(drawn); blocks *= 2) {
+    const scale = Array(3).fill(BLOCK_SCALE / blocks);
+    drawn = await draw(SIZE * Math.min(blocks, 4), kind === "item" ? { display: "gui", scale, translation: [0, 0, 0] } : { rotation: DISPLAYS.block_270.rotation, scale });
+  }
+  return drawn;
 }
 
 async function textureOf(id: string, sources: PreparedAssets): Promise<HTMLCanvasElement> {
@@ -44,12 +55,15 @@ export async function drawModel(host: HTMLElement, { kind, id }: Extract<Picture
   assets ??= prepare();
   const sources = await assets;
   const tries = [() => modelOf(kind, id, sources), () => modelOf(kind === "item" ? "block" : "item", id, sources), () => textureOf(id, sources)];
+  let untextured = false;
   for (const attempt of tries) {
     const drawn = await attempt().catch(() => null);
     const box = drawn && inkOf(drawn);
-    if (box) return onCard(host, drawn, box);
+    if (!box) continue;
+    if (!lacksTexture(drawn)) return onCard(host, drawn, box);
+    untextured = true;
   }
-  throw new Error("no model and no texture to draw");
+  throw new Error(untextured ? "its pack ships no texture for it: a template, or drawn by the mod's own code" : "no model and no texture to draw");
 }
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -74,6 +88,23 @@ function inkOf(canvas: HTMLCanvasElement): Box | null {
         bottom = Math.max(bottom, y);
       }
   return right < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+function isCut(canvas: HTMLCanvasElement): boolean {
+  const box = inkOf(canvas);
+  return !!box && (box.left === 0 || box.top === 0 || box.left + box.width === canvas.width || box.top + box.height === canvas.height);
+}
+
+function lacksTexture(canvas: HTMLCanvasElement): boolean {
+  const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  let ink = 0;
+  let missing = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3]! < 250) continue;
+    ink++;
+    if (data[i]! > 60 && data[i + 1]! < 3 && Math.abs(data[i]! - data[i + 2]!) < 3) missing++;
+  }
+  return missing > ink * MISSING_SHARE;
 }
 
 function onCard(host: HTMLElement, drawn: HTMLCanvasElement, { left, top, width: w, height: h }: Box): string {

@@ -121,12 +121,17 @@ test "a ledger entry naming a folder opens the asset inside it, and a deleted fi
         let public = "repo/films/a/assets/public"
         std.sys.Fs.make_dir_all("$public/chair/textures")?
         std.sys.Fs.make_dir_all("$public/brick")?
-        for file in ["chair/chair.gltf", "chair/textures/wood_diff.jpg", "brick/brick_ao.jpg", "brick/brick_diff.jpg"] {
+        std.sys.Fs.make_dir_all("$public/mud")?
+        std.sys.Fs.make_dir_all("$public/fern/standard")?
+        for file in [
+            "chair/chair.gltf", "chair/textures/wood_diff.jpg", "brick/brick_ao.jpg", "brick/brick_diff.jpg",
+            "mud/surface.json", "mud/mud_diff.jpg", "mud/mud_nor.jpg", "fern/fern.gltf", "fern/standard/fern_nonUE.gltf",
+        ] {
             std.sys.write_text("$public/$file", "")?
         }
         std.sys.write_text(
             "$public/SOURCES.json",
-            "{\"chair\":{\"title\":\"Chair\"},\"brick\":{\"title\":\"Brick\"},\"gone.glb\":{\"title\":\"Gone\"},\"tree.glb\":{\"url\":\"https://x/tree\"}}",
+            "{\"chair\":{\"title\":\"Chair\"},\"brick\":{\"title\":\"Brick\"},\"mud\":{\"title\":\"Mud\"},\"fern\":{\"title\":\"Fern\"},\"gone.glb\":{\"title\":\"Gone\"},\"tree.glb\":{\"url\":\"https://x/tree\"}}",
         )?
         // Film `a` lost its copy of the tree, film `b` still has it.
         std.sys.Fs.make_dir_all("repo/films/b/assets/public")?
@@ -141,15 +146,20 @@ test "a ledger entry naming a folder opens the asset inside it, and a deleted fi
         reindex(mut c)
         let models = c.query(protocol.Query { path: "Used in films/Models" })
         let textures = c.query(protocol.Query { path: "Used in films/Textures" })
-        assert textures.total == 1
-        assert c.get(textures.items[0].uid) is .Some(brick) && brick.record.preview.thumb == "$public/brick/brick_diff.jpg"
+        assert textures.total == 2
+        for i in 0..textures.items.len() {
+            let .Some(texture) = c.get(textures.items[i].uid) else { continue }
+            if texture.record.title == "Mud" { assert texture.record.preview.loader == "surface" && texture.record.files.len() == 3 }
+            else { assert texture.record.preview.thumb == "$public/brick/brick_diff.jpg" }
+        }
         let openable: Vec<str> = []
         for i in 0..models.items.len() {
             if c.get(models.items[i].uid) is .Some(found) && !found.record.preview.model.is_empty() {
                 openable.push(found.record.preview.model.clone())
             }
         }
-        assert openable.len() == 2 && openable.contains("$public/chair/chair.gltf") && openable.contains("repo/films/b/assets/public/tree.glb")
+        assert openable.len() == 3 && openable.contains("$public/fern/standard/fern_nonUE.gltf")
+        assert openable.contains("$public/chair/chair.gltf") && openable.contains("repo/films/b/assets/public/tree.glb")
     }
 }
 

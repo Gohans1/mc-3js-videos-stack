@@ -26,9 +26,9 @@ import { buildShell } from "./sets/shell";
 import { type BoardText, type LiveBoard, liveBoard } from "./sets/signs";
 import * as sets from "./sets/stations";
 import { buildStreet } from "./sets/street";
-import { held, ramp, slide, type Staging, STAGING } from "./staging";
+import { held, ramp, slide, stagedWith, type Staging } from "./staging";
 import { loadTableware } from "./tableware";
-import { setWords } from "./words";
+import { drawnWords, setWords } from "./words";
 
 const MAX_BOWLS = 100;
 
@@ -154,12 +154,12 @@ export function standBoard(gag: THREE.Object3D, prop: string) {
 
 export async function buildGrandBuffet(renderer: THREE.WebGLRenderer, opts: GrandBuffetOptions = {}) {
   setWords(opts.words);
-  const staging = { ...STAGING, ...opts.staging };
+  const staging = stagedWith(opts.staging);
   const left = new Set(opts.without);
   const stays = (r: Role) => {
     if (opts.people === false || (typeof opts.people === "function" && !opts.people(r))) return false;
     const z = r.at?.[1] ?? r.route?.points[0]![1];
-    if (r.crew && left.has(r.crew)) return false;
+    if ((r.crew && left.has(r.crew)) || (r.area && left.has(r.area))) return false;
     if (r.outside) return !left.has("street");
     if (r.seat) return !left.has("dining");
     return !(left.has("kitchen") && z !== undefined && z < HALL.z0);
@@ -201,7 +201,7 @@ export async function buildGrandBuffet(renderer: THREE.WebGLRenderer, opts: Gran
 
   const homes = Object.fromEntries(
     (Object.keys(STATIONS) as StationName[]).map((name) => [name, staging.stations[name]?.length ? staging.stations[name]! : [{ t: 0, ...(STATIONS[name] as { at: [number, number]; yaw: number }) }]]),
-  ) as Record<StationName, NonNullable<(typeof STAGING.stations)[StationName]>>;
+  ) as Record<StationName, NonNullable<Staging["stations"][StationName]>>;
   const moved = (name: StationName, t: number) => {
     const [from, to] = [STATIONS[name], slide(homes[name], t)];
     return pose([to.x, 0, to.z], [0, to.yaw, 0]).multiply(pose([from.at[0], 0, from.at[1]], [0, from.yaw, 0]).invert());
@@ -294,6 +294,11 @@ export async function buildGrandBuffet(renderer: THREE.WebGLRenderer, opts: Gran
     ...shell.doors.map((d) => [d, d.name] as [THREE.Object3D, string]),
   ];
   const objects = named.filter(([o]) => inWorld(o));
+
+  const boardTexts = Object.values(staging.boards).flatMap((keys) => keys.flatMap((text) => [text.title, text.big, ...(text.lines ?? [])])).filter((text) => text !== undefined);
+  const signTexts = [...new Set([...drawnWords(), ...boardTexts])].filter(Boolean);
+  const strangers = Object.keys(opts.words ?? {}).filter((text) => !signTexts.includes(text));
+  const warnings = [...cast.warnings, ...strangers.map((text) => `words: no sign says "${text}"; the signs here say ${signTexts.map((sign) => `"${sign}"`).join(", ")}`)];
 
   const update = (t: number) => {
     for (const [name, o] of Object.entries(stations)) {
@@ -473,7 +478,7 @@ export async function buildGrandBuffet(renderer: THREE.WebGLRenderer, opts: Gran
   const bake = async (lookdev: LookdevHandle, camera: THREE.Camera) => {
     const scene = group.parent;
     if (!(scene instanceof THREE.Scene)) throw new Error("add world.group to the scene before bake()");
-    const progress = reportBakeProgress(scene);
+    const progress = reportBakeProgress(lookdev.renderer);
     try {
       await bakeRoom(lookdev, camera, scene, progress.step);
     } finally {
@@ -481,5 +486,5 @@ export async function buildGrandBuffet(renderer: THREE.WebGLRenderer, opts: Gran
     }
   };
   const light = (lookdev: LookdevHandle, _scene: THREE.Scene, camera: THREE.Camera) => lookdev.post.setContactShadowSun(indoorsAt(camera.position) ? FROM_ABOVE : lookdev.lightingRig.key);
-  return { group, sky: { sun: sky.sun, sunGoes: sky.sunGoes }, objects, update, afterCamera, bake, light, people: cast.people, warnings: cast.warnings, ...CAMERA, lighting: LIGHTING, post: POST };
+  return { group, sky: { sun: sky.sun, sunGoes: sky.sunGoes }, objects, update, afterCamera, bake, light, people: cast.people, signTexts, warnings, ...CAMERA, lighting: LIGHTING, post: POST };
 }

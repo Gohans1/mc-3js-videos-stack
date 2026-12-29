@@ -63,6 +63,7 @@ export interface LandOptions {
   focus?: typeof HOT;
   lens?: number[][];
   grass?: "film" | "follow";
+  solidLeaves?: boolean;
 }
 
 export async function createValleyGround(o: {
@@ -134,7 +135,7 @@ export function growToyon(i: number, { barkMap, barkNormal }: Bark, sharedUnifor
 }
 
 export async function buildLand(tube: Tube, o: LandOptions = {}) {
-  const { road = true, focus = HOT, lens = LENS, grass: sowing = "film" } = o;
+  const { road = true, focus = HOT, lens = LENS, grass: sowing = "film", solidLeaves = sowing === "follow" } = o;
   const near = nearness(focus);
   const heightAt = road ? groundY : natural;
   const filledAt = (x: number, z: number) => road && onFill(x, z);
@@ -255,7 +256,7 @@ export async function buildLand(tube: Tube, o: LandOptions = {}) {
   const bushes: Spot[][] = oaks.map(() => []);
   const next = mulberry(91);
   const hill = (x: number) => (x < 0 ? smooth(-x, 34, 80) : smooth(x, 120, 220));
-  const [oakWoods, rocks] = await Promise.all([loadOakWoods(), road ? placeUnderpassRocks(tube) : null]);
+  const [oakWoods, rocks] = await Promise.all([loadOakWoods(solidLeaves), road ? placeUnderpassRocks(tube) : null]);
   if (rocks) group.add(rocks.group);
   const woods: Spot[][] = oakWoods.species.map(() => []);
   const clearOfLens = (x: number, z: number, top: number, reach: number, room = 4) =>
@@ -695,7 +696,7 @@ export function keepLeavesAtDistance(material: THREE.MeshStandardMaterial) {
   });
 }
 
-export async function loadOakWoods() {
+export async function loadOakWoods(solidLeaves = true) {
   const { scene } = await new GLTFLoader().loadAsync(asset("nature/trees_collection.glb"));
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3();
@@ -721,6 +722,7 @@ export async function loadOakWoods() {
         if (leaf) material = material.clone();
         material.transparent = false;
         material.alphaTest = 0.5;
+        if (solidLeaves) material.depthWrite = true;
         material.side = THREE.DoubleSide;
         material.color.set(leaf ?? "#9c9a6e");
         keepLeavesAtDistance(material);

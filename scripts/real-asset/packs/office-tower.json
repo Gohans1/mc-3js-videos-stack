@@ -712,7 +712,8 @@
         "author": "Niilo Poutanen",
         "url": "https://sketchfab.com/3d-models/casio-classwiz-calculator-22ac8280c1434e5f8b41e2fdec45abd6",
         "license": "Creative Commons Attribution",
-        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "maker name and model number painted over with invented ones when loaded"
       }
     },
     {
@@ -1384,7 +1385,8 @@
         "author": "j.a.m",
         "url": "https://sketchfab.com/3d-models/office-chair-41973aa1808d4a13b84c24497fc77c63",
         "license": "Creative Commons Attribution",
-        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "back rest recoloured dark grey when loaded"
       }
     },
     {
@@ -1409,7 +1411,7 @@
         "url": "https://sketchfab.com/3d-models/office-phone-4176a01b6d0b4d13ad165c0df278a6b5",
         "license": "Creative Commons Attribution",
         "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
-        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough)"
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough); recoloured dark grey when loaded"
       }
     },
     {
@@ -1759,7 +1761,8 @@
         "author": "Tishkok",
         "url": "https://sketchfab.com/3d-models/prison-toilet-37cf08a56e7d41bb8f407db8e51a1976",
         "license": "Creative Commons Attribution",
-        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "steel roughness and metalness changed when loaded"
       }
     },
     {
@@ -1795,7 +1798,8 @@
         "author": "Jura",
         "url": "https://sketchfab.com/3d-models/ring-binder-a0026e7d1b244b9a9223daf4223c9372",
         "license": "Creative Commons Attribution",
-        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "materials recoloured in several tints when loaded"
       }
     },
     {

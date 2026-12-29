@@ -8,10 +8,11 @@ pub struct Tile { wide: f64, high: f64 }
 /// `surface.json`, which `loadSurface` reads.
 pub struct Surface { data: std.json.Value, decal: bool, colours: u64 }
 
-/// The member of `surface.json` and the endings that mean it.
+/// The member of `surface.json` and the endings that mean it. Blood Studio shows downloads by the
+/// same endings: `packages/blood-studio/viewer/src/surface.ts`.
 const ROLES: [(str, str); 7] = [
     ("normalMap", "nor_gl|NormalGL|N"), ("aoMap", "arm|AmbientOcclusion|ORM|ao"), ("roughnessMap", "arm|Roughness|ORM|rough"), ("metalnessMap", "arm|Metalness|ORM")
-    ("alphaMap", "Opacity"), ("displacementMap", "disp|Displacement|D"), ("emissiveMap", "Emission|emit")
+    ("alphaMap", "Opacity"), ("displacementMap", "disp|[dD]isplacement|D"), ("emissiveMap", "Emission|emit")
 ]
 
 /// Files of `names` that end as one of `endings`, with or without a size: `_arm_2k.jpg`.
@@ -41,7 +42,7 @@ priv fn by_number(a: str, b: str) -> std.Ordering {
 }
 
 priv fn surface_of(names: Vec<str>, tile: Option<Tile>, decal: bool) -> Surface fails { args.Halt } {
-    let colours = with_role(names, "diff|coll?_?\\d+|Color|B|B-O")?
+    let colours = with_role(names, "diff|diffuse|albedo|col|coll?_?\\d+|Color|B|B-O")?
     colours.sort_by { (a: str, b: str) -> std.Ordering => by_number(a, b) }
     if colours.is_empty() {
         let gloss = with_role(names, "MR|R|Roughness|rough|Gloss|G")?.len() == names.len()

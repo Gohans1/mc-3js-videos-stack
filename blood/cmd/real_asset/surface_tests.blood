@@ -4,6 +4,9 @@ test "every map of a set gets its role, and words in front of the ending are par
     let sets: Vec<(str, bool, str)> = [
         ("gravel_diff_2k.jpg gravel_nor_gl_2k.jpg gravel_rough_2k.jpg gravel_ao_2k.jpg gravel_disp_2k.jpg", false, "{\"map\":\"gravel_diff_2k.jpg\",\"normalMap\":\"gravel_nor_gl_2k.jpg\",\"aoMap\":\"gravel_ao_2k.jpg\",\"roughnessMap\":\"gravel_rough_2k.jpg\",\"displacementMap\":\"gravel_disp_2k.jpg\"}"),
         ("fabric_col_1_1k.jpg fabric_col_2_1k.jpg fabric_nor_gl_1k.jpg", false, "{\"map\":\"fabric_col_1_1k.jpg\",\"colors\":[\"fabric_col_1_1k.jpg\",\"fabric_col_2_1k.jpg\"],\"normalMap\":\"fabric_nor_gl_1k.jpg\"}"),
+        ("forest_leaves_02_diffuse_2k.jpg forest_leaves_02_displacement_2k.jpg", false, "{\"map\":\"forest_leaves_02_diffuse_2k.jpg\",\"displacementMap\":\"forest_leaves_02_displacement_2k.jpg\"}"),
+        ("rocks_ground_02_col_2k.jpg", false, "{\"map\":\"rocks_ground_02_col_2k.jpg\"}"),
+        ("brown_leather_albedo_2k.jpg", false, "{\"map\":\"brown_leather_albedo_2k.jpg\"}"),
         ("Leaf001_Color.jpg Leaf001_NormalGL.jpg Leaf001_Roughness.jpg Leaf001_Opacity.jpg", false, "{\"map\":\"Leaf001_Color.jpg\",\"normalMap\":\"Leaf001_NormalGL.jpg\",\"roughnessMap\":\"Leaf001_Roughness.jpg\",\"alphaMap\":\"Leaf001_Opacity.jpg\"}"),
         ("Textures/T_sfk_2K_B.png Textures/T_sfk_2K_N.png Textures/T_sfk_2K_ORM.png", false, "{\"map\":\"Textures/T_sfk_2K_B.png\",\"normalMap\":\"Textures/T_sfk_2K_N.png\",\"aoMap\":\"Textures/T_sfk_2K_ORM.png\",\"roughnessMap\":\"Textures/T_sfk_2K_ORM.png\",\"metalnessMap\":\"Textures/T_sfk_2K_ORM.png\"}"),
         ("Textures/T_shn_2K_B-O.png Textures/T_shn_2K_N.png", false, "{\"map\":\"Textures/T_shn_2K_B-O.png\",\"normalMap\":\"Textures/T_shn_2K_N.png\",\"decal\":true}"),

@@ -1203,7 +1203,7 @@ export const ASSETS_CATALOG: readonly AssetMeta[] = [
     category: "outdoor",
     subpath: "swarm",
     factory: "createInsectSwarm",
-    argsLiteral: "{ count: 48, radius: 0.65 }",
+    argsLiteral: "{ count: 90, radius: 0.5, bodyLength: 0.06, motionStreak: false }",
     hasAnimation: true,
     tags: ["swarm", "nature", "animated"],
   },

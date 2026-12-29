@@ -1,4 +1,5 @@
 import { loadSurface } from "film-stage/assets";
+import { computeDirectionalShadowBias } from "film-stage/lights";
 import { axisSteps, bleedLeaves, plantSpecies, sowGrassField, type Species, type Spot } from "film-stage/nature";
 import { danceOutroActs, danceOutroCues, danceOutroFace } from "real-actor/dance-outro";
 import { setFace } from "real-actor/face";
@@ -62,6 +63,7 @@ import {
   dustPuff,
   ELK,
   hindReach,
+  KICK,
   label,
   LONE_LION,
   MOODS,
@@ -71,6 +73,7 @@ import {
   REAR,
   rearingPose,
   rect,
+  signTipAt,
   STAND_UP,
   underpassLights,
 } from "./story";
@@ -190,7 +193,7 @@ async function farGrove() {
 
 function treeShade() {
   const u = shared();
-  u.uShadowReach.value = 0.01;
+  u.uShadowCentre.value.set(1e4, 0, 1e4);
   const shade = canopyShade([{ x: 0, y: 0, z: 0, height: 7, reach: 6 }], u, () => 0);
   shade.setSun(MOOD_AZIMUTH.gold, MOODS.gold.el);
   return group("Canopy shade", shade.mesh);
@@ -212,7 +215,7 @@ async function rock(kind: number, size: number, sunk: number, name: string) {
 }
 
 async function deckPlanting() {
-  const land = await buildLand(createTube());
+  const land = await buildLand(createTube(), { solidLeaves: true });
   land.setSun(MOOD_AZIMUTH.gold, MOODS.gold.el);
   land.focus((BRIDGE.west + BRIDGE.east) / 2, BRIDGE.z, 70);
   land.deck.removeFromParent();
@@ -243,14 +246,18 @@ async function sky(renderer: THREE.WebGLRenderer, mood: MoodName) {
   return built.dome;
 }
 
+const SUN_REACH = 30;
+
 function moodLight(mood: MoodName, name: string) {
   const m = MOODS[mood];
   const at = (azimuth: number, elevation: number) => new THREE.Vector3().setFromSphericalCoords(18, THREE.MathUtils.degToRad(90 - elevation), THREE.MathUtils.degToRad(azimuth));
   const key = new THREE.DirectionalLight(m.key, m.power);
-  key.position.copy(at(MOOD_AZIMUTH[mood], m.el));
+  key.position.copy(at(MOOD_AZIMUTH[mood], m.el)).setLength(SUN_REACH * 2.5);
   key.castShadow = true;
   key.shadow.mapSize.set(4096, 4096);
   key.shadow.radius = m.soft;
+  Object.assign(key.shadow.camera, { left: -SUN_REACH, right: SUN_REACH, top: SUN_REACH, bottom: -SUN_REACH, near: 0.5, far: SUN_REACH * 5 });
+  Object.assign(key.shadow, computeDirectionalShadowBias(SUN_REACH, 4096, 0.5, SUN_REACH * 5));
   const fill = new THREE.DirectionalLight(m.ground, m.uplift);
   fill.position.copy(at(MOOD_AZIMUTH[mood] + 180, -40));
   const hemi = new THREE.HemisphereLight(m.sky, m.ground, m.bounce);
@@ -404,6 +411,7 @@ async function trafficFlow(crash: boolean) {
 
 const still = (x = 0, z = 0, yaw = 0, speed = 0, cycles = 0): Moment => ({ x, z, yaw, speed, cycles, walked: 0, turning: 0 });
 const flat = () => 0;
+const ahead = new THREE.Vector3();
 
 async function deer(renderer: THREE.WebGLRenderer, count: number) {
   setFurPixelScale(renderer.getDrawingBufferSize(new THREE.Vector2()).y);
@@ -450,7 +458,13 @@ async function cougar(renderer: THREE.WebGLRenderer, rearing: boolean) {
   return animated(group(name, lion.root), (t) => {
     const clips: Parameters<typeof poseCougar>[1]["clips"] = [["Idle_Breathe", t, 1]];
     if (!rearing) poseCougar(lion, { at: [0, 0, 0], yaw: 0, clips, neck: [0.1, 0.1 * Math.sin(t * 0.7)], ears: 0.5 });
-    else poseCougar(lion, rearingPose({ m: still(0.3, 0, -Math.PI / 2), t: REAR.up + t, rear: 1, hind, ground: 0, wire: { x: 0, y: 0 }, clips }));
+    else {
+      const pose = rearingPose({ m: still(0.3, 0, -Math.PI / 2), t: REAR.up + t, rear: 1, hind, ground: 0, wire: { x: 0, y: 0 }, clips });
+      const beside = lion.root.parent!;
+      beside.updateWorldMatrix(true, false);
+      for (const paw of [pose.paws!.L!, pose.paws!.R!]) beside.localToWorld(paw[0]);
+      poseCougar(lion, pose);
+    }
   });
 }
 
@@ -634,6 +648,11 @@ export const PARTS: Record<string, WorldPart> = {
     return stand(fence("End fence", [-1, 1].map((s) => ({ a: [fx0, s * fz0] as [number, number], b: [fx1, s * fz1] as [number, number], d: 0 }))), "End fence");
   }),
   "deer-crossing-sign": part("road", "Deer crossing road sign, yellow diamond W11-3", async () => stand(placeDeerSign(deerSignMaterial(), signPostSteel(), 0, 0, 0), "Deer crossing sign")),
+  "falling-deer-sign": part("road", "Deer crossing sign that gets kicked and falls over, bounces and lies on the ground", async () => {
+    const sign = placeDeerSign(deerSignMaterial(), signPostSteel(), 0, 0, 0);
+    const tip = sign.getObjectByName("Sign tip")!;
+    return animated(stand(sign, "Falling deer crossing sign"), (t) => void (tip.rotation.z = signTipAt(KICK.fall - 0.8 + (t % 3))));
+  }),
   "crossing-money-sign": part("road", "Green highway guide sign, billboard with title and amount", async () => stand(crossingSignBoard(moneySignMaterial(), signPostSteel()), "Crossing money sign")),
   culvert: part("road", "Box culvert, small tunnel with flared wing walls and apron", async () => stand(await culvert(), "Culvert")),
   "wildlife-underpass": part("road", "Wide wildlife underpass, tunnel under the freeway", async () => {
@@ -698,7 +717,8 @@ export const PARTS: Record<string, WorldPart> = {
       const at = t % 1;
       d.pose(rig, still(), t);
       const k = THREE.MathUtils.smoothstep(at, 0.1, 0.22) * (1 - THREE.MathUtils.smoothstep(at, 0.35, 0.55));
-      if (k > 0) buck(rig, k, 0);
+      rig.root.getWorldDirection(ahead);
+      if (k > 0) buck(rig, k, Math.atan2(ahead.x, ahead.z));
     }),
   ),
   "deer-herd": part("animals", "Herd of seven deer grazing together", (r) => herdOfDeer(r)),
