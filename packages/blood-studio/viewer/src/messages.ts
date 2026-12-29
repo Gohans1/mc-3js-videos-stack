@@ -101,7 +101,7 @@ export type ViewerEvent =
   | { type: "state"; state: ViewerState | null }
   | { type: "time"; uid: string; time: number; playing: boolean }
   | { type: "still"; uid: string }
-  | { type: "error"; uid: string; reason: string }
+  | { type: "error"; uid: string; reason: string; details?: string }
   | { type: "warning"; uid: string; reason: string }
   | { type: "captured"; uid: string; dataUrl: string; width: number; height: number; request?: string }
   | { type: "stats"; stats: ViewerStats; request?: string };

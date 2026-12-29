@@ -17,7 +17,7 @@ function next<T>(pick: (event: ViewerEvent) => T | undefined): Promise<T> {
     const listen: Listener = (event) => {
       if (event.type === "error") {
         listeners.delete(listen);
-        reject(new Error(event.reason));
+        reject(new Error([event.reason, event.details].filter(Boolean).join(" ")));
         return;
       }
       const found = pick(event);

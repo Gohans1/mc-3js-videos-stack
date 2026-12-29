@@ -146,7 +146,7 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
   };
 
   const fail = (uid: string, { text, details }: Reason) => {
-    emit({ type: "error", uid, reason: text });
+    emit({ type: "error", uid, reason: text, details });
     surfaces.notice(text, details);
   };
 
