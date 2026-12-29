@@ -35,6 +35,8 @@ priv fn with_full_id(item: std.json.Value) -> std.json.Value {
 
 priv fn has_url(item: std.json.Value) -> bool { js.json.truthy(js.json.get(item, "url")) }
 
+priv fn is_simready(item: std.json.Value) -> bool { !has_url(item) && (js.json.str(item, "id") ?? "").starts_with("simready:") }
+
 priv fn label(item: std.json.Value) -> str { js.json.str(item, if has_url(item) { "to" } else { "id" }) ?? "undefined" }
 
 /// Makes the folder for downloads, which a new machine does not have.
@@ -79,8 +81,11 @@ priv fn stock_one(d: Desk, mut browser: Browser, item: std.json.Value) -> str
 priv fn stock_command(a: Asked, d: Desk) -> str
     needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     if a.rest.is_empty() { fail wrong("stock what? bun run real-asset stock <list.json>") }
-    let items = stock_items(d, a.rest[0])?
-    if items.any({ item => has_url(item) || !label(item).starts_with("mixamo:") }) { need_external(d)? }
+    let listed = stock_items(d, a.rest[0])?
+    let items = [item.clone() for item in listed if !is_simready(item)]
+    if listed.any({ item => has_url(item) || !label(item).starts_with("mixamo:") }) { need_external(d)? }
+    let sim = stock_simready(a, d, [label(item) for item in listed if is_simready(item)], std.sys.Clock.now() + SIMREADY_MINUTES * 60000000000)?
+    if !a.json { for one in sim.failed { std.sys.Stdio.eprintln("${one.id} skipped: ${one.why}") } }
     let failed: Vec<Missed> = []
     let left: Vec<std.json.Value> = []
     let has_key = has_token(d)
@@ -109,8 +114,9 @@ priv fn stock_command(a: Asked, d: Desk) -> str
     let all = js.json.entries(catalog_of(d)?)
     let mb = 0.0
     for (_, entry) in all { mb += js.json.number(entry, "MB") ?? 0.0 }
+    for one in sim.failed { failed.push(one.clone()) }
     let count = failed.len()
-    let said = if a.json { json(StockReport { shelved: done, failed, shelf: d.shelf.clone(), mb }) } else {
+    let said = if a.json { json(StockReport { shelved: done + sim.done, failed, shelf: d.shelf.clone(), mb }) } else {
         "shelf ${d.shelf}: ${all.len()} assets, ${js.fixed(mb, 0)} MB${if count == 0 { "" } else { "; $count skipped, rerun to retry" }}\n"
     }
     if count > 0 { fail args.Halt { code: 1, out: said, err: "" } }

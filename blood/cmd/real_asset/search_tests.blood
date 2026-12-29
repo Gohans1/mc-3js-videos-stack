@@ -21,11 +21,12 @@ test "a source is searched only for what it has" {
     assert of("ambientcg", "model") == "ambientCG is searched for textures only here"
     assert of("sketchfab", "texture") == "sketchfab is searched for models only"
     assert of("fab", "hdri") == "fab has no HDRIs here"
+    assert of("simready", "") == "simready model" && of("simready", "texture") == "SimReady has models only"
     assert of("mixamo", "model") == "Mixamo has motion clips only"
     assert of("unity", "hdri") == "Unity Labs flipbooks are textures only"
     assert of("", "motion") == "--type takes model, hdri or texture, got motion"
     assert of("", "prop") == "--type takes model, hdri or texture, got prop"
-    assert of("x", "") == "--source takes polyhaven, ambientcg, sketchfab, fab, mixamo, unity, all, got x"
+    assert of("x", "") == "--source takes polyhaven, ambientcg, sketchfab, fab, simready, mixamo, unity, all, got x"
 }
 
 test "Poly Haven rows are ranked, and only a row with a picture brings the look hint" {

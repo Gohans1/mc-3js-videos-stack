@@ -176,8 +176,8 @@ priv fn site_and_id(id: str) -> (str, str) fails { args.Halt } {
     let at = id.find(":") ?? id.len()
     let site = id[..at].clone()
     let name = if at < id.len() { id[at + 1..].clone() } else { "" }
-    if !one_of(site, "polyhaven ambientcg sketchfab fab mixamo unity") || name.is_empty() || std.text.split_whitespace(name) != [name.clone()] {
-        fail wrong("which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid> or mixamo:<uuid>, from bun run real-asset search <words>, or unity:<effect> (a VFX flipbook)")
+    if !one_of(site, "polyhaven ambientcg sketchfab fab simready mixamo unity") || name.is_empty() || std.text.split_whitespace(name) != [name.clone()] {
+        fail wrong("which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid>, simready:kitchenware_kettle_e01 or mixamo:<uuid>, from bun run real-asset search <words>, or unity:<effect> (a VFX flipbook)")
     }
     if site == "fab" && !is_uuid(name) { fail wrong("$id is not a Fab id (a listing uuid from bun run real-asset search <words> --source fab)") }
     if site == "mixamo" && !is_uuid(name) { fail wrong("$id is not a Mixamo id (a uuid from bun run real-asset search <words> --source mixamo)") }

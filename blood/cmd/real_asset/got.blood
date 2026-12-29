@@ -155,6 +155,7 @@ priv fn already_in(d: Desk, wish: Wish, site: str, id: str, name: Option<str>) -
             "ambientcg" => url.contains("id=$id") || url.ends_with("/$id"),
             "fab" => url == "$FAB/listings/$id",
             "sketchfab" => url.contains(id),
+            "simready" => url == simready_page(id),
             "unity" => if zip is .Some(found) { url == (js.json.str(found.data, "url") ?? "") } else { false },
             _ => js.json.str(one.data, "id") == Option.Some(id.clone()) && js.json.truthy(js.json.get(one.data, "inplace")) == wish.in_place,
         }
@@ -178,7 +179,7 @@ priv fn get_asset(d: Desk, mut browser: Browser, target: str, wish: Wish) -> Got
     let held_res = js.json.str(held, "res")
     let want = usual_res(target, wish.res, held_res, false)
     if res_rank(want) == 0 { fail wrong("--res takes ${std.text.join([res.clone() for res in RESOLUTIONS], ", ")}, got $want") }
-    if wish.res.is_some() && one_of(site, "sketchfab mixamo unity") { fail wrong("--res is not for $site: it offers one file") }
+    if wish.res.is_some() && one_of(site, "sketchfab simready mixamo unity") { fail wrong("--res is not for $site: it offers one file") }
     if site != "mixamo" && wish.in_place { fail wrong("--in-place is for Mixamo clips only") }
     if wish.slim && one_of(site, "ambientcg mixamo") { fail wrong("--slim is for models, and $site has none") }
     let unnamed = site == "mixamo" && wish.name.is_some()
@@ -194,6 +195,7 @@ priv fn get_asset(d: Desk, mut browser: Browser, target: str, wish: Wish) -> Got
         "polyhaven" => get_haven(d, id, wish, held, want, usual_res(target, wish.res, held_res, true))?,
         "ambientcg" => get_acg(d, id, wish, held, want)?,
         "fab" => get_fab(d, mut browser, id, wish, held, want)?,
+        "simready" => get_simready(d, id, wish, held)?,
         "unity" => get_unity(d, id, wish)?,
         "mixamo" => get_mixamo(d, mut browser, id, wish)?,
         _ => get_sketchfab(d, id, wish, held)?,
@@ -210,11 +212,12 @@ priv fn get_asset(d: Desk, mut browser: Browser, target: str, wish: Wish) -> Got
             }
         }
         let used = extensions(main)?
-        if !wish.slim && !used.contains("EXT_meshopt_compression") { if row is .Some(at) { drop_change(at.dir, at.key, SLIMMED)? } }
+        // SimReady files are meshopt-compressed as they come.
+        if !wish.slim && (site == "simready" || !used.contains("EXT_meshopt_compression")) { if row is .Some(at) { drop_change(at.dir, at.key, SLIMMED)? } }
         if used.contains(UNLIT) { g.notes.push(UNLIT_NOTE.clone()) }
     } else if wish.slim { g.notes.push("--slim is for models: this ${g.kind} is left as it came") }
     if one_of(site, "unity mixamo") { return g }
-    let res: Option<str> = if site == "sketchfab" { .None } else if g.res.is_empty() { .Some(want) } else { .Some(g.res.clone()) }
+    let res: Option<str> = if one_of(site, "sketchfab simready") { .None } else if g.res.is_empty() { .Some(want) } else { .Some(g.res.clone()) }
     if !has_shelf { remember(d, list_item(g.id, res, g.license))?; return g }
     if g.entry is .Some(entry) {
         if (try save_entry(d, entry)) is .Err(h) {

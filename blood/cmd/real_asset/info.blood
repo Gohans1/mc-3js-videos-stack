@@ -159,7 +159,8 @@ priv fn mixamo_info(a: Asked, d: Desk, target: str, id: str) -> str needs { std.
     "${info_lines(r.data)}\nvariants:\n${std.text.join(lines, "\n")}\nnext: bun run real-asset get $next\n"
 }
 
-priv fn info_command(a: Asked, d: Desk) -> str needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.tasks.Tasks } fails { args.Halt } {
+priv fn info_command(a: Asked, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt } {
     let target = a.rest.get_cloned(0) ?? ""
     let (site, id) = site_and_id(target)?
     let told = match site {
@@ -167,6 +168,7 @@ priv fn info_command(a: Asked, d: Desk) -> str needs { web.Net, std.sys.Clock, s
         "ambientcg" => acg_info(target, id)?,
         "fab" => fab_info(target, id)?,
         "sketchfab" => sketchfab_info(d, target, id)?,
+        "simready" => simready_info(d, target, id)?,
         "mixamo" => return mixamo_info(a, d, target, id)?,
         _ => fail wrong("info is not for unity: bun run real-asset get unity:<effect> names the grid; effects: ${std.text.join([zip.name.clone() for zip in unity_zips(d)?], ", ")}"),
     }
