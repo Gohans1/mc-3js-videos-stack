@@ -12,6 +12,7 @@ pub struct Mark {
     say: str = ""
 }
 
+@derive(Copy)
 pub enum Level { Ok, Warn, Fail }
 
 /// What goes with a line; seconds are heard seconds.
@@ -167,17 +168,17 @@ test "a job reaches a Studio with its process and its end" {
                 if (got.length === 2) server.close();
               });
             });
-            server.listen(0, "127.0.0.1", () => writeFileSync("renders/live/studio.json", JSON.stringify({ port: server.address().port, pid: process.pid, project: process.cwd() })));
+            server.listen(0, "127.0.0.1", () => {
+              writeFileSync("renders/live/studio.json", JSON.stringify({ port: server.address().port, pid: process.pid, project: process.cwd() }));
+              console.log("listening");
+            });
             setTimeout(() => process.exit(3), 20000).unref();
             """)?
         let cmd = std.sys.command("bun")
         cmd.args = ["server.mjs"]
         cmd.cwd = film.clone()
         let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Capture, own_group: false, reset_sigpipe: false })?
-        for _ in 0..400 {
-            if port(film).is_some() { break }
-            std.sys.Clock.sleep(std.time.millis(25))
-        }
+        assert (server.read_stdout_within(mut std.bytes.Bytes.new(), 10_000_000_000) ?? 0) > 0
         let job = start(film, "listen", "Listening to the mix", About { at: .Some(-0.001) })
         assert job.end("Heard the mix", About { level: .Some(.Warn), marks: [Mark { at: -0.01, to: .Some(2.0) }] })
         assert server.close()?.status is .Code { code: 0 }

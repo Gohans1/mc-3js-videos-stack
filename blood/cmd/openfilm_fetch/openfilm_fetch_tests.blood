@@ -8,12 +8,12 @@ priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError }
     std.sys.write_text(path, text)?
 }
 
-/// Answers every request with one text and writes a line per request to `requests.txt`.
+/// Answers every request with one text and writes a line per request to `requests.txt`. Prints its port once it listens.
 const SERVER: str = """
-    import { appendFileSync, writeFileSync } from "node:fs";
+    import { appendFileSync } from "node:fs";
     import { createServer } from "node:http";
     const server = createServer((_req, res) => { appendFileSync("requests.txt", "x"); res.end("original asset"); });
-    server.listen(0, "127.0.0.1", () => writeFileSync("port.txt", String(server.address().port)));
+    server.listen(0, "127.0.0.1", () => console.log(server.address().port));
     setTimeout(() => process.exit(), 25000);
     """
 
@@ -26,11 +26,11 @@ test "a run goes on after a cut checkpoint and fetches a damaged file again" {
         let cmd = std.sys.command("bun")
         cmd.args = ["server.mjs"]
         cmd.cwd = root.clone()
-        let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
+        let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
         defer std.sys.IoChild.abort(move server)
-        let until = std.sys.Clock.now() + 15 * SECOND
-        while (files.read("$root\\port.txt") ?? "").is_empty() && std.sys.Clock.now() < until { std.sys.Clock.sleep(std.time.millis(20)) }
-        let host = "http://127.0.0.1:${files.read("$root\\port.txt")?}"
+        let port = std.bytes.Bytes.new()
+        let _ = server.read_stdout_within(mut port, 15_000_000_000)?
+        let host = "http://127.0.0.1:${port.to_str()?.trim()}"
         let checkpoint = "$root\\fetch.jsonl"
         fetch("$root\\library", host, ["audio/first.txt"], checkpoint, FAR)?
         append(checkpoint, "{\"interrupted\":")?
