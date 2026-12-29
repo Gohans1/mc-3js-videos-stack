@@ -356,6 +356,38 @@ fn fsCurlNoise3(p: vec3f) -> vec3f {
   hash,
 );
 
+export const surfNoise = wgslLibrary(
+  `
+fn surfHash(p: vec2f) -> f32 {
+  let q = vec2i(floor(p));
+  let h = fsPcg1d(u32(q.x) + fsPcg1d(u32(q.y) + 1013904223u));
+  return f32(h >> 8u) * (1.0 / 16777216.0);
+}
+fn surfValue(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(surfHash(i), surfHash(i + vec2f(1.0, 0.0)), f.x),
+    mix(surfHash(i + vec2f(0.0, 1.0)), surfHash(i + vec2f(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+fn surfFbm(p_in: vec2f) -> f32 {
+  var p = p_in;
+  var s = 0.0;
+  var a = 0.5;
+  for (var i = 0; i < 4; i++) {
+    s += a * surfValue(p);
+    p = mat2x2f(1.6, -1.2, 1.2, 1.6) * p + 7.7;
+    a *= 0.5;
+  }
+  return s;
+}
+`,
+  hash,
+);
+
 export const water = wgslLibrary(
   `
 fn fsWaterDispersion(kIn: f32, depth: f32, gravity: f32) -> f32 {

@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { Reflector } from "three/addons/objects/Reflector.js";
 import {
   type EmissiveVariation,
   InteriorMappingMaterial,
@@ -331,7 +330,7 @@ export interface WetGroundOptions {
 }
 
 export interface WetGroundHandle {
-  mesh: Reflector;
+  mesh: THREE.Mesh;
   setStrength: (v: number) => void;
   setSmear: (v: number) => void;
   setRippleStrength: (v: number) => void;
@@ -339,136 +338,65 @@ export interface WetGroundHandle {
   dispose: () => void;
 }
 
-const WET_GROUND_SHADER = {
-  name: "WetGround",
-  uniforms: {
-    color: { value: null },
-    tDiffuse: { value: null },
-    textureMatrix: { value: null },
-    strength: { value: 0.5 },
-    smear: { value: 0.035 },
-    anisotropy: { value: 0.55 },
-    rippleStrength: { value: 0.0 },
-    rippleSpeed: { value: 1.6 },
-    uTime: { value: 0.0 },
-    puddleScale: { value: 0.9 },
-    puddleThreshold: { value: 0.35 },
-    uMaxMipLod: { value: 0.0 },
-    uRoughness: { value: 0.22 },
-  },
-  vertexShader: `
-    uniform mat4 textureMatrix;
-    out vec4 vUv;
-    out vec3 vWorld;
-    #include <common>
-    #include <logdepthbuf_pars_vertex>
-    void main() {
-      vUv = textureMatrix * vec4(position, 1.0);
-      vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      #include <logdepthbuf_vertex>
+const wetGroundShader = {
+  name: "wetGround",
+  uses: [hash, noise, water],
+  functions: `
+fn hash2(p: vec2f) -> vec2f {
+  return vec2f(fsHash12(p), fsHash12(p + vec2f(37.1, 17.7)));
+}
+
+fn puddleRippleGrad(p: vec2f, t: f32) -> vec2f {
+  var grad = vec2f(0.0);
+  let cell = floor(p);
+  let local = fract(p);
+  for (var y = -1; y <= 1; y++) {
+    for (var x = -1; x <= 1; x++) {
+      let nCell = cell + vec2f(f32(x), f32(y));
+      let h = hash2(nCell);
+      let cycle = fract(t * 0.55 + h.x);
+      let center = vec2f(f32(x), f32(y)) + 0.18 + 0.64 * h;
+      let d = local - center;
+      let dist = length(d);
+      let radius = cycle * 0.85;
+      let band = exp(-pow(max(abs(dist - radius) * 14.0, 0.0), 2.0));
+      let ring = sin((dist - radius) * 34.0) * band * (1.0 - cycle);
+      grad += select(vec2f(0.0), d / dist, dist > 1e-4) * ring;
     }
-  `,
-  fragmentShader: `
-    uniform vec3 color;
-    uniform sampler2D tDiffuse;
-    uniform float strength;
-    uniform float smear;
-    uniform float anisotropy;
-    uniform float rippleStrength;
-    uniform float rippleSpeed;
-    uniform float uTime;
-    uniform float puddleScale;
-    uniform float puddleThreshold;
-    uniform float uMaxMipLod;
-    uniform float uRoughness;
-    in vec4 vUv;
-    in vec3 vWorld;
-    out vec4 fragColor;
-    #include <logdepthbuf_pars_fragment>
-    float hash(vec2 p) {
-      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-      p3 += dot(p3, p3.yzx + 33.33);
-      return fract((p3.x + p3.y) * p3.z);
-    }
-    vec2 hash2(vec2 p) {
-      return vec2(hash(p), hash(p + vec2(37.1, 17.7)));
-    }
-    float noise(vec2 p) {
-      vec2 i = floor(p);
-      vec2 f = fract(p);
-      f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-      return mix(
-        mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-        f.y
-      );
-    }
-    vec2 puddleRippleGrad(vec2 p, float t) {
-      vec2 grad = vec2(0.0);
-      vec2 cell = floor(p);
-      vec2 local = fract(p);
-      for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-          vec2 nCell = cell + vec2(float(x), float(y));
-          vec2 h = hash2(nCell);
-          float cycle = fract(t * 0.55 + h.x);
-          vec2 center = vec2(float(x), float(y)) + 0.18 + 0.64 * h;
-          vec2 d = local - center;
-          float dist = length(d);
-          float radius = cycle * 0.85;
-          float band = exp(-pow(max(abs(dist - radius) * 14.0, 0.0), 2.0));
-          float ring = sin((dist - radius) * 34.0) * band * (1.0 - cycle);
-          grad += (dist > 1e-4 ? d / dist : vec2(0.0)) * ring;
-        }
-      }
-      return grad;
-    }
-    float fresnelDielectric(float cosIncident, float etaIncident, float etaTransmitted) {
-      float ci = clamp(abs(cosIncident), 0.0, 1.0);
-      float ei = max(etaIncident, 1e-6);
-      float et = max(etaTransmitted, 1e-6);
-      float sinT2 = (ei * ei) / (et * et) * max(0.0, 1.0 - ci * ci);
-      if (sinT2 >= 1.0) return 1.0;
-      float ct = sqrt(max(0.0, 1.0 - sinT2));
-      float rs = (ei * ci - et * ct) / max(ei * ci + et * ct, 1e-6);
-      float rp = (et * ci - ei * ct) / max(et * ci + ei * ct, 1e-6);
-      return clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
-    }
-    void main() {
-      #include <logdepthbuf_fragment>
-      vec2 uv = vUv.xy / max(vUv.w, 1e-5);
-      float pNoise = noise(vWorld.xz * puddleScale) * 0.7 + noise(vWorld.xz * (puddleScale * 3.44)) * 0.3;
-      float puddles = smoothstep(puddleThreshold, min(1.0, puddleThreshold + 0.4), pNoise);
-      vec3 rawV = isOrthographic
-        ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])
-        : (cameraPosition - vWorld);
-      vec3 view = length(rawV) > 1e-5 ? normalize(rawV) : vec3(0.0, 1.0, 0.0);
-      vec2 rippleOff = vec2(0.0);
-      if (rippleStrength > 1e-4) {
-        vec2 rg = puddleRippleGrad(vWorld.xz * 2.2, uTime * rippleSpeed);
-        rippleOff = rg * rippleStrength * 0.022 * mix(0.25, 1.0, puddles);
-      }
-      float grazing = clamp(1.0 / max(abs(view.y), 0.2), 1.0, 3.8);
-      float stretchY = smear * mix(1.0, grazing, clamp(anisotropy, 0.0, 1.0));
-      float stretchX = smear * mix(0.35, 0.08, clamp(anisotropy, 0.0, 1.0)) * (1.0 - 0.6 * puddles);
-      float localRough = clamp(uRoughness * (1.0 - 0.78 * puddles) * clamp(smear / 0.035, 0.25, 2.5), 0.02, 1.0);
-      float mipLod = clamp(localRough * localRough * uMaxMipLod, 0.0, uMaxMipLod);
-      vec3 sum = vec3(0.0);
-      float wsum = 0.0;
-      for (int i = -4; i <= 4; i++) {
-        float fi = float(i);
-        float w = 1.0 - abs(fi) / 5.0;
-        vec2 tapUv = clamp(uv + rippleOff + vec2(fi * stretchX * 0.25, fi * stretchY * 0.25), vec2(0.001), vec2(0.999));
-        sum += textureLod(tDiffuse, tapUv, mipLod).rgb * w;
-        wsum += w;
-      }
-      vec3 refl = (sum / wsum) * color;
-      float fresnel = fresnelDielectric(view.y, 1.0, 1.333);
-      float a = clamp(strength * mix(0.45, 1.0, puddles) * clamp(fresnel * 3.0, 0.0, 1.0), 0.0, 1.0);
-      fragColor = vec4(refl, a);
-    }
-  `,
+  }
+  return grad;
+}
+`,
+  body: `
+  let uv = mirrorUv;
+  let pNoise = fsValueNoise2(vWorld.xz * puddleScale) * 0.7 + fsValueNoise2(vWorld.xz * (puddleScale * 3.44)) * 0.3;
+  let puddles = smoothstep(puddleThreshold, min(1.0, puddleThreshold + 0.4), pNoise);
+  let rawV = eye.xyz - vWorld * eye.w;
+  let view = select(vec3f(0.0, 1.0, 0.0), normalize(rawV), length(rawV) > 1e-5);
+  var rippleOff = vec2f(0.0);
+  if (rippleStrength > 1e-4) {
+    let rg = puddleRippleGrad(vWorld.xz * 2.2, uTime * rippleSpeed);
+    rippleOff = rg * rippleStrength * 0.022 * mix(0.25, 1.0, puddles);
+  }
+  let grazing = clamp(1.0 / max(abs(view.y), 0.2), 1.0, 3.8);
+  let stretchY = smear * mix(1.0, grazing, saturate(anisotropy));
+  let stretchX = smear * mix(0.35, 0.08, saturate(anisotropy)) * (1.0 - 0.6 * puddles);
+  let localRough = clamp(uRoughness * (1.0 - 0.78 * puddles) * clamp(smear / 0.035, 0.25, 2.5), 0.02, 1.0);
+  let mipLod = clamp(localRough * localRough * uMaxMipLod, 0.0, uMaxMipLod);
+  var sum = vec3f(0.0);
+  var wsum = 0.0;
+  for (var i = -4; i <= 4; i++) {
+    let fi = f32(i);
+    let w = 1.0 - abs(fi) / 5.0;
+    let tapUv = clamp(uv + rippleOff + vec2f(fi * stretchX * 0.25, fi * stretchY * 0.25), vec2f(0.001), vec2f(0.999));
+    sum += textureSampleLevel(tDiffuse, tDiffuseSampler, vec2f(tapUv.x, 1.0 - tapUv.y), mipLod).rgb * w;
+    wsum += w;
+  }
+  let refl = (sum / wsum) * color;
+  let fresnel = fsFresnelDielectric(view.y, 1.0, 1.333);
+  let a = saturate(strength * mix(0.45, 1.0, puddles) * saturate(fresnel * 3.0));
+  return vec4f(refl, a);
+`,
 };
 
 export function createWetGround(opts: WetGroundOptions = {}): WetGroundHandle {
@@ -479,43 +407,39 @@ export function createWetGround(opts: WetGroundOptions = {}): WetGroundHandle {
   const clipBias = Math.max(0, finiteOr(opts.clipBias, 0.003));
 
   const geometry = new THREE.PlaneGeometry(width, depth);
-  const mesh = new Reflector(geometry, {
-    shader: WET_GROUND_SHADER,
-    color: new THREE.Color(opts.tint ?? "#ffffff"),
-    textureWidth: res,
-    textureHeight: res,
-    clipBias,
-    multisample,
+  const mipmaps = multisample === 0;
+  const mesh = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(geometry);
+  const reflection = planarReflection(mesh, { size: res, samples: multisample, clipBias, mipmaps });
+  const material = new WgslMaterial({
+    ...wetGroundShader,
+    uniforms: {
+      color: { value: new THREE.Color(opts.tint ?? "#ffffff") },
+      strength: { value: Math.max(0, finiteOr(opts.strength, 0.5)) },
+      smear: { value: Math.max(0, finiteOr(opts.smear, 0.035)) },
+      anisotropy: { value: clamp(finiteOr(opts.anisotropy, 0.55), 0, 1) },
+      rippleStrength: { value: Math.max(0, finiteOr(opts.rippleStrength, 0)) },
+      rippleSpeed: { value: positiveOr(opts.rippleSpeed, 1.6) },
+      uTime: { value: 0 },
+      puddleScale: { value: positiveOr(opts.puddleScale, 0.9) },
+      puddleThreshold: { value: clamp(finiteOr(opts.puddleThreshold, 0.35), 0, 0.99) },
+      uMaxMipLod: { value: mipmaps ? Math.min(5, Math.max(0, Math.log2(res) - 1)) : 0 },
+      uRoughness: { value: clamp(finiteOr(opts.roughness, 0.22), 0.02, 1.0) },
+    },
+    inputs: () => ({
+      tDiffuse: texture(reflection.texture),
+      mirrorUv: screenUV.oneMinus(),
+      vWorld: positionWorld,
+      eye: eyePoint(),
+    }),
+    settings: {
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    },
   });
-
-  const material = mesh.material as THREE.ShaderMaterial;
-  material.glslVersion = THREE.GLSL3;
-  material.transparent = true;
-  material.depthWrite = false;
-  material.polygonOffset = true;
-  material.polygonOffsetFactor = -1;
-  material.polygonOffsetUnits = -1;
-
-  const rt = mesh.getRenderTarget();
-  const maxMipLod = multisample === 0 ? Math.min(5, Math.max(0, Math.log2(res) - 1)) : 0;
-  if (multisample === 0) {
-    rt.texture.generateMipmaps = true;
-    rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
-  } else {
-    rt.texture.generateMipmaps = false;
-    rt.texture.minFilter = THREE.LinearFilter;
-  }
-
-  material.uniforms.strength.value = Math.max(0, finiteOr(opts.strength, 0.5));
-  material.uniforms.smear.value = Math.max(0, finiteOr(opts.smear, 0.035));
-  material.uniforms.anisotropy.value = clamp(finiteOr(opts.anisotropy, 0.55), 0, 1);
-  material.uniforms.rippleStrength.value = Math.max(0, finiteOr(opts.rippleStrength, 0));
-  material.uniforms.rippleSpeed.value = positiveOr(opts.rippleSpeed, 1.6);
-  material.uniforms.uTime.value = 0;
-  material.uniforms.puddleScale.value = positiveOr(opts.puddleScale, 0.9);
-  material.uniforms.puddleThreshold.value = clamp(finiteOr(opts.puddleThreshold, 0.35), 0, 0.99);
-  material.uniforms.uMaxMipLod.value = maxMipLod;
-  material.uniforms.uRoughness.value = clamp(finiteOr(opts.roughness, 0.22), 0.02, 1.0);
+  mesh.material = material;
 
   mesh.name = "wet-ground";
   mesh.userData.treatAsOpaque = true;
@@ -523,10 +447,9 @@ export function createWetGround(opts: WetGroundOptions = {}): WetGroundHandle {
   mesh.position.y = finiteOr(opts.y, 0.002);
   mesh.receiveShadow = false;
 
-  const origOnBeforeRender = mesh.onBeforeRender;
-  mesh.onBeforeRender = function (renderer, scene, camera, geo, mat, group) {
+  mesh.onBeforeRender = (renderer, scene, camera) => {
     if (scene.overrideMaterial !== null || material.uniforms.strength.value <= 0) return;
-    origOnBeforeRender.call(this, renderer, scene, camera, geo, mat, group);
+    reflection.draw(renderer as never, scene as THREE.Scene, camera);
   };
 
   const setStrength = (v: number): void => {
@@ -553,7 +476,8 @@ export function createWetGround(opts: WetGroundOptions = {}): WetGroundHandle {
     if (disposed) return;
     disposed = true;
     mesh.removeFromParent();
-    mesh.dispose();
+    reflection.dispose();
+    material.dispose();
     geometry.dispose();
   };
 
@@ -1076,62 +1000,25 @@ export interface XRayMaterialOptions {
   clippingPlanes?: THREE.Plane[];
 }
 
-export interface XRayMaterial extends THREE.ShaderMaterial {
+export interface XRayMaterial extends WgslMaterial {
   update: (t: number) => void;
   setPulse: (v: number) => void;
 }
 
-const XRAY_VERTEX_SHADER = `
-  #include <common>
-  #include <skinning_pars_vertex>
-  #include <clipping_planes_pars_vertex>
-  varying vec3 vNormalView;
-  varying vec3 vViewPos;
-  varying float vWorldY;
-  void main() {
-    #include <beginnormal_vertex>
-    #include <skinbase_vertex>
-    #include <skinnormal_vertex>
-    #include <begin_vertex>
-    #include <skinning_vertex>
-    vec4 worldPos = modelMatrix * vec4(transformed, 1.0);
-    vec4 mvPosition = viewMatrix * worldPos;
-    vec3 nv = normalMatrix * objectNormal;
-    vNormalView = length(nv) > 0.0001 ? normalize(nv) : vec3(0.0, 0.0, 1.0);
-    vViewPos = -mvPosition.xyz;
-    vWorldY = worldPos.y;
-    gl_Position = projectionMatrix * mvPosition;
-    #include <clipping_planes_vertex>
-  }
-`;
+const xrayShader = {
+  name: "xray",
+  body: `
+  if (!kept) { discard; }
 
-const XRAY_FRAGMENT_SHADER = `
-  uniform vec3 uRimColor;
-  uniform vec3 uCoreColor;
-  uniform float uFresnelPower;
-  uniform float uIntensity;
-  uniform float uOpacity;
-  uniform float uCoreOpacity;
-  uniform float uRimOpacity;
-  uniform float uPulse;
-  uniform float uPulseSpeed;
-  uniform float uTime;
-  varying vec3 vNormalView;
-  varying vec3 vViewPos;
-  varying float vWorldY;
-  #include <clipping_planes_pars_fragment>
-  void main() {
-    #include <clipping_planes_fragment>
-    vec3 viewDir = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPos);
-    float ndotv = clamp(abs(dot(normalize(vNormalView), viewDir)), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndotv, uFresnelPower);
-    float wave = 1.0 + uPulse * 0.35 * sin(uTime * uPulseSpeed + vWorldY * 3.0);
-    vec3 col = mix(uCoreColor, uRimColor, fresnel) * uIntensity * wave;
-    float alpha = clamp(mix(uCoreOpacity, uRimOpacity, fresnel) * uOpacity, 0.0, 1.0);
-    if (alpha < 0.001) discard;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
+  let ndotv = saturate(abs(dot(normalize(vNormalView), viewDir)));
+  let fresnel = pow(1.0 - ndotv, uFresnelPower);
+  let wave = 1.0 + uPulse * 0.35 * sin(uTime * uPulseSpeed + vWorldY * 3.0);
+  let col = mix(uCoreColor, uRimColor, fresnel) * uIntensity * wave;
+  let alpha = saturate(mix(uCoreOpacity, uRimOpacity, fresnel) * uOpacity);
+  if (alpha < 0.001) { discard; }
+  return vec4f(col, alpha);
+`,
+};
 
 export function createXRayMaterial(opts: XRayMaterialOptions = {}): XRayMaterial {
   const presetName = opts.preset ?? "xray-cyan";
@@ -1143,8 +1030,8 @@ export function createXRayMaterial(opts: XRayMaterialOptions = {}): XRayMaterial
   const preset = XRAY_PRESETS[presetName];
 
   const additive = opts.additive ?? preset.additive;
-  const material = new THREE.ShaderMaterial({
-    name: `xray-${presetName}`,
+  const material = new WgslMaterial({
+    ...xrayShader,
     uniforms: {
       uRimColor: { value: new THREE.Color(opts.rimColor ?? preset.rimColor) },
       uCoreColor: { value: new THREE.Color(opts.coreColor ?? preset.coreColor) },
@@ -1157,14 +1044,19 @@ export function createXRayMaterial(opts: XRayMaterialOptions = {}): XRayMaterial
       uPulseSpeed: { value: Math.max(0, finiteOr(opts.pulseSpeed, preset.pulseSpeed)) },
       uTime: { value: 0 },
     },
-    vertexShader: XRAY_VERTEX_SHADER,
-    fragmentShader: XRAY_FRAGMENT_SHADER,
-    transparent: true,
-    depthWrite: false,
-    side: opts.doubleSide === false ? THREE.FrontSide : THREE.DoubleSide,
-    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-    clipping: true,
-    clippingPlanes: opts.clippingPlanes ?? [],
+    inputs: () => ({
+      vNormalView: normalView,
+      viewDir: positionViewDirection,
+      vWorldY: positionWorld.y,
+      kept: opts.clippingPlanes?.length ? insidePlanes(opts.clippingPlanes) : bool(true),
+    }),
+    settings: {
+      name: `xray-${presetName}`,
+      transparent: true,
+      depthWrite: false,
+      side: opts.doubleSide === false ? THREE.FrontSide : THREE.DoubleSide,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    },
   }) as XRayMaterial;
 
   material.update = (t: number): void => {
@@ -1198,75 +1090,37 @@ export interface VolumetricBeamOptions {
 
 export interface VolumetricBeamHandle {
   mesh: THREE.Mesh;
-  material: THREE.ShaderMaterial;
+  material: WgslMaterial;
   setIntensity: (v: number) => void;
   setDepthTexture: (tex: THREE.DepthTexture | null, near?: number, far?: number) => void;
   dispose: () => void;
 }
 
-const VOLUMETRIC_BEAM_VERTEX = `
-  varying vec2 vUv;
-  varying vec3 vNormalView;
-  varying vec3 vViewPos;
-  varying vec4 vClipPos;
-  varying float vLinearDepth;
-  void main() {
-    vUv = uv;
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    vNormalView = normalize(normalMatrix * normal);
-    vViewPos = -mvPosition.xyz;
-    vLinearDepth = -mvPosition.z;
-    vClipPos = projectionMatrix * mvPosition;
-    gl_Position = vClipPos;
+const beamShader = {
+  name: "volumetricBeam",
+  uses: [softDepth],
+  body: `
+  let ndotv = saturate(abs(dot(normalize(vNormalView), viewDir)));
+  let edge = pow(max(ndotv, 0.0), uEdgePower);
+  let tipFade = 1.0 - smoothstep(0.92, 1.0, vUv.y);
+  let axial = pow(saturate(vUv.y), uAttenuation) * tipFade;
+  var soft = 1.0;
+  if (uHasDepth > 0.5) {
+    soft = fsSoftDepthFade(uDepthTex, screenUV, vLinearDepth, uCamNear, uCamFar, uDepthSoftness);
   }
-`;
-
-const VOLUMETRIC_BEAM_FRAGMENT = `
-  uniform vec3 uColor;
-  uniform float uIntensity;
-  uniform float uOpacity;
-  uniform float uAttenuation;
-  uniform float uEdgePower;
-  uniform sampler2D uDepthTex;
-  uniform float uHasDepth;
-  uniform float uDepthSoftness;
-  uniform float uCamNear;
-  uniform float uCamFar;
-  varying vec2 vUv;
-  varying vec3 vNormalView;
-  varying vec3 vViewPos;
-  varying vec4 vClipPos;
-  varying float vLinearDepth;
-  float linearizeBeamDepth(float d, float n, float f) {
-    float z = d * 2.0 - 1.0;
-    return (2.0 * n * f) / max(f + n - z * (f - n), 1e-5);
-  }
-  void main() {
-    vec3 viewDir = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPos);
-    float ndotv = clamp(abs(dot(normalize(vNormalView), viewDir)), 0.0, 1.0);
-    float edge = pow(max(ndotv, 0.0), uEdgePower);
-    float tipFade = 1.0 - smoothstep(0.92, 1.0, vUv.y);
-    float axial = pow(clamp(vUv.y, 0.0, 1.0), uAttenuation) * tipFade;
-    float soft = 1.0;
-    if (uHasDepth > 0.5) {
-      vec2 suv = clamp((vClipPos.xy / max(vClipPos.w, 1e-5)) * 0.5 + 0.5, vec2(0.001), vec2(0.999));
-      float sceneD = linearizeBeamDepth(texture2D(uDepthTex, suv).r, uCamNear, uCamFar);
-      soft = clamp(smoothstep(0.0, max(uDepthSoftness, 1e-4), sceneD - vLinearDepth), 0.0, 1.0);
-    }
-    float mask = edge * axial * soft;
-    float a = clamp(mask * uOpacity, 0.0, 1.0);
-    if (a < 0.001) discard;
-    gl_FragColor = vec4(uColor * uIntensity, a);
-  }
-`;
+  let mask = edge * axial * soft;
+  let a = saturate(mask * uOpacity);
+  if (a < 0.001) { discard; }
+  return vec4f(uColor * uIntensity, a);
+`,
+};
 
 export function createVolumetricBeam(opts: VolumetricBeamOptions = {}): VolumetricBeamHandle {
   const length = positiveOr(opts.length, 10);
   const topRadius = Math.max(0.01, finiteOr(opts.topRadius, 0.15));
   const bottomRadius = positiveOr(opts.bottomRadius ?? opts.radius, 2.5);
   const radialSegments = Math.max(12, Math.round(positiveOr(opts.radialSegments, 32)));
-  const fallbackDepth = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-  fallbackDepth.needsUpdate = true;
+  const fallbackDepth = new THREE.DepthTexture(1, 1);
 
   const geometry = new THREE.CylinderGeometry(
     topRadius,
@@ -1278,8 +1132,8 @@ export function createVolumetricBeam(opts: VolumetricBeamOptions = {}): Volumetr
   );
   geometry.translate(0, -length * 0.5, 0);
 
-  const material = new THREE.ShaderMaterial({
-    name: "volumetric-beam",
+  const material = new WgslMaterial({
+    ...beamShader,
     uniforms: {
       uColor: { value: new THREE.Color(opts.color ?? "#fff4dc") },
       uIntensity: { value: Math.max(0, finiteOr(opts.intensity, 1.0)) },
@@ -1292,12 +1146,20 @@ export function createVolumetricBeam(opts: VolumetricBeamOptions = {}): Volumetr
       uCamNear: { value: positiveOr(opts.cameraNear, 0.1) },
       uCamFar: { value: positiveOr(opts.cameraFar, 500) },
     },
-    vertexShader: VOLUMETRIC_BEAM_VERTEX,
-    fragmentShader: VOLUMETRIC_BEAM_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    inputs: () => ({
+      vUv: uv(),
+      vNormalView: normalView,
+      viewDir: positionViewDirection,
+      vLinearDepth: positionView.z.negate(),
+      screenUV,
+    }),
+    settings: {
+      name: "volumetric-beam",
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    },
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -1448,84 +1310,55 @@ export interface CausticsPlaneOptions {
 
 export interface CausticsPlaneHandle {
   mesh: THREE.Mesh;
-  material: THREE.ShaderMaterial;
+  material: WgslMaterial;
   update: (t: number) => void;
   setIntensity: (v: number) => void;
   dispose: () => void;
 }
 
-const CAUSTICS_VERTEX = `
-  out vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
+const causticsShader = {
+  name: "causticsPlane",
+  uses: [water],
+  body: `
+  let fp = max(length(fwidth(vUv * uScale)), 1e-4);
+  let t = uTime * uSpeed;
+  let p1 = vUv * uScale + vec2f(t * 0.14, t * 0.11);
+  let p2 = vUv * (uScale * 1.37) + vec2f(-t * 0.12, t * 0.16);
+  let l1 = fsCausticLace(p1, t * 1.1, fp);
+  let l2 = fsCausticLace(p2, -t * 0.85, fp * 1.37);
+  let combined = saturate(0.55 * l1 + 0.45 * l2 + 0.35 * l1 * l2);
+  let caustic = pow(combined, max(uSharpness * 0.25, 0.5));
+  let r = length(vUv - 0.5) * 2.0;
+  let edgeFade = 1.0 - smoothstep(0.7, 1.0, r);
+  let a = saturate(caustic * edgeFade);
+  if (a < 0.001) { discard; }
+  return vec4f(uColor * uIntensity, a);
+`,
+};
 
-const CAUSTICS_FRAGMENT = `
-  uniform vec3 uColor;
-  uniform float uIntensity;
-  uniform float uScale;
-  uniform float uSpeed;
-  uniform float uSharpness;
-  uniform float uTime;
-  in vec2 vUv;
-  out vec4 fragColor;
-  float causticLace(vec2 p, float time, float footprint) {
-    vec2 q = p + 0.22 * vec2(sin(1.7 * p.y + time), cos(1.3 * p.x - 0.7 * time));
-    float f = sin(2.9 * q.x + q.y) + 0.80 * sin(2.6 * q.y - 1.2 * q.x);
-    float width = clamp(2.0 * footprint, 0.015, 0.30);
-    float line = 1.0 - smoothstep(0.055, 0.055 + width, abs(f));
-    return mix(line, 0.085, smoothstep(0.08, 0.32, footprint));
-  }
-  void main() {
-    float fp = max(length(fwidth(vUv * uScale)), 1e-4);
-    float t = uTime * uSpeed;
-    vec2 p1 = vUv * uScale + vec2(t * 0.14, t * 0.11);
-    vec2 p2 = vUv * (uScale * 1.37) + vec2(-t * 0.12, t * 0.16);
-    float l1 = causticLace(p1, t * 1.1, fp);
-    float l2 = causticLace(p2, -t * 0.85, fp * 1.37);
-    float combined = clamp(0.55 * l1 + 0.45 * l2 + 0.35 * l1 * l2, 0.0, 1.0);
-    float caustic = pow(combined, max(uSharpness * 0.25, 0.5));
-    float r = length(vUv - 0.5) * 2.0;
-    float edgeFade = 1.0 - smoothstep(0.7, 1.0, r);
-    float a = clamp(caustic * edgeFade, 0.0, 1.0);
-    if (a < 0.001) discard;
-    fragColor = vec4(uColor * uIntensity, a);
-  }
-`;
-
-const CAUSTICS_BEAMLET_FRAGMENT = `
-  uniform vec3 uColor;
-  uniform float uIntensity;
-  uniform float uScale;
-  uniform float uSpeed;
-  uniform float uSharpness;
-  uniform float uTime;
-  uniform sampler2D uBeamletMap;
-  in vec2 vUv;
-  out vec4 fragColor;
-  void main() {
-    float t = uTime * uSpeed;
-    vec2 base = vUv * (uScale * 0.16);
-    vec2 uvA = base + vec2(t * 0.031, t * 0.023);
-    vec2 uvB = base * 1.27 + vec2(-t * 0.027, t * 0.034) + vec2(0.37, 0.61);
-    vec4 sA = texture(uBeamletMap, uvA);
-    vec4 sB = texture(uBeamletMap, uvB);
-    vec2 warp = (sA.rg + sB.rg - 1.0) * 0.018;
-    vec4 wA = texture(uBeamletMap, uvA + warp);
-    vec4 wB = texture(uBeamletMap, uvB - warp);
-    float density = max(wA.b * wB.b * 2.2, 0.52 * (wA.b + wB.b));
-    float focalCusp = 0.85 * (wA.a + wB.a);
-    float combined = clamp(density + focalCusp, 0.0, 1.0);
-    float caustic = pow(max(combined, 1e-5), max(uSharpness * 0.2, 0.45));
-    float r = length(vUv - 0.5) * 2.0;
-    float edgeFade = 1.0 - smoothstep(0.7, 1.0, r);
-    float a = clamp(caustic * edgeFade, 0.0, 1.0);
-    if (a < 0.001) discard;
-    fragColor = vec4(uColor * uIntensity * (0.75 + 0.85 * focalCusp), a);
-  }
-`;
+const beamletCausticsShader = {
+  name: "beamletCaustics",
+  body: `
+  let t = uTime * uSpeed;
+  let base = vUv * (uScale * 0.16);
+  let uvA = base + vec2f(t * 0.031, t * 0.023);
+  let uvB = base * 1.27 + vec2f(-t * 0.027, t * 0.034) + vec2f(0.37, 0.61);
+  let sA = textureSample(uBeamletMap, uBeamletMapSampler, uvA);
+  let sB = textureSample(uBeamletMap, uBeamletMapSampler, uvB);
+  let warp = (sA.rg + sB.rg - 1.0) * 0.018;
+  let wA = textureSample(uBeamletMap, uBeamletMapSampler, uvA + warp);
+  let wB = textureSample(uBeamletMap, uBeamletMapSampler, uvB - warp);
+  let density = max(wA.b * wB.b * 2.2, 0.52 * (wA.b + wB.b));
+  let focalCusp = 0.85 * (wA.a + wB.a);
+  let combined = saturate(density + focalCusp);
+  let caustic = pow(max(combined, 1e-5), max(uSharpness * 0.2, 0.45));
+  let r = length(vUv - 0.5) * 2.0;
+  let edgeFade = 1.0 - smoothstep(0.7, 1.0, r);
+  let a = saturate(caustic * edgeFade);
+  if (a < 0.001) { discard; }
+  return vec4f(uColor * uIntensity * (0.75 + 0.85 * focalCusp), a);
+`,
+};
 
 export function createCausticsPlane(opts: CausticsPlaneOptions = {}): CausticsPlaneHandle {
   const [width, depth] = Array.isArray(opts.size)
@@ -1535,7 +1368,7 @@ export function createCausticsPlane(opts: CausticsPlaneOptions = {}): CausticsPl
         positiveOr(opts.size as number | undefined, 40),
       ];
   const hasBeamlet = opts.beamletMap != null;
-  const uniforms: Record<string, THREE.IUniform> = {
+  const uniforms: Record<string, { value: unknown }> = {
     uColor: { value: new THREE.Color(opts.color ?? "#7be8ff") },
     uIntensity: { value: Math.max(0, finiteOr(opts.intensity, 0.8)) },
     uScale: { value: positiveOr(opts.scale, 10) },
@@ -1548,16 +1381,17 @@ export function createCausticsPlane(opts: CausticsPlaneOptions = {}): CausticsPl
   }
 
   const geometry = new THREE.PlaneGeometry(width, depth);
-  const material = new THREE.ShaderMaterial({
-    name: hasBeamlet ? "caustics-plane-beamlet" : "caustics-plane",
-    glslVersion: THREE.GLSL3,
+  const material = new WgslMaterial({
+    ...(hasBeamlet ? beamletCausticsShader : causticsShader),
     uniforms,
-    vertexShader: CAUSTICS_VERTEX,
-    fragmentShader: hasBeamlet ? CAUSTICS_BEAMLET_FRAGMENT : CAUSTICS_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+    inputs: () => ({ vUv: uv() }),
+    settings: {
+      name: hasBeamlet ? "caustics-plane-beamlet" : "caustics-plane",
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+    },
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -1679,103 +1513,53 @@ export interface FlameOptions {
 
 export interface FlameHandle {
   mesh: THREE.Mesh;
-  material: THREE.ShaderMaterial;
+  material: WgslMaterial;
   update: (t: number) => void;
   setIntensity: (v: number) => void;
   dispose: () => void;
 }
 
-const FLAME_VERTEX = `
-  out vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+const flameShader = {
+  name: "flame",
+  uses: [color, noise],
+  functions: `
+fn fbm(p_in: vec2f) -> f32 {
+  var p = p_in;
+  const rot = mat2x2f(0.8, 0.6, -0.6, 0.8);
+  var sum = 0.0;
+  var amp = 0.5;
+  for (var i = 0; i < 4; i++) {
+    sum += amp * fsValueNoise2(p);
+    p = 2.03 * (rot * p) + vec2f(17.1, 31.7);
+    amp *= 0.5;
   }
-`;
-
-const FLAME_FRAGMENT = `
-  uniform vec3 uCoreColor;
-  uniform vec3 uMidColor;
-  uniform vec3 uTipColor;
-  uniform float uIntensity;
-  uniform float uSpeed;
-  uniform float uTurbulence;
-  uniform float uSeed;
-  uniform float uTime;
-  uniform float uBlackbody;
-  in vec2 vUv;
-  out vec4 fragColor;
-  uint pcgHash(uint v) {
-    uint state = v * 747796405u + 2891336453u;
-    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
+  return sum;
+}
+`,
+  body: `
+  let t = uTime * uSpeed;
+  let y = saturate(vUv.y);
+  let sway = (fbm(vec2f(y * 2.8 + uSeed, t * 0.65)) - 0.5) * uTurbulence * y;
+  let x = (vUv.x - 0.5) * 2.0 + sway;
+  let n = fbm(vec2f(vUv.x * 3.6 + uSeed, y * 4.2 - t));
+  let taper = mix(1.0, 0.12, pow(y, 1.15));
+  let dist = abs(x) / max(taper, 0.05);
+  let baseMask = smoothstep(0.0, 0.14, y) * (1.0 - smoothstep(0.25, 1.0, y));
+  let tongues = smoothstep(0.22, 0.85, (1.0 - dist) + (n - 0.45) * (0.65 + uTurbulence));
+  let shape = saturate(tongues * baseMask);
+  let core = saturate(smoothstep(0.45, 0.92, shape * (1.15 - y * 0.7)));
+  var col = mix(uTipColor, uMidColor, smoothstep(0.08, 0.55, shape));
+  col = mix(col, uCoreColor, core);
+  if (uBlackbody > 0.5) {
+    let kelvin = mix(1400.0, 5200.0, saturate(shape * 0.65 + core * 0.45));
+    col = fsBlackbody(kelvin);
   }
-  float hash12(vec2 p) {
-    uvec2 q = uvec2(ivec2(floor(p)));
-    return float(pcgHash(q.x + pcgHash(q.y)) >> 8u) * (1.0 / 16777216.0);
-  }
-  float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-    return mix(
-      mix(hash12(i), hash12(i + vec2(1.0, 0.0)), f.x),
-      mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), f.x),
-      f.y
-    );
-  }
-  float fbm(vec2 p) {
-    const mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-    float sum = 0.0;
-    float amp = 0.5;
-    for (int i = 0; i < 4; i++) {
-      sum += amp * noise(p);
-      p = 2.03 * (rot * p) + vec2(17.1, 31.7);
-      amp *= 0.5;
-    }
-    return sum;
-  }
-  vec3 blackbody(float kelvin) {
-    float T = clamp(kelvin, 1000.0, 15000.0);
-    float u = (0.860117757 + 1.54118254e-4 * T + 1.28641212e-7 * T * T)
-            / (1.0 + 8.42420235e-4 * T + 7.08145163e-7 * T * T);
-    float v = (0.317398726 + 4.22806245e-5 * T + 4.20481691e-8 * T * T)
-            / (1.0 - 2.89741816e-5 * T + 1.61456053e-7 * T * T);
-    float x = 3.0 * u / (2.0 * u - 8.0 * v + 4.0);
-    float y = 2.0 * v / (2.0 * u - 8.0 * v + 4.0);
-    vec3 xyz = vec3(x / y, 1.0, (1.0 - x - y) / y);
-    vec3 rgb = xyz * mat3(
-      3.2406, -1.5372, -0.4986,
-      -0.9689, 1.8758, 0.0415,
-      0.0557, -0.2040, 1.0570
-    );
-    rgb = max(rgb, 0.0);
-    return rgb / max(max(rgb.r, rgb.g), max(rgb.b, 1e-6));
-  }
-  void main() {
-    float t = uTime * uSpeed;
-    float y = clamp(vUv.y, 0.0, 1.0);
-    float sway = (fbm(vec2(y * 2.8 + uSeed, t * 0.65)) - 0.5) * uTurbulence * y;
-    float x = (vUv.x - 0.5) * 2.0 + sway;
-    float n = fbm(vec2(vUv.x * 3.6 + uSeed, y * 4.2 - t));
-    float taper = mix(1.0, 0.12, pow(y, 1.15));
-    float dist = abs(x) / max(taper, 0.05);
-    float baseMask = smoothstep(0.0, 0.14, y) * (1.0 - smoothstep(0.25, 1.0, y));
-    float tongues = smoothstep(0.22, 0.85, (1.0 - dist) + (n - 0.45) * (0.65 + uTurbulence));
-    float shape = clamp(tongues * baseMask, 0.0, 1.0);
-    float core = clamp(smoothstep(0.45, 0.92, shape * (1.15 - y * 0.7)), 0.0, 1.0);
-    vec3 col = mix(uTipColor, uMidColor, smoothstep(0.08, 0.55, shape));
-    col = mix(col, uCoreColor, core);
-    if (uBlackbody > 0.5) {
-      float kelvin = mix(1400.0, 5200.0, clamp(shape * 0.65 + core * 0.45, 0.0, 1.0));
-      col = blackbody(kelvin);
-    }
-    float flicker = 0.9 + 0.1 * sin(t * 2.3 + uSeed * 6.2831);
-    float a = clamp(shape, 0.0, 1.0);
-    if (a < 0.001) discard;
-    fragColor = vec4(col * uIntensity * flicker, a);
-  }
-`;
+  let flicker = 0.9 + 0.1 * sin(t * 2.3 + uSeed * 6.2831);
+  let a = saturate(shape);
+  if (a < 0.001) { discard; }
+  return vec4f(col * uIntensity * flicker, a);
+`,
+};
 
 function buildCrossedFlameGeometry(width: number, height: number): THREE.BufferGeometry {
   const planes = 3;
@@ -1838,9 +1622,8 @@ export function createFlame(opts: FlameOptions = {}): FlameHandle {
   const height = positiveOr(opts.height, preset.height);
   const geometry = buildCrossedFlameGeometry(width, height);
 
-  const material = new THREE.ShaderMaterial({
-    name: `flame-${presetName}`,
-    glslVersion: THREE.GLSL3,
+  const material = new WgslMaterial({
+    ...flameShader,
     uniforms: {
       uCoreColor: { value: new THREE.Color(opts.coreColor ?? preset.coreColor) },
       uMidColor: { value: new THREE.Color(opts.midColor ?? preset.midColor) },
@@ -1852,12 +1635,14 @@ export function createFlame(opts: FlameOptions = {}): FlameHandle {
       uTime: { value: 0 },
       uBlackbody: { value: opts.blackbody ? 1 : 0 },
     },
-    vertexShader: FLAME_VERTEX,
-    fragmentShader: FLAME_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    inputs: () => ({ vUv: uv() }),
+    settings: {
+      name: `flame-${presetName}`,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    },
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -2155,7 +1940,7 @@ export interface AnalyticWaterUniforms {
   uCausticsMode: { value: number };
   uBasinHalfSize: { value: THREE.Vector2 };
   uMeniscusMargin: { value: number };
-  uImpactRings: { value: THREE.Vector4[] };
+  uImpactRings: { array: THREE.Vector4[] };
   uImpactRingCount: { value: number };
   uRoughness: { value: number };
   uExtinction: { value: THREE.Vector3 };
@@ -2174,8 +1959,8 @@ export interface AnalyticWaterUniforms {
 }
 
 export interface AnalyticWaterHandle {
-  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.PlaneGeometry, WgslMaterial>;
+  material: WgslMaterial;
   uniforms: AnalyticWaterUniforms;
   setSun: (
     dir: readonly [number, number, number] | THREE.Vector3,
@@ -2189,419 +1974,236 @@ export interface AnalyticWaterHandle {
   dispose: () => void;
 }
 
-const ANALYTIC_WATER_GLSL_COMMON = `
-const float PI = 3.14159265359;
-const float TAU = 6.28318530718;
-const int MAX_WATER_WAVES = 12;
-
-uint pcgHash(uint v) {
-  uint state = v * 747796405u + 2891336453u;
-  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-  return (word >> 22u) ^ word;
+const waterOctaves = wgslLibrary(
+  `
+struct WaterOctave {
+  dir: vec2f,
+  shift: vec2f,
+  wavelength: f32,
+  amp: f32,
 }
 
-uvec3 pcg3d(uvec3 v) {
-  v = v * 1664525u + 1013904223u;
-  v.x += v.y * v.z;
-  v.y += v.z * v.x;
-  v.z += v.x * v.y;
-  v ^= v >> 16u;
-  v.x += v.y * v.z;
-  v.y += v.z * v.x;
-  v.z += v.x * v.y;
-  return v;
+fn waterOctave(i: i32, windAngle: f32, windSpread: f32, swellLength: f32, swellHeight: f32, chop: f32) -> WaterOctave {
+  let fi = f32(i);
+  let h = fsHash32(vec2f(fi, 17.0));
+  let spread = mix(0.28, 1.0, min(fi / 8.0, 1.0)) * windSpread;
+  let angle = windAngle + spread * (2.0 * h.x - 1.0);
+  return WaterOctave(
+    vec2f(cos(angle), sin(angle)),
+    vec2f(h.z * 23.17, h.x * 19.73),
+    max(swellLength * pow(0.74, fi) * mix(0.86, 1.14, h.y), 0.08),
+    swellHeight * pow(chop, fi),
+  );
 }
+`,
+  hash,
+);
 
-float uintToUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
-vec3 uintToUnit(uvec3 h) { return vec3(h >> 8u) * (1.0 / 16777216.0); }
-
-float hash12(vec2 p) {
-  uvec2 q = uvec2(ivec2(floor(p)));
-  return uintToUnit(pcgHash(q.x + pcgHash(q.y)));
-}
-
-vec3 hash32(vec2 p) {
-  ivec2 q = ivec2(floor(p));
-  return uintToUnit(pcg3d(uvec3(uint(q.x), uint(q.y), 0x9E37u)));
-}
-
-float waterDispersion(float k, float depth, float gravity) {
-  k = max(k, 0.0);
-  float e = exp(-2.0 * k * max(depth, 0.0));
-  return sqrt(max(gravity, 0.0) * k * (1.0 - e) / (1.0 + e));
-}
-
-void waterOctaveParams(int i, float windAngle, float windSpread, float swellLength, float swellHeight, float chop, out vec2 dir, out float wavelength, out float amp, out vec2 shift) {
-  float fi = float(i);
-  vec3 h = hash32(vec2(fi, 17.0));
-  float spread = mix(0.28, 1.0, min(fi / 8.0, 1.0)) * windSpread;
-  float angle = windAngle + spread * (2.0 * h.x - 1.0);
-  dir = vec2(cos(angle), sin(angle));
-  wavelength = max(swellLength * pow(0.74, fi) * mix(0.86, 1.14, h.y), 0.08);
-  amp = swellHeight * pow(chop, fi);
-  shift = vec2(h.z * 23.17, h.x * 19.73);
-}
-
-vec4 waterWaveD(vec2 xz, float time, vec2 direction, float wavelength, float amplitude, float depth, float footprint, out float keepOut) {
-  float dl = length(direction);
-  vec2 dir = dl > 1e-6 ? direction / dl : vec2(1.0, 0.0);
-  float lengthM = max(wavelength, 1e-4);
-  float k = TAU / lengthM;
-  float keep = smoothstep(2.0, 6.0, lengthM / max(footprint, 1e-6));
-  keepOut = keep;
-  float phase = k * dot(dir, xz) - waterDispersion(k, depth, 9.81) * time;
-  float h = amplitude * keep * sin(phase);
-  return vec4(h, amplitude * keep * k * cos(phase) * dir, -k * k * h);
-}
-`;
-
-const ANALYTIC_WATER_VERTEX = `
-${ANALYTIC_WATER_GLSL_COMMON}
-uniform float uTime;
-uniform float uDepth;
-uniform float uSwellLength;
-uniform float uSwellHeight;
-uniform float uChop;
-uniform float uWindAngle;
-uniform float uWindSpread;
-uniform int uWaveCount;
-uniform float uSpeed;
-uniform float uDisplace;
-uniform int uFlowMode;
-
-out vec3 vWorldPos;
-out float vBaseY;
-out vec2 vLocalXZ;
-
-void main() {
-  vLocalXZ = vec2(position.x, -position.y);
-  vec4 worldPos = modelMatrix * vec4(position, 1.0);
+const analyticWaterShader = {
+  name: "analyticWater",
+  uses: [noise, water, waterOctaves],
+  vertexShader: {
+    varyings: { vWorldPos: "vec3f", vBaseY: "f32", vLocalXZ: "vec2f" },
+    inputs: () => ({ projection: cameraProjectionMatrix, model: modelWorldMatrix, view: cameraViewMatrix, corner: positionGeometry }),
+    uses: [water, waterOctaves],
+    functions: `
+struct WaterOctave { dir: vec2f, shift: vec2f, wavelength: f32, amp: f32, }
+`,
+    body: `
+  vLocalXZ = vec2f(corner.x, -corner.y);
+  var worldPos = model * vec4f(corner, 1.0);
   vBaseY = worldPos.y;
   if (uDisplace > 0.5) {
-    float t = uTime * uSpeed;
-    vec2 flowDir = vec2(cos(uWindAngle), sin(uWindAngle));
-    vec2 evalXZ = worldPos.xz;
-    if (uFlowMode == 1) {
+    let t = uTime * uSpeed;
+    let flowDir = vec2f(cos(uWindAngle), sin(uWindAngle));
+    var evalXZ = worldPos.xz;
+    if (i32(uFlowMode) == 1) {
       evalXZ -= flowDir * (t * 1.85);
-    } else if (uFlowMode == 2) {
+    } else if (i32(uFlowMode) == 2) {
       evalXZ -= flowDir * (t * 4.8);
     }
-    float h = 0.0;
-    int count = min(uWaveCount, 8);
-    for (int i = 0; i < 8; i++) {
-      if (i >= count) break;
-      vec2 dir, shift;
-      float wl, amp, keep;
-      waterOctaveParams(i, uWindAngle, uWindSpread, uSwellLength, uSwellHeight, uChop, dir, wl, amp, shift);
-      h += waterWaveD(evalXZ + shift, t, dir, wl, amp, uDepth, 0.01, keep).x;
+    var h = 0.0;
+    let count = min(i32(uWaveCount), 8);
+    for (var i = 0; i < 8; i++) {
+      if (i >= count) { break; }
+      let o = waterOctave(i, uWindAngle, uWindSpread, uSwellLength, uSwellHeight, uChop);
+      h += fsWaterWaveD(evalXZ + o.shift, t, o.dir, o.wavelength, o.amp, uDepth, 0.01).x;
     }
     worldPos.y += h;
   }
   vWorldPos = worldPos.xyz;
-  gl_Position = projectionMatrix * viewMatrix * worldPos;
-}
-`;
+  clip = projection * view * worldPos;
+`,
+  },
+  functions: `
+struct WaterOctave { dir: vec2f, shift: vec2f, wavelength: f32, amp: f32, }
 
-const ANALYTIC_WATER_FRAGMENT = `
-${ANALYTIC_WATER_GLSL_COMMON}
-uniform float uTime;
-uniform float uDepth;
-uniform float uShoreY;
-uniform float uHasShore;
-uniform float uShoreDepth;
-uniform float uSwellLength;
-uniform float uSwellHeight;
-uniform float uChop;
-uniform float uWindAngle;
-uniform float uWindSpread;
-uniform int uWaveCount;
-uniform float uSpeed;
-uniform int uFlowMode;
-uniform int uCausticsMode;
-uniform vec2 uBasinHalfSize;
-uniform float uMeniscusMargin;
-uniform vec4 uImpactRings[${MAX_WATER_IMPACT_RINGS}];
-uniform int uImpactRingCount;
-uniform float uRoughness;
-uniform vec3 uExtinction;
-uniform vec3 uScatterColor;
-uniform vec3 uSeabedColor;
-uniform vec3 uCrestColor;
-uniform float uFoamAmount;
-uniform vec3 uFoamColor;
-uniform vec3 uSunDir;
-uniform vec3 uSunColor;
-uniform float uSunIntensity;
-uniform vec3 uSkyZenith;
-uniform vec3 uSkyHorizon;
-uniform float uOpacity;
+const TAU: f32 = 6.28318530718;
+const MAX_WATER_WAVES: i32 = 12;
 
-in vec3 vWorldPos;
-in float vBaseY;
-in vec2 vLocalXZ;
-out vec4 fragColor;
-
-vec2 quinticFade(vec2 f) { return f * f * f * (f * (f * 6.0 - 15.0) + 10.0); }
-
-vec2 latticeGradient(vec2 cell) {
-  float a = TAU * hash12(cell);
-  return vec2(cos(a), sin(a));
-}
-
-float gradientNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = quinticFade(f);
-  float va = dot(latticeGradient(i), f);
-  float vb = dot(latticeGradient(i + vec2(1.0, 0.0)), f - vec2(1.0, 0.0));
-  float vc = dot(latticeGradient(i + vec2(0.0, 1.0)), f - vec2(0.0, 1.0));
-  float vd = dot(latticeGradient(i + vec2(1.0, 1.0)), f - vec2(1.0, 1.0));
-  return mix(mix(va, vb, u.x), mix(vc, vd, u.x), u.y);
-}
-
-float fbmLod(vec2 p, int octaves, float footprint) {
-  const mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
-  float width = max(footprint, 0.0);
-  float sum = 0.0;
-  float amp = 1.0;
-  for (int i = 0; i < 6; i++) {
-    if (i >= octaves || width >= 0.5) break;
-    float keep = 1.0 - smoothstep(0.25, 0.5, width);
-    sum += amp * keep * gradientNoise(p);
-    p = 2.01 * (rot * p) + vec2(17.13, -3.71);
-    amp *= 0.5;
-    width *= 2.01;
-  }
-  return 1.4 * sum / (2.0 * (1.0 - exp2(-float(octaves))));
-}
-
-float fresnelDielectric(float cosIncident, float etaIncident, float etaTransmitted) {
-  float ci = clamp(abs(cosIncident), 0.0, 1.0);
-  float ei = max(etaIncident, 1e-6);
-  float et = max(etaTransmitted, 1e-6);
-  if (abs(ei - et) < 1e-7) return 0.0;
-  float sinT2 = (ei * ei) / (et * et) * max(0.0, 1.0 - ci * ci);
-  if (sinT2 >= 1.0) return 1.0;
-  float ct = sqrt(max(0.0, 1.0 - sinT2));
-  float rs = (ei * ci - et * ct) / max(ei * ci + et * ct, 1e-6);
-  float rp = (et * ci - ei * ct) / max(et * ci + ei * ct, 1e-6);
-  return clamp(0.5 * (rs * rs + rp * rp), 0.0, 1.0);
-}
-
-vec3 beerTransmittance(vec3 extinction, float pathLength) {
-  return exp(-max(extinction, vec3(0.0)) * max(pathLength, 0.0));
-}
-
-float causticLace(vec2 p, float time, float footprint) {
-  vec2 q = p + 0.22 * vec2(sin(1.7 * p.y + time), cos(1.3 * p.x - 0.7 * time));
-  float f = sin(2.9 * q.x + q.y) + 0.80 * sin(2.6 * q.y - 1.2 * q.x);
-  float width = clamp(2.0 * footprint, 0.015, 0.30);
-  float line = 1.0 - smoothstep(0.055, 0.055 + width, abs(f));
-  return mix(line, 0.085, smoothstep(0.08, 0.32, footprint));
-}
-
-struct WaterLensDeriv { vec2 slope; vec3 bend; };
-
-WaterLensDeriv fsWaterLensAt(vec2 p, float time, float depth, float footprint, float rippleStrength) {
-  vec2 q = p + 0.35 * sin(p.yx * vec2(0.9, 1.1) + 1.3 * sin(p * 0.5));
-  vec2 slope = vec2(0.0);
-  vec3 bend = vec3(0.0);
-  float pxPerM = 1.0 / max(footprint, 1e-4);
-  float slopeAmp = rippleStrength * sqrt(2.0 / 8.0) * smoothstep(0.0, 0.25, depth);
-  for (int i = 0; i < 8; i++) {
-    float wl = 0.14 * pow(18.0, (float(i) + 0.5) / 8.0);
-    float k = TAU / wl;
-    float turn = (fract(float(i) * 0.6180339887) - 0.5) * 2.8;
-    vec2 d = vec2(cos(turn) * 0.8 - sin(turn) * 0.6, sin(turn) * 0.8 + cos(turn) * 0.6);
-    float phase = k * dot(d, q) - sqrt(9.81 * k + 7.3e-5 * k * k * k) * time + float(i) * 2.4;
-    float seen = smoothstep(3.0, 9.0, wl * pxPerM);
-    slope += d * (slopeAmp * cos(phase) * seen);
-    bend -= vec3(d * d, d.x * d.y) * (slopeAmp * k * sin(phase) * seen);
-  }
-  return WaterLensDeriv(slope, bend);
-}
-
-float fsAnalyticCaustic(vec2 bedXZ, float depth, vec3 sunDir, float time, float footprint, float rippleStrength) {
-  vec2 across = sunDir.xz / 1.333;
-  vec2 above = bedXZ + across * inversesqrt(max(1.0 - dot(across, across), 0.05)) * depth;
-  float reach = min(depth, 1.5) * 0.25;
-  WaterLensDeriv w0 = fsWaterLensAt(above, time, depth, footprint, rippleStrength);
-  WaterLensDeriv w1 = fsWaterLensAt(above - w0.slope * reach, time, depth, footprint, rippleStrength);
-  vec2 squeeze = vec2(1.0) + w1.bend.xy * reach;
-  float crossT = w1.bend.z * reach;
-  return min(1.0 / max(abs(squeeze.x * squeeze.y - crossT * crossT), 0.1), 6.0);
-}
-
-float waterSolarGlint(vec3 n, vec3 v, vec3 l, float variation, float source) {
-  vec3 hv = v + l;
-  float hl = length(hv);
-  if (hl <= 1e-5) return 0.0;
-  vec3 h = hv / hl;
-  float nl = max(0.0, dot(n, l));
-  float nv = max(0.025, dot(n, v));
-  float nh = max(0.0, dot(n, h));
-  float a2 = source + min(0.006, 1.31 * max(variation, 0.0));
-  float d = 1.0 - nh * nh * (1.0 - a2);
-  float density = a2 / max(1e-9, d * d);
-  float distribution = nl * density * 0.5 / max(1e-4, nl * sqrt(nv * nv + a2) + nv * sqrt(nl * nl + a2));
-  float fres = fresnelDielectric(clamp(dot(h, v), 0.0, 1.0), 1.0, 1.333);
+fn waterSolarGlint(n: vec3f, v: vec3f, l: vec3f, variation: f32, source: f32) -> f32 {
+  let hv = v + l;
+  let hl = length(hv);
+  if (hl <= 1e-5) { return 0.0; }
+  let h = hv / hl;
+  let nl = max(0.0, dot(n, l));
+  let nv = max(0.025, dot(n, v));
+  let nh = max(0.0, dot(n, h));
+  let a2 = source + min(0.006, 1.31 * max(variation, 0.0));
+  let d = 1.0 - nh * nh * (1.0 - a2);
+  let density = a2 / max(1e-9, d * d);
+  let distribution = nl * density * 0.5 / max(1e-4, nl * sqrt(nv * nv + a2) + nv * sqrt(nl * nl + a2));
+  let fres = fsFresnelDielectric(saturate(dot(h, v)), 1.0, 1.333);
   return min(26.0, fres * distribution);
 }
 
-vec3 sampleSky(vec3 dir, vec3 sunDir, float roughness) {
-  float y = max(dir.y, 1e-5);
-  vec3 sky = mix(uSkyHorizon, uSkyZenith, pow(y, 0.55));
-  float mu = max(dot(dir, sunDir), 1e-5);
-  float aureole = (0.14 * pow(mu, 6.0) + 0.35 * pow(mu, 48.0)) * (1.0 - 0.65 * roughness);
-  vec3 avgSky = mix(uSkyHorizon, uSkyZenith, 0.38);
+fn sampleSky(dir: vec3f, sunDir: vec3f, roughness: f32) -> vec3f {
+  let y = max(dir.y, 1e-5);
+  let sky = mix(uSkyHorizon, uSkyZenith, pow(y, 0.55));
+  let mu = max(dot(dir, sunDir), 1e-5);
+  let aureole = (0.14 * pow(mu, 6.0) + 0.35 * pow(mu, 48.0)) * (1.0 - 0.65 * roughness);
+  let avgSky = mix(uSkyHorizon, uSkyZenith, 0.38);
   return mix(sky, avgSky, clamp(roughness * 0.85, 0.0, 0.85)) + uSunColor * uSunIntensity * 0.12 * aureole;
 }
-
-void main() {
-  vec2 fw = fwidth(vWorldPos.xz);
-  float footprint = max(length(fw), 1e-4);
-  float t = uTime * uSpeed;
-  vec2 flowDir = vec2(cos(uWindAngle), sin(uWindAngle));
-  vec2 evalXZ = vWorldPos.xz;
-  if (uFlowMode == 1) {
+`,
+  body: `
+  let fw = fwidth(vWorldPos.xz);
+  let footprint = max(length(fw), 1e-4);
+  let t = uTime * uSpeed;
+  let flowDir = vec2f(cos(uWindAngle), sin(uWindAngle));
+  var evalXZ = vWorldPos.xz;
+  if (i32(uFlowMode) == 1) {
     evalXZ -= flowDir * (t * 1.85);
-  } else if (uFlowMode == 2) {
+  } else if (i32(uFlowMode) == 2) {
     evalXZ -= flowDir * (t * 4.8);
   }
 
-  vec4 waveSum = vec4(0.0);
-  float lostSlope2 = 0.0;
-  float crestCurvature = 0.0;
-  float crestNorm = 0.0;
-  float heightSpan = 0.0;
-  int count = clamp(uWaveCount, 1, MAX_WATER_WAVES);
+  var waveSum = vec4f(0.0);
+  var lostSlope2 = 0.0;
+  var crestCurvature = 0.0;
+  var crestNorm = 0.0;
+  var heightSpan = 0.0;
+  let count = clamp(i32(uWaveCount), 1, MAX_WATER_WAVES);
 
-  for (int i = 0; i < MAX_WATER_WAVES; i++) {
-    if (i >= count) break;
-    vec2 dir, shift;
-    float wl, amp, keep;
-    waterOctaveParams(i, uWindAngle, uWindSpread, uSwellLength, uSwellHeight, uChop, dir, wl, amp, shift);
-    vec4 w = waterWaveD(evalXZ + shift, t, dir, wl, amp, uDepth, footprint, keep);
+  for (var i = 0; i < MAX_WATER_WAVES; i++) {
+    if (i >= count) { break; }
+    let o = waterOctave(i, uWindAngle, uWindSpread, uSwellLength, uSwellHeight, uChop);
+    let w = fsWaterWaveD(evalXZ + o.shift, t, o.dir, o.wavelength, o.amp, uDepth, footprint);
+    let keep = smoothstep(2.0, 6.0, o.wavelength / footprint);
     waveSum += w;
-    float k = TAU / wl;
-    float slopeRms = amp * k * 0.70710678;
+    let k = TAU / o.wavelength;
+    let slopeRms = o.amp * k * 0.70710678;
     lostSlope2 += (1.0 - keep) * slopeRms * slopeRms;
-    heightSpan += amp;
+    heightSpan += o.amp;
     if (i < 6) {
       crestCurvature += max(-w.w, 0.0);
-      crestNorm += amp * k * k;
+      crestNorm += o.amp * k * k;
     }
   }
 
-  float impactFoam = 0.0;
-  for (int ri = 0; ri < ${MAX_WATER_IMPACT_RINGS}; ri++) {
-    if (ri >= uImpactRingCount) break;
-    vec4 ring = uImpactRings[ri];
-    float age = uTime - ring.z;
-    if (age <= 0.0 || age > 5.0 || ring.w <= 0.0) continue;
-    vec2 dVec = vWorldPos.xz - ring.xy;
-    float dist = length(dVec);
-    float front = 2.2 * age;
-    float dRing = (dist - front) / max(0.45 + age * 0.4, 0.2);
-    float env = exp(-(dRing * dRing)) * exp(-age * 0.75);
-    float kr = TAU / max(0.55 + age * 0.22, 0.25);
-    float om = sqrt(9.81 * kr);
-    float ph = kr * dist - om * age;
-    float rAmp = ring.w * 0.08 * env;
+  var impactFoam = 0.0;
+  for (var ri = 0; ri < 8; ri++) {
+    if (ri >= i32(uImpactRingCount)) { break; }
+    let ring = uImpactRings[ri];
+    let age = uTime - ring.z;
+    if (age <= 0.0 || age > 5.0 || ring.w <= 0.0) { continue; }
+    let dVec = vWorldPos.xz - ring.xy;
+    let dist = length(dVec);
+    let front = 2.2 * age;
+    let dRing = (dist - front) / max(0.45 + age * 0.4, 0.2);
+    let env = exp(-(dRing * dRing)) * exp(-age * 0.75);
+    let kr = TAU / max(0.55 + age * 0.22, 0.25);
+    let om = sqrt(9.81 * kr);
+    let ph = kr * dist - om * age;
+    let rAmp = ring.w * 0.08 * env;
     waveSum.x += rAmp * sin(ph);
-    vec2 rDir = dist > 1e-4 ? dVec / dist : vec2(1.0, 0.0);
-    waveSum.yz += rAmp * kr * cos(ph) * rDir;
+    let rDir = select(vec2f(1.0, 0.0), dVec / dist, dist > 1e-4);
+    waveSum = vec4f(waveSum.x, waveSum.yz + rAmp * kr * cos(ph) * rDir, waveSum.w);
     impactFoam += env * clamp(ring.w * 0.45, 0.0, 0.85) * (0.5 + 0.5 * cos(ph));
   }
 
   if (uMeniscusMargin > 0.0) {
-    vec2 toLow = vLocalXZ + uBasinHalfSize;
-    vec2 toHigh = uBasinHalfSize - vLocalXZ;
-    float wallMargin = min(min(toLow.x, toHigh.x), min(toLow.y, toHigh.y));
+    let toLow = vLocalXZ + uBasinHalfSize;
+    let toHigh = uBasinHalfSize - vLocalXZ;
+    let wallMargin = min(min(toLow.x, toHigh.x), min(toLow.y, toHigh.y));
     if (wallMargin <= uMeniscusMargin) {
-      vec2 bend = (exp(-max(toHigh, vec2(0.0)) * 136.0) - exp(-max(toLow, vec2(0.0)) * 136.0)) * 0.28;
-      waveSum.yz += bend;
+      let bend = (exp(-max(toHigh, vec2f(0.0)) * 136.0) - exp(-max(toLow, vec2f(0.0)) * 136.0)) * 0.28;
+      waveSum = vec4f(waveSum.x, waveSum.yz + bend, waveSum.w);
     }
   }
 
-  vec3 n = normalize(vec3(-waveSum.y, 1.0, -waveSum.z));
-  if (!gl_FrontFacing) n = -n;
+  var n = normalize(vec3f(-waveSum.y, 1.0, -waveSum.z));
+  if (!frontFacing) { n = -n; }
 
-  vec3 rawV = isOrthographic
-    ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])
-    : (cameraPosition - vWorldPos);
-  vec3 v = length(rawV) > 1e-5 ? normalize(rawV) : vec3(0.0, 1.0, 0.0);
-  vec3 sunDir = normalize(uSunDir);
+  let rawV = eye.xyz - vWorldPos * eye.w;
+  let v = select(vec3f(0.0, 1.0, 0.0), normalize(rawV), length(rawV) > 1e-5);
+  let sunDir = normalize(uSunDir);
 
-  float baseAlpha = uRoughness * uRoughness;
-  float effAlpha = sqrt(baseAlpha * baseAlpha + 2.0 * lostSlope2);
-  float effRoughness = clamp(sqrt(effAlpha), 0.035, 0.92);
+  let baseAlpha = uRoughness * uRoughness;
+  let effAlpha = sqrt(baseAlpha * baseAlpha + 2.0 * lostSlope2);
+  let effRoughness = clamp(sqrt(effAlpha), 0.035, 0.92);
 
-  float NoV = max(dot(n, v), 1e-4);
-  float F = gl_FrontFacing
-    ? fresnelDielectric(NoV, 1.0, 1.333)
-    : fresnelDielectric(NoV, 1.333, 1.0);
+  let NoV = max(dot(n, v), 1e-4);
+  var F: f32;
+  if (frontFacing) { F = fsFresnelDielectric(NoV, 1.0, 1.333); } else { F = fsFresnelDielectric(NoV, 1.333, 1.0); }
 
-  vec3 reflDir = reflect(-v, n);
+  var reflDir = reflect(-v, n);
   reflDir.y = abs(reflDir.y);
-  vec3 skyRefl = sampleSky(reflDir, sunDir, effRoughness);
-  vec3 skyAmb = mix(uSkyHorizon, uSkyZenith, 0.45);
-  vec3 sunLight = uSunColor * uSunIntensity;
-  vec3 glint = sunLight * waterSolarGlint(n, v, sunDir, lostSlope2 + baseAlpha * baseAlpha, 0.000084);
+  let skyRefl = sampleSky(reflDir, sunDir, effRoughness);
+  let skyAmb = mix(uSkyHorizon, uSkyZenith, 0.45);
+  let sunLight = uSunColor * uSunIntensity;
+  let glint = sunLight * waterSolarGlint(n, v, sunDir, lostSlope2 + baseAlpha * baseAlpha, 0.000084);
 
-  vec3 refracted = refract(-v, n, gl_FrontFacing ? (1.0 / 1.333) : 1.333);
-  float refrCos = max(abs(refracted.y), 0.18);
-  float localDepth = uHasShore > 0.5
-    ? max(vBaseY + waveSum.x - uShoreY, 0.02)
-    : max(uDepth, 0.05);
-  float refractedPath = localDepth / refrCos;
-  vec3 T = beerTransmittance(uExtinction, refractedPath);
+  let refracted = refract(-v, n, select(1.333, 1.0 / 1.333, frontFacing));
+  let refrCos = max(abs(refracted.y), 0.18);
+  let localDepth = select(max(uDepth, 0.05), max(vBaseY + waveSum.x - uShoreY, 0.02), uHasShore > 0.5);
+  let refractedPath = localDepth / refrCos;
+  let T = fsBeerTransmittance(uExtinction, refractedPath);
 
-  float sunCos = max(sunDir.y, 0.14);
-  vec3 sunDownT = beerTransmittance(uExtinction, localDepth / sunCos);
-  float caustics = uCausticsMode == 1
-    ? clamp((fsAnalyticCaustic(vWorldPos.xz, localDepth, sunDir, t * 1.2, footprint, max(0.025, uChop * 0.05)) - 1.0) / 3.0, 0.0, 1.5)
-    : causticLace(vWorldPos.xz * 1.15, t * 1.2, footprint * 1.15);
-  float causticFade = exp(-localDepth * 0.35);
-  vec3 seabedLit = uSeabedColor * (sunLight * sunDownT * (0.65 + 0.85 * caustics * causticFade) + skyAmb * 0.45);
+  let sunCos = max(sunDir.y, 0.14);
+  let sunDownT = fsBeerTransmittance(uExtinction, localDepth / sunCos);
+  var caustics: f32;
+  if (i32(uCausticsMode) == 1) { caustics = clamp((fsAnalyticCaustic(vWorldPos.xz, localDepth, sunDir, t * 1.2, footprint, max(0.025, uChop * 0.05)) - 1.0) / 3.0, 0.0, 1.5); } else { caustics = fsCausticLace(vWorldPos.xz * 1.15, t * 1.2, footprint * 1.15); }
+  let causticFade = exp(-localDepth * 0.35);
+  let seabedLit = uSeabedColor * (sunLight * sunDownT * (0.65 + 0.85 * caustics * causticFade) + skyAmb * 0.45);
 
-  float backlit = pow(max(clamp(dot(-v, sunDir), 0.0, 1.0), 1e-5), 4.0);
-  float crestMask = smoothstep(0.15, 0.85, waveSum.x / max(heightSpan * 0.65, 0.02));
-  vec3 bodyScatter = uScatterColor * (skyAmb * 0.85 + sunLight * max(dot(n, sunDir), 0.0) * 0.4)
+  let backlit = pow(max(saturate(dot(-v, sunDir)), 1e-5), 4.0);
+  let crestMask = smoothstep(0.15, 0.85, waveSum.x / max(heightSpan * 0.65, 0.02));
+  let bodyScatter = uScatterColor * (skyAmb * 0.85 + sunLight * max(dot(n, sunDir), 0.0) * 0.4)
                    + uCrestColor * sunLight * backlit * crestMask * 0.65;
-  vec3 transmitted = seabedLit * T + bodyScatter * (1.0 - T);
+  let transmitted = seabedLit * T + bodyScatter * (1.0 - T);
 
-  float crestRatio = crestCurvature / max(crestNorm, 1e-4);
-  float foamNoise = 0.5 + 0.5 * fbmLod(vWorldPos.xz * 0.9 + vec2(0.0, t * 0.35), 4, footprint * 0.9);
-  float crestFoam = smoothstep(0.18, 0.52, crestRatio) * smoothstep(0.32, 0.72, foamNoise);
+  let crestRatio = crestCurvature / max(crestNorm, 1e-4);
+  let foamNoise = 0.5 + 0.5 * fsFbmLod(vWorldPos.xz * 0.9 + vec2f(0.0, t * 0.35), 4, footprint * 0.9);
+  let crestFoam = smoothstep(0.18, 0.52, crestRatio) * smoothstep(0.32, 0.72, foamNoise);
 
-  float shoreFoam = 0.0;
+  var shoreFoam = 0.0;
   if (uHasShore > 0.5) {
-    float shallow = 1.0 - smoothstep(0.03, max(uShoreDepth, 0.05), localDepth);
-    float shoreBreakup = 0.5 + 0.5 * fbmLod(vWorldPos.xz * 1.8 - vec2(t * 0.25, t * 0.4), 4, footprint * 1.8);
-    float shoreBand = 0.5 + 0.5 * sin(localDepth * 14.0 - t * 2.2 + shoreBreakup * 3.5);
+    let shallow = 1.0 - smoothstep(0.03, max(uShoreDepth, 0.05), localDepth);
+    let shoreBreakup = 0.5 + 0.5 * fsFbmLod(vWorldPos.xz * 1.8 - vec2f(t * 0.25, t * 0.4), 4, footprint * 1.8);
+    let shoreBand = 0.5 + 0.5 * sin(localDepth * 14.0 - t * 2.2 + shoreBreakup * 3.5);
     shoreFoam = shallow * smoothstep(0.2, 0.78, shoreBand * 0.65 + shoreBreakup * 0.55);
   }
 
-  float flowFoam = 0.0;
-  if (uFlowMode == 1) {
-    vec2 rUv = vec2(dot(evalXZ, flowDir) * 0.35, dot(evalXZ, vec2(-flowDir.y, flowDir.x)) * 2.1);
-    float streak = 0.5 + 0.5 * fbmLod(rUv, 4, footprint * 0.9);
+  var flowFoam = 0.0;
+  if (i32(uFlowMode) == 1) {
+    let rUv = vec2f(dot(evalXZ, flowDir) * 0.35, dot(evalXZ, vec2f(-flowDir.y, flowDir.x)) * 2.1);
+    let streak = 0.5 + 0.5 * fsFbmLod(rUv, 4, footprint * 0.9);
     flowFoam = smoothstep(0.62, 0.92, streak) * 0.45;
-  } else if (uFlowMode == 2) {
-    vec2 wUv = vec2(dot(evalXZ, flowDir) * 0.25, dot(evalXZ, vec2(-flowDir.y, flowDir.x)) * 3.4);
-    float cascade = 0.5 + 0.5 * fbmLod(wUv, 4, footprint * 1.1);
+  } else if (i32(uFlowMode) == 2) {
+    let wUv = vec2f(dot(evalXZ, flowDir) * 0.25, dot(evalXZ, vec2f(-flowDir.y, flowDir.x)) * 3.4);
+    let cascade = 0.5 + 0.5 * fsFbmLod(wUv, 4, footprint * 1.1);
     flowFoam = smoothstep(0.24, 0.75, cascade) * 0.85;
   }
 
-  float foam = clamp((crestFoam + shoreFoam + flowFoam + impactFoam) * uFoamAmount, 0.0, 1.0);
-  vec3 foamLit = uFoamColor * (sunLight * (max(dot(n, sunDir), 0.0) * 0.45 + 0.22 * backlit) + skyAmb * 0.75);
+  let foam = saturate((crestFoam + shoreFoam + flowFoam + impactFoam) * uFoamAmount);
+  let foamLit = uFoamColor * (sunLight * (max(dot(n, sunDir), 0.0) * 0.45 + 0.22 * backlit) + skyAmb * 0.75);
 
-  vec3 waterCol = skyRefl * F + transmitted * (1.0 - F) + glint;
-  vec3 finalCol = mix(waterCol, foamLit, foam);
-  fragColor = vec4(max(finalCol, vec3(0.0)), uOpacity);
-}
-`;
+  let waterCol = skyRefl * F + transmitted * (1.0 - F) + glint;
+  let finalCol = mix(waterCol, foamLit, foam);
+  return vec4f(max(finalCol, vec3f(0.0)), uOpacity);
+`,
+};
 
 function setNormalizedVec3(
   target: THREE.Vector3,
@@ -2668,7 +2270,7 @@ export function createAnalyticWater(opts: AnalyticWaterOptions = {}): AnalyticWa
   );
   let impactCursor = 0;
 
-  const uniforms: AnalyticWaterUniforms = {
+  const table = {
     uTime: { value: 0 },
     uDepth: { value: positiveOr(opts.depth, preset.depth) },
     uShoreY: { value: hasShore ? opts.shoreY! : 0 },
@@ -2703,17 +2305,19 @@ export function createAnalyticWater(opts: AnalyticWaterOptions = {}): AnalyticWa
     uDisplace: { value: displace ? 1 : 0 },
   };
 
-  const material = new THREE.ShaderMaterial({
-    name: `analytic-water-${presetName}`,
-    glslVersion: THREE.GLSL3,
-    uniforms: uniforms as unknown as Record<string, THREE.IUniform>,
-    vertexShader: ANALYTIC_WATER_VERTEX,
-    fragmentShader: ANALYTIC_WATER_FRAGMENT,
-    transparent: opacity < 1,
-    depthWrite: opts.depthWrite ?? opacity >= 1,
-    side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
-    fog: false,
+  const material = new WgslMaterial({
+    ...analyticWaterShader,
+    uniforms: table,
+    inputs: () => ({ eye: eyePoint() }),
+    settings: {
+      name: `analytic-water-${presetName}`,
+      transparent: opacity < 1,
+      depthWrite: opts.depthWrite ?? opacity >= 1,
+      side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+    },
   });
+
+  const uniforms = material.uniforms as unknown as AnalyticWaterUniforms;
 
   const geometry = new THREE.PlaneGeometry(width, depthSize, segments, segments);
   const mesh = new THREE.Mesh(geometry, material);
@@ -2799,134 +2403,97 @@ export interface RainGlassMaterialOptions {
 }
 
 export interface RainGlassMaterialHandle {
-  material: THREE.ShaderMaterial;
+  material: WgslMaterial;
   update: (t: number) => void;
   setIntensity: (v: number) => void;
   dispose: () => void;
 }
 
-const RAIN_GLASS_VERTEX = `
-out vec2 vUv;
-out vec3 vNormalWorld;
-out vec3 vWorldPos;
-void main() {
-  vUv = uv;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorldPos = wp.xyz;
-  vNormalWorld = normalize(transpose(inverse(mat3(modelMatrix))) * normal);
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}
-`;
-
-const RAIN_GLASS_FRAGMENT = `
-precision highp float;
-uniform vec3 uTint;
-uniform vec3 uReflectionColor;
-uniform sampler2D uBgTex;
-uniform float uHasBg;
-uniform float uDropDensity;
-uniform float uStreakDensity;
-uniform float uSpeed;
-uniform float uRefraction;
-uniform float uFresnelStrength;
-uniform float uOpacity;
-uniform float uIntensity;
-uniform float uTime;
-uniform float uSeed;
-
-in vec2 vUv;
-in vec3 vNormalWorld;
-in vec3 vWorldPos;
-out vec4 fragColor;
-
-uint pcgRain(uint v) {
-  uint state = v * 747796405u + 2891336453u;
-  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-  return (word >> 22u) ^ word;
+const rainGlassShader = {
+  name: "rainGlass",
+  uses: [hash],
+  functions: `
+fn hash22Rain(p: vec2f) -> vec2f {
+  let q = vec2u(vec2i(floor(p)));
+  let h1 = fsPcg1d(q.x + fsPcg1d(q.y + u32(i32(floor(uSeed * 97.0)))));
+  let h2 = fsPcg1d(h1 ^ 0x9e3779b9u);
+  return vec2f(f32(h1 >> 8u), f32(h2 >> 8u)) * (1.0 / 16777216.0);
 }
 
-vec2 hash22Rain(vec2 p) {
-  uvec2 q = uvec2(ivec2(floor(p)));
-  uint h1 = pcgRain(q.x + pcgRain(q.y + uint(int(floor(uSeed * 97.0)))));
-  uint h2 = pcgRain(h1 ^ 0x9e3779b9u);
-  return vec2(float(h1 >> 8u), float(h2 >> 8u)) * (1.0 / 16777216.0);
-}
-
-vec3 rainStreakLayer(vec2 uv, float scale, float t) {
-  vec2 aspect = vec2(2.0, 1.0);
-  vec2 st = uv * scale * aspect;
+fn rainStreakLayer(uv: vec2f, scale: f32, t: f32) -> vec3f {
+  let aspect = vec2f(2.0, 1.0);
+  var st = uv * scale * aspect;
   st.y += t * 0.28;
-  vec2 id = floor(st);
-  vec2 gv = fract(st) - 0.5;
-  vec2 h = hash22Rain(id);
-  float phase = t * (0.65 + 0.65 * h.x) + h.y * 6.28318;
-  float wiggle = sin(st.y * 6.28 + h.y * 12.0) * 0.12;
-  float dropY = -sin(phase + sin(phase + sin(phase) * 0.45)) * 0.42;
-  vec2 dropPos = vec2((h.x - 0.5) * 0.58 + wiggle, dropY);
-  vec2 d = (gv - dropPos) * aspect;
-  float dropDist = length(d);
-  float mainDrop = 1.0 - smoothstep(0.04, 0.24, dropDist);
-  vec2 trailPos = vec2((gv.x - dropPos.x) * aspect.x, (fract(gv.y * 8.0) - 0.5) * 0.18);
-  float trailMask = smoothstep(-0.02, 0.04, gv.y - dropPos.y) * (1.0 - smoothstep(dropPos.y, max(dropPos.y + 1e-4, 0.5), gv.y));
-  float trailDrop = (1.0 - smoothstep(0.02, 0.11, length(trailPos))) * trailMask * 0.65;
-  vec2 normalOff = d * mainDrop * 3.8 + trailPos * trailDrop * 2.2;
-  return vec3(normalOff, clamp(mainDrop + trailDrop, 0.0, 1.0));
+  let id = floor(st);
+  let gv = fract(st) - 0.5;
+  let h = hash22Rain(id);
+  let phase = t * (0.65 + 0.65 * h.x) + h.y * 6.28318;
+  let wiggle = sin(st.y * 6.28 + h.y * 12.0) * 0.12;
+  let dropY = -sin(phase + sin(phase + sin(phase) * 0.45)) * 0.42;
+  let dropPos = vec2f((h.x - 0.5) * 0.58 + wiggle, dropY);
+  let d = (gv - dropPos) * aspect;
+  let dropDist = length(d);
+  let mainDrop = 1.0 - smoothstep(0.04, 0.24, dropDist);
+  let trailPos = vec2f((gv.x - dropPos.x) * aspect.x, (fract(gv.y * 8.0) - 0.5) * 0.18);
+  let trailMask = smoothstep(-0.02, 0.04, gv.y - dropPos.y) * (1.0 - smoothstep(dropPos.y, max(dropPos.y + 1e-4, 0.5), gv.y));
+  let trailDrop = (1.0 - smoothstep(0.02, 0.11, length(trailPos))) * trailMask * 0.65;
+  let normalOff = d * mainDrop * 3.8 + trailPos * trailDrop * 2.2;
+  return vec3f(normalOff, saturate(mainDrop + trailDrop));
 }
 
-vec3 staticDropLayer(vec2 uv, float scale, float t) {
-  vec2 st = uv * scale;
-  vec2 id = floor(st);
-  vec2 gv = fract(st) - 0.5;
-  vec2 h = hash22Rain(id + vec2(43.0, 19.0));
-  vec2 off = (h - 0.5) * 0.6;
-  vec2 d = gv - off;
-  float life = fract(t * 0.18 + h.x);
-  float fade = smoothstep(0.0, 0.15, life) * (1.0 - smoothstep(0.75, 1.0, life));
-  float mask = (1.0 - smoothstep(0.03, 0.18, length(d))) * fade;
-  return vec3(d * mask * 3.2, mask);
+fn staticDropLayer(uv: vec2f, scale: f32, t: f32) -> vec3f {
+  let st = uv * scale;
+  let id = floor(st);
+  let gv = fract(st) - 0.5;
+  let h = hash22Rain(id + vec2f(43.0, 19.0));
+  let off = (h - 0.5) * 0.6;
+  let d = gv - off;
+  let life = fract(t * 0.18 + h.x);
+  let fade = smoothstep(0.0, 0.15, life) * (1.0 - smoothstep(0.75, 1.0, life));
+  let mask = (1.0 - smoothstep(0.03, 0.18, length(d))) * fade;
+  return vec3f(d * mask * 3.2, mask);
 }
+`,
+  body: `
+  let t = uTime * uSpeed;
+  let l1 = rainStreakLayer(vUv, uStreakDensity, t);
+  let l2 = rainStreakLayer(vUv + vec2f(0.37, 0.19), uStreakDensity * 1.45, t * 1.25);
+  let st = staticDropLayer(vUv, uDropDensity, t);
 
-void main() {
-  float t = uTime * uSpeed;
-  vec3 l1 = rainStreakLayer(vUv, uStreakDensity, t);
-  vec3 l2 = rainStreakLayer(vUv + vec2(0.37, 0.19), uStreakDensity * 1.45, t * 1.25);
-  vec3 st = staticDropLayer(vUv, uDropDensity, t);
+  let refractOff = (l1.xy + l2.xy * 0.75 + st.xy * 0.55) * uRefraction * uIntensity;
+  let wetness = saturate((l1.z + l2.z * 0.7 + st.z * 0.5) * uIntensity);
 
-  vec2 refractOff = (l1.xy + l2.xy * 0.75 + st.xy * 0.55) * uRefraction * uIntensity;
-  float wetness = clamp((l1.z + l2.z * 0.7 + st.z * 0.5) * uIntensity, 0.0, 1.0);
+  let viewDir = normalize(cameraPosition - vWorldPos);
+  let nW = normalize(vNormalWorld);
+  let upRef = select(vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(nW.y) > 0.99);
+  let tW = normalize(cross(upRef, nW));
+  let bW = cross(nW, tW);
+  let n = normalize(nW + (tW * refractOff.x + bW * refractOff.y) * 2.5);
+  let ndotv = saturate(abs(dot(n, viewDir)));
+  let fresnel = 0.04 + 0.96 * pow(max(1.0 - ndotv, 0.0), 5.0);
 
-  vec3 viewDir = normalize(cameraPosition - vWorldPos);
-  vec3 nW = normalize(vNormalWorld);
-  vec3 upRef = abs(nW.y) > 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-  vec3 tW = normalize(cross(upRef, nW));
-  vec3 bW = cross(nW, tW);
-  vec3 n = normalize(nW + (tW * refractOff.x + bW * refractOff.y) * 2.5);
-  float ndotv = clamp(abs(dot(n, viewDir)), 0.0, 1.0);
-  float fresnel = 0.04 + 0.96 * pow(max(1.0 - ndotv, 0.0), 5.0);
-
-  vec3 refractedCol = uTint;
+  var refractedCol = uTint;
   if (uHasBg > 0.5) {
-    refractedCol *= texture(uBgTex, clamp(vUv + refractOff, vec2(0.002), vec2(0.998))).rgb;
+    refractedCol *= textureSample(uBgTex, uBgTexSampler, clamp(vUv + refractOff, vec2f(0.002), vec2f(0.998))).rgb;
   } else {
-    float grad = clamp(vUv.y + refractOff.y * 2.0, 0.0, 1.0);
-    refractedCol *= mix(vec3(0.18, 0.24, 0.34), vec3(0.62, 0.74, 0.88), grad);
+    let grad = saturate(vUv.y + refractOff.y * 2.0);
+    refractedCol *= mix(vec3f(0.18, 0.24, 0.34), vec3f(0.62, 0.74, 0.88), grad);
   }
 
-  float glint = pow(max(dot(reflect(-viewDir, n), normalize(vec3(0.35, 0.82, 0.45))), 0.0), 42.0) * wetness;
-  vec3 col = mix(refractedCol, uReflectionColor, clamp(fresnel * uFresnelStrength, 0.0, 0.95))
+  let glint = pow(max(dot(reflect(-viewDir, n), normalize(vec3f(0.35, 0.82, 0.45))), 0.0), 42.0) * wetness;
+  let col = mix(refractedCol, uReflectionColor, clamp(fresnel * uFresnelStrength, 0.0, 0.95))
     + uReflectionColor * glint * 1.6;
-  float alpha = clamp(uOpacity + wetness * 0.32 + fresnel * 0.25, 0.0, 1.0);
-  fragColor = vec4(max(col, vec3(0.0)), alpha);
-}
-`;
+  let alpha = saturate(uOpacity + wetness * 0.32 + fresnel * 0.25);
+  return vec4f(max(col, vec3f(0.0)), alpha);
+`,
+};
 
 export function createRainGlassMaterial(opts: RainGlassMaterialOptions = {}): RainGlassMaterialHandle {
   const fallbackBg = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   fallbackBg.needsUpdate = true;
 
-  const material = new THREE.ShaderMaterial({
-    name: "rain-glass",
-    glslVersion: THREE.GLSL3,
+  const material = new WgslMaterial({
+    ...rainGlassShader,
     uniforms: {
       uTint: { value: new THREE.Color(opts.tint ?? "#d8e8f2") },
       uReflectionColor: { value: new THREE.Color(opts.reflectionColor ?? "#c8def0") },
@@ -2942,11 +2509,18 @@ export function createRainGlassMaterial(opts: RainGlassMaterialOptions = {}): Ra
       uTime: { value: 0 },
       uSeed: { value: finiteOr(opts.seed, 11.7) },
     },
-    vertexShader: RAIN_GLASS_VERTEX,
-    fragmentShader: RAIN_GLASS_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+    inputs: () => ({
+      vUv: uv(),
+      vNormalWorld: cameraWorldMatrix.transformDirection(modelNormalMatrix.mul(normalLocal)),
+      vWorldPos: positionWorld,
+      cameraPosition,
+    }),
+    settings: {
+      name: "rain-glass",
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    },
   });
 
   const update = (t: number): void => {

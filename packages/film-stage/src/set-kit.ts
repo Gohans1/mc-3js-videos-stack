@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+import { clipMaterial } from "./clip-planes";
 import { metreBox, toFloatAttributes } from "./assets";
 import { addMaterialHook } from "./material-hooks";
 import { mulberry32 } from "./random";
@@ -165,9 +166,7 @@ export function carveOut(root: THREE.Object3D, lot: THREE.Box3): number {
     delete nextUserData.shared;
     delete nextUserData.cached;
     copy.userData = nextUserData;
-    copy.clippingPlanes = planes;
-    copy.clipIntersection = true;
-    copy.clipShadows = true;
+    clipMaterial(copy, planes, { intersection: true });
     cloned.set(mat, copy);
     if (!mat.userData?.shared && !mat.userData?.cached) {
       replaced.add(mat);

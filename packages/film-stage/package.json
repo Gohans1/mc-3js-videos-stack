@@ -15,6 +15,7 @@
     "./lights": "./src/lights.ts",
     "./lights-meta": "./src/lights-meta.ts",
     "./lighting-craft": "./src/lighting-craft.ts",
+    "./clip-planes": "./src/clip-planes.ts",
     "./gobo": "./src/gobo.ts",
     "./bounce": "./src/bounce.ts",
     "./shadows": "./src/shadows.ts",
