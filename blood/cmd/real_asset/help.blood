@@ -7,7 +7,8 @@ const HELP: str = """
     Find and download photoreal assets into the film, with a license ledger. Run inside a film, or pass --film.
     Sources: Poly Haven (CC0 models, HDRIs, PBR textures; no key), ambientCG (CC0 materials, decals and leaf/foliage
     atlases; no key), Sketchfab (GLB; SKETCHFAB_API_TOKEN in the root .env.local), Fab (free Quixel Megascans scans,
-    glTF), Mixamo (character motions, FBX) and Unity Labs VFX flipbooks (CC0, get unity:<effect>). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
+    glTF), NVIDIA SimReady (2,595 GLBs in real metres, CC BY 4.0, many with parts that open; no key), Mixamo (character
+    motions, FBX) and Unity Labs VFX flipbooks (CC0, get unity:<effect>). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
     9334, profile ~/.agent-browser/profiles/assets), launched and closed for you; log in there once per machine.
     REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port, the profile and the Chrome executable.
 
@@ -24,6 +25,8 @@ const HELP: str = """
       bun run real-asset get sketchfab:7f9164e6018c4ec7a3585bbf6e6d70df --as hydrant
       bun run real-asset search "mossy rock" --source fab
       bun run real-asset get fab:<listing uid> --res 2k
+      bun run real-asset search "first aid kit" --source simready
+      bun run real-asset get simready:kitchenware_kettle_e01
       bun run real-asset search "drunk walk" --source mixamo
       bun run real-asset get mixamo:<uuid> --in-place
       bun run real-asset get unity:Explosion02HD
@@ -49,11 +52,13 @@ const HELP: str = """
     search <query>      Ranked matches with likes (Sketchfab), downloads (Poly Haven, ambientCG) or rating (Fab). Poly Haven matches id, name, tags and categories; ambientCG its own search (textures:
                         materials, decals, atlases); Sketchfab lists only downloadable
                         models under CC0 or CC BY by default (add --allow-share-alike for CC BY-SA; commercial use allowed); Fab lists free listings with a
-                        glTF download (only Quixel Megascans, the listings get can read); Mixamo (only with --source
+                        glTF download (only Quixel Megascans, the listings get can read); SimReady matches id, name and
+                        everyday words in the list of its set; Mixamo (only with --source
                         mixamo) lists motions and whether an in-place
                         version exists. Ids print as source:id.
                         Without a Sketchfab token a model search leaves Sketchfab out.
-    info <id>           License, author, real-world size, polycount and the resolutions on offer.
+    info <id>           License, author, real-world size, polycount and the resolutions on offer; for SimReady also
+                        the parts that move and how far (it shelves the model to read them).
     get <id> [<id>...]  Download into assets/public/<dir>/ and record source, author and license in <dir>/SOURCES.json.
                         Several ids share the flags (not --as); one that fails is listed at the end, the rest still come.
                         Poly Haven model: <dir>/<id>/<id>_<res>.gltf with its .bin and textures (load it with loadModel).
@@ -79,6 +84,9 @@ const HELP: str = """
                         Fab Standard License: the rendered video is fine, the raw files must never be committed or
                         shared, so get refuses a folder git does not ignore (films/ is ignored, templates/ is not). Without the shelf drive a
                         Fab get downloads the whole zip again.
+                        SimReady: <dir>/<id>.glb in real metres, already light (textures at most 1024 px, meshopt). get names the
+                        parts that move; createJoints(model).pose({ <part>: <degrees or metres> }) from film-stage/joints
+                        opens them. SOURCES.json credits NVIDIA and says codepawl converted the file. No --res.
                         Mixamo: motion/mixamo/<name>_<id8>.fbx, kept once in the vault's motion/mixamo with its ledger
                         (the travelling and the in-place version are separate files); move people with perform from
                         real-actor/perform, which plays a travelling clip along timed cues at its measured pace (a
@@ -95,11 +103,14 @@ const HELP: str = """
                         a JSON array of {"id": "<source>:<id>", "res"?: "1k", "inplace"?: true, "shareAlike"?: true}
                         ("shareAlike" lets a CC BY-SA Sketchfab model in, like --allow-share-alike; the same with
                         {source, id, resolution} works) or {"url", "to", "size"?} for a plain file at <shelf>/<to>.
+                        {"id": "simready:*"} is the whole SimReady set (3.2 GB, one fixed commit, every file checked against
+                        its hash; stops after 60 minutes, rerun to go on).
                         Mixamo clips go to the vault's motion/mixamo instead. Reruns skip what is already there at the
                         right size, so an interrupted stock resumes. get copies from the shelf when the file is there,
                         and shelves what it downloads; with that drive unplugged, get downloads straight into the film.
                         Every id stocked or fetched by get, and every Mixamo clip, is also added to the restore lists in
-                        scripts/real-asset/stock/ (shelf.json, fab.json, mixamo.json; commit them): bun run setup:real
+                        scripts/real-asset/stock/ (shelf.json, fab.json, mixamo.json; commit them; simready.json always
+                        names its whole set): bun run setup:real
                         rebuilds the shelf from them on a new machine and prints the Fab and Mixamo stock commands ({"url", "to"} files stay in files.json by hand;
                         a lower resolution never replaces a higher one there). A login error stops the run with Chrome
                         left open.
@@ -168,10 +179,10 @@ const HELP: str = """
                         --used keeps only what the film's code names, by the same rule as unused, then lists under
                         "may be used" the CC BY ones unused calls "cannot tell", each with why.
 
-    --source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo, unity or all (search, or shelf without all; search default all for
+    --source <s>        polyhaven, ambientcg, sketchfab, fab, simready, mixamo, unity or all (search, or shelf without all; search default all for
                         models and textures, polyhaven for HDRIs; all leaves Mixamo out).
     --type <t>          (alias --kind) model, hdri, texture or motion (search: default model, ambientcg -> texture, mixamo -> motion, with
-                        --type motion only for --source mixamo; shelf: default every type). Sketchfab has models only,
+                        --type motion only for --source mixamo; shelf: default every type). Sketchfab and SimReady have models only,
                         ambientCG textures only, Fab both (texture: Megascans surfaces, decals and atlases), Mixamo motion
                         clips only.
     -n <count>          (alias --limit) Results per source (search; default 8, at most 100), or rows (shelf; default 30, at most 10000).
@@ -186,7 +197,7 @@ const HELP: str = """
     --dir <dir>         Folder under assets/public, such as models/street (get; default models, hdri or textures by type).
     --allow-share-alike Include CC BY-SA Sketchfab models in search, and let get download one.
     --in-place          get a Mixamo clip that stays on the spot instead of travelling.
-    --slim              get a model lighter (Poly Haven, Sketchfab, Fab): weld, simplify within 0.1% of its size,
+    --slim              get a model lighter (Poly Haven, Sketchfab, Fab, SimReady): weld, simplify within 0.1% of its size,
                         textures to WebP at most 2048 px, meshopt-compressed (glTF-Transform); loadModel reads it.
                         The film copy changes and SOURCES.json "changes" says so; the shelf keeps the original.
     --used              credits only what the film's code names, by the same rule as unused.
@@ -216,7 +227,9 @@ const HELP: str = """
                         right), kept in motion/mixamo/_tools/pictures. With --json the output is {rows, sheets}.
     --json              Machine-readable output (search, info, get, stock, shelf, facts, parts, check, sun, credits).
 
-    The shelf holds Poly Haven, ambientCG, Sketchfab and free Megascans (ground cover, rocks, logs, rubble, food, doors),
+    The shelf holds Poly Haven, ambientCG, Sketchfab, free Megascans (ground cover, rocks, logs, rubble, food, doors),
+    SimReady (food, kitchenware, boxes, hand tools, car parts, medical and warehouse things; few furniture pieces, almost no
+    plants or buildings; textures stop at 1024 px, so an extreme close-up needs the original on its page)
     and the vault about 1,600 everyday Mixamo clips: bun run real-asset shelf <words> finds them offline
     before you search online.
     Load in code: film-stage/assets has loadModel (cached, a clone per call), pickPart (one named piece from a kit or slim

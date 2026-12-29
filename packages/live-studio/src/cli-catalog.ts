@@ -7396,7 +7396,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "setup:real",
     category: "setup",
     summary:
-      "Realistic assets on a new machine: chrome-headless-shell, optics/LUTs/glsl-studies, MPFB and its packs, plain files and the shelf from scripts/real-asset/stock, then reminds the Fab and Mixamo stock commands (logged-in accounts); resumable.",
+      "Realistic assets on a new machine: chrome-headless-shell, optics/LUTs/glsl-studies, MPFB and its packs, plain files, the shelf and the SimReady set from scripts/real-asset/stock, then reminds the Fab and Mixamo stock commands (logged-in accounts); resumable.",
     runner: "bun-script",
     target: "setup:real",
     cwdModes: ["root"],
@@ -7530,7 +7530,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "real-asset",
     category: "daily",
     summary:
-      "Search, inspect and download photoreal models, HDRIs and PBR textures (Poly Haven CC0, ambientCG CC0 materials/decals/atlases, Sketchfab CC0/BY/BY-SA via SKETCHFAB_API_TOKEN, free Fab Megascans) and Mixamo motions into the film with a SOURCES.json license ledger; Fab downloads and Mixamo drive a logged-in Chrome on CDP 9334.",
+      "Search, inspect and download photoreal models, HDRIs and PBR textures (Poly Haven CC0, ambientCG CC0 materials/decals/atlases, Sketchfab CC0/BY/BY-SA via SKETCHFAB_API_TOKEN, free Fab Megascans, NVIDIA SimReady CC BY 4.0 GLBs in real metres) and Mixamo motions into the film with a SOURCES.json license ledger; Fab downloads and Mixamo drive a logged-in Chrome on CDP 9334.",
     runner: "bun-script",
     target: "real-asset",
     cwdModes: ["root", "film"],
@@ -7594,6 +7594,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
               "ambientcg",
               "sketchfab",
               "fab",
+              "simready",
               "mixamo",
               "unity",
               "all",
@@ -7758,7 +7759,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             flag: "--source",
             label: "Source",
             type: "enum",
-            options: ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity"],
+            options: ["polyhaven", "ambientcg", "sketchfab", "fab", "simready", "mixamo", "unity"],
           },
           { key: "-n", flag: "-n", label: "Rows (1-10000)", type: "number" },
           {

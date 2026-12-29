@@ -1,0 +1,397 @@
+/// NVIDIA's SimReady models: everyday and workshop things in real metres, as the GLBs codepawl made
+/// of them. All of them come from one commit, and each file is checked against the hash it has there.
+namespace real_asset
+
+const SIMREADY_SET: str = "codepawl/simready-glb"
+const SIMREADY_COMMIT: str = "c8164c030c555b1fac02f4c4eebecb28e028d4d4"
+const SIMREADY_LICENSE: str = "CC BY 4.0"
+const SIMREADY_CHANGES: str = "converted from OpenUSD to GLB by codepawl (https://huggingface.co/datasets/codepawl/simready-glb), textures at most 1024 px"
+const SIMREADY_AT_ONCE: u64 = 8
+const SIMREADY_ROUND: u64 = 96
+const SIMREADY_MINUTES: u64 = 60
+
+/// What people call the things whose names say it in another way: a part of the id, and the words.
+const EVERYDAY: [(str, str); 30] = [
+    ("fauset", "faucet tap"), ("faucet", "tap"), ("trashCan", "garbage bin rubbish"), ("trashBin", "garbage bin trash can"), ("carFrame", "chassis car part")
+    ("bodyPart", "car part body panel"), ("interiorPart", "car part interior"), ("engineComponent", "car part engine"), ("suspension", "car part"), ("drivetrain", "car part")
+    ("brakeSystem", "car part"), ("coolingSystem", "car part"), ("exhaustSystem", "car part"), ("fuelSystem", "car part"), ("steeringSystem", "car part"), ("wheelAssembly", "car part")
+    ("instrument", "surgical medical tool"), ("IV_pole", "drip stand hospital"), ("Xray", "x-ray radiology hospital"), ("TV", "television"), ("handTruck", "dolly sack truck")
+    ("palletJack", "pallet truck"), ("ppe", "protective gear"), ("beverage_can", "soda can"), ("stationary_pastel", "crayon chalk stationery"), ("barSoap", "soap bar")
+    ("cutting_hobbyknife", "craft knife"), ("tShirt", "t-shirt"), ("washBasin", "sink"), ("pail", "bucket")
+]
+
+/// A file of the commit; `hash` is `sha256:..`, or `git:..` for the small ones kept outside LFS.
+@derive(std.Json)
+pub struct SimFile { bytes: u64, hash: str }
+
+@derive(std.Json)
+pub struct SimAsset {
+    name: str
+    model: SimFile
+    picture: SimFile
+    triangles: u64
+}
+
+/// A part that moves against another one; `kind` is `revolute`, `prismatic` and the like.
+pub struct Mover { part: str, kind: str, min: Option<f64>, max: Option<f64> }
+
+/// What a run over many models brought.
+pub struct SimRun { done: u64, failed: Vec<Missed> }
+
+priv fn simready_url(path: str) -> str { "https://huggingface.co/datasets/$SIMREADY_SET/resolve/$SIMREADY_COMMIT/$path" }
+
+priv fn simready_page(name: str) -> str { "https://huggingface.co/datasets/nvidia/simready-assets/tree/main/$name" }
+
+/// Where git's own hash of a file differs from a plain one: it starts with the kind and the length.
+priv fn git_hash(bytes: Vec<u8>) -> str {
+    let h = std.crypto.Sha1.new()
+    let head: Vec<u8> = std.bytes.of_str("blob ${bytes.len()}")
+    head.push(0)
+    h.update(head)
+    h.update(bytes)
+    std.enc.hex_str_in(h.finish(), .Lower)
+}
+
+/// Puts a file of the commit at `to` once its size and hash are right; whether it was missing.
+priv fn bring_checked(url: str, to: str, file: SimFile) -> bool
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    if has_size(to, .Some(file.bytes)) { return false }
+    let raw = web.beside(to, ".unchecked") catch { e => fail unread(e) }
+    defer files.remove_quiet(raw)
+    fetch(url, raw, .Some(file.bytes))?
+    let bytes = std.sys.Fs.read(raw) catch { e => fail unread(e) }
+    let found = if file.hash.starts_with("git:") { "git:${git_hash(bytes)}" } else { "sha256:${files.sha256(bytes)}" }
+    if found != file.hash { fail broken("$url is not the file its commit names: got $found, expected ${file.hash}") }
+    files.rename(raw, to) catch { e => fail unread(e) }
+    true
+}
+
+/// The list of the commit, kept beside the models, or with the temporary files while the shelf is away.
+priv fn simready_index(d: Desk) -> Vec<SimAsset>
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let dir = if is_there(d.v.external) { js.path.join(d.shelf, "simready") } else { js.path.join(std.sys.temp_dir(), "real-asset-simready") }
+    let path = js.path.join(dir, "index-${SIMREADY_COMMIT[..8]}.json")
+    if is_there(path) {
+        let text: Option<str> = try { .Some(files.read(path)?) } catch { std.Malformed { .. } => .None, std.sys.IoError { kind, path: at } => fail unread(std.sys.io(kind, at)) }
+        if text is .Some(list) { if (try std.json.decode<Vec<SimAsset>>(list)) is .Ok(all) { return all } }
+    }
+    let held = simready_files(ask_site("https://huggingface.co/api/datasets/$SIMREADY_SET/revision/$SIMREADY_COMMIT?blobs=true", [], "")?)
+    let .Some(book) = held.lookup("manifest.jsonl") else { fail broken("$SIMREADY_SET has no manifest.jsonl at $SIMREADY_COMMIT") }
+    let manifest = js.path.join(dir, "manifest-${SIMREADY_COMMIT[..8]}.jsonl")
+    let _ = bring_checked(simready_url("manifest.jsonl"), manifest, book)?
+    let text = files.read(manifest) catch { std.Malformed { .. } => fail broken("$manifest is not UTF-8"), std.sys.IoError { kind, path: at } => fail unread(std.sys.io(kind, at)) }
+    let all = simready_assets(text, held)
+    if all.is_empty() { fail broken("$manifest names no model") }
+    files.write(path, std.json.encode(all)) catch { e => fail unread(e) }
+    files.remove_quiet(manifest)
+    all
+}
+
+/// The files a revision holds, by path.
+priv fn simready_files(revision: std.json.Value) -> Map<str, SimFile> {
+    let out: Map<str, SimFile> = Map.new()
+    for one in js.json.list(js.json.get(revision, "siblings")) {
+        let bytes = js.json.whole(one, "size") ?? 0
+        let hash = if js.json.str(js.json.get(one, "lfs"), "sha256") is .Some(sha) { "sha256:$sha" } else { "git:${js.json.str(one, "blobId") ?? ""}" }
+        out.insert(js.json.str(one, "rfilename") ?? "", SimFile { bytes, hash })
+    }
+    out
+}
+
+/// The models of the manifest whose files the commit holds, and whose licence is the one we credit.
+/// Its `bounds` are not taken: they give an IV pole of 1.80 m as 2.20 m. The file is measured instead.
+priv fn simready_assets(manifest: str, held: Map<str, SimFile>) -> Vec<SimAsset> {
+    let out: Vec<SimAsset> = []
+    for line in manifest.lines() {
+        let row = std.json.Value.parse(line) ?? std.json.Value.Null
+        let name = js.json.str(row, "asset") ?? ""
+        if !is_safe(name) || js.json.str(row, "license") != Option.Some("CC-BY-4.0") { continue }
+        let .Some(model) = held.lookup("glb/$name.glb") else { continue }
+        let .Some(picture) = held.lookup("thumbs/$name.webp") else { continue }
+        out.push(SimAsset { name, model, picture, triangles: js.json.whole(js.json.get(row, "optimized"), "triangles") ?? 0 })
+    }
+    out
+}
+
+priv fn simready_asset(d: Desk, name: str) -> SimAsset
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    for one in simready_index(d)? { if one.name == name { return one.clone() } }
+    fail wrong("SimReady has no $name: bun run real-asset search <words> --source simready")
+}
+
+/// `kitchenware_kettle_e01` as `Kitchenware Kettle E01`.
+priv fn simready_title(name: str) -> str {
+    std.text.join(["${std.text.upper(word[..1])}${word[1..]}" for word in words_of(name)], " ")
+}
+
+/// The first word of the name, which sorts the set: `Hand Tool`.
+priv fn simready_category(name: str) -> str { simready_title(name.split("_")[0]) }
+
+/// `switch01` as `switch`.
+priv fn unnumbered(word: str) -> str {
+    let end = word.len()
+    while end > 0 && std.text.is_ascii_digit(word.byte(end - 1)) { end -= 1 }
+    word[..end].clone()
+}
+
+/// The words a model is found by beside its name: compounds written together, everyday words, and
+/// what moves.
+priv fn simready_tags(name: str, movers: Vec<Mover>) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in name.split("_") { if words_of(part).len() > 1 { out.push(std.text.lower(part)) } }
+    let low = "_${std.text.lower(name)}_"
+    for (key, words) in EVERYDAY { if low.contains("_${std.text.lower(key)}_") { out.push(words.clone()) } }
+    if !movers.is_empty() {
+        out.push("moving parts")
+        // `sm_kitchenware_kettle_e01_switch_obj_00` says no more than `switch`.
+        let known = words_of(name)
+        for word in ["sm", "obj"] { known.push(word.clone()) }
+        for one in movers {
+            let words = [unnumbered(word) for word in words_of(one.part) if !known.contains(word)]
+            words.retain { word => word.len() > 1 }
+            let text = std.text.join(words, " ")
+            if !text.is_empty() && !out.contains(text) { out.push(text) }
+        }
+    }
+    out
+}
+
+/// `0.18 x 0.23 x 0.25 m (width x depth x height)`; millimetres too for what is thin.
+priv fn simready_size(doc: std.json.Value) -> Option<str> {
+    let .Some(bounds) = glb.bounds_of(doc) else { return .None }
+    let sides = [bounds.size[k] for k in [0u64, 2, 1]]
+    let places: u64 = if sides.any({ side => side < 0.1 }) { 3 } else { 2 }
+    .Some("${std.text.join([js.fixed(side, places) for side in sides], " x ")} m (width x depth x height)")
+}
+
+/// The parts of a model that move, under the names three.js gives them. A `fixed` joint only holds.
+priv fn movers_of(doc: std.json.Value) -> Vec<Mover> {
+    let out: Vec<Mover> = []
+    for node in js.json.list(js.json.get(doc, "nodes")) {
+        for joint in js.json.list(js.json.get(js.json.get(node, "extras"), "joints")) {
+            let kind = js.json.str(joint, "type") ?? "fixed"
+            let part = three_name(js.json.str(node, "name") ?? "")
+            if kind == "fixed" || out.any({ one => one.part == part }) { continue }
+            out.push(Mover { part, kind, min: js.json.number(joint, "min"), max: js.json.number(joint, "max") })
+        }
+    }
+    out
+}
+
+/// `door_01 turns 0 to 90 degrees`.
+pub fn Mover.text(m: Mover) -> str {
+    let slides = m.kind == "prismatic"
+    let verb = if slides { "slides" } else if m.kind == "revolute" { "turns" } else { "moves (${m.kind})" }
+    let .Some(low) = m.min else { return "${m.part} $verb freely" }
+    let .Some(high) = m.max else { return "${m.part} $verb freely" }
+    let places: u64 = if slides { 3 } else { 0 }
+    "${m.part} $verb ${short(low, places)} to ${short(high, places)} ${if slides { "m" } else { "degrees" }}"
+}
+
+/// The first parts that move, and how many more there are.
+priv fn mover_lines(movers: Vec<Mover>, most: u64) -> Vec<str> {
+    let out = [movers[i].text() for i in 0..std.num.min(most, movers.len())]
+    if movers.len() > most { out.push("and ${movers.len() - most} more (bun run real-asset parts lists every part)") }
+    out
+}
+
+/// Materials that let light through in the original (`m_trans__glass__clean_a01`) and that the
+/// conversion left solid.
+priv fn clouded_of(doc: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    for one in js.json.list(js.json.get(doc, "materials")) {
+        let name = js.json.str(one, "name") ?? ""
+        let is_clear = js.json.has(js.json.get(one, "extensions"), "KHR_materials_transmission") || js.json.get(one, "alphaMode") is .Str { .. }
+        if name.split("__")[0].contains("trans") && !is_clear { out.push(name) }
+    }
+    out
+}
+
+/// The entry for the shelf's catalogue; `path` is where the model lies.
+priv fn simready_entry(a: SimAsset, path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let doc = gltf_doc(path)?
+    let movers = movers_of(doc)
+    let o = std.json.object()
+    o.push("id", .Str("simready:${a.name}"))
+    o.push("name", .Str(simready_title(a.name)))
+    o.push("type", .Str("model"))
+    o.push("categories", texts([simready_category(a.name)]))
+    o.push("tags", texts(simready_tags(a.name, movers)))
+    if simready_size(doc) is .Some(size) { o.push("size", .Str(size)) }
+    o.push("polycount", number_value(a.triangles.to_f64()))
+    if !movers.is_empty() { o.push("movingParts", number_value(movers.len().to_f64())) }
+    o.push("license", .Str(SIMREADY_LICENSE))
+    o.push("licenseUrl", .Str("https://creativecommons.org/licenses/by/4.0/"))
+    o.push("author", .Str("NVIDIA"))
+    o.push("url", .Str(simready_page(a.name)))
+    o.push("files", texts(["simready/${a.name}.glb"]))
+    o.push("MB", number_value(megabytes(a.model.bytes)))
+    o.finish()
+}
+
+/// Brings one model and its picture onto the shelf; its entry.
+priv fn shelve_simready(shelf: str, a: SimAsset) -> std.json.Value
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let path = js.path.join(shelf, "simready/${a.name}.glb")
+    let _ = bring_checked(simready_url("glb/${a.name}.glb"), path, a.model)?
+    let _ = bring_checked(simready_url("thumbs/${a.name}.webp"), js.path.join(shelf, "_pictures/${sheets.file_name("simready:${a.name}")}.webp"), a.picture)?
+    simready_entry(a, path)?
+}
+
+/// `all` with `entries` in it, each in the place it had; `None` when that changes nothing.
+priv fn with_entries(all: std.json.Value, entries: Vec<std.json.Value>) -> Option<std.json.Value> {
+    let rows = js.json.entries(all)
+    let at: Map<str, u64> = Map.new()
+    for i in 0..rows.len() { at.insert(rows[i].0.clone(), i) }
+    let is_new = false
+    for entry in entries {
+        let id = js.json.str(entry, "id") ?? ""
+        if at.lookup(id) is .Some(i) {
+            if (js.stringify(rows[i].1, 0) ?? "") == (js.stringify(entry, 0) ?? "") { continue }
+            rows[i].1 = entry.clone()
+        } else { at.insert(id.clone(), rows.len()); rows.push((id, entry.clone())) }
+        is_new = true
+    }
+    if !is_new { return .None }
+    let o = std.json.object()
+    for (id, entry) in rows { o.push(id, entry) }
+    .Some(o.finish())
+}
+
+/// Shelves the models a list names, `simready:*` for every one, and catalogues them a round at a time,
+/// so that a run cut short keeps what it brought.
+priv fn stock_simready(a: Asked, d: Desk, ids: Vec<str>, deadline: u64) -> SimRun
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let run = SimRun { done: 0, failed: [] }
+    if ids.is_empty() { return run }
+    let index = simready_index(d)?
+    let todo: Vec<SimAsset> = if ids.contains("simready:*") { index } else {
+        let wanted: Set<str> = Set.new()
+        for id in ids { wanted.insert(id.clone()) }
+        let named = [one.clone() for one in index if wanted.remove("simready:${one.name}")]
+        for id in wanted.items_view() { run.failed.push(Missed { id: id.clone(), why: "SimReady has no such model" }) }
+        named
+    }
+    let shelf = d.shelf.clone()
+    let at: u64 = 0
+    while at < todo.len() {
+        if std.sys.Clock.now() >= deadline {
+            run.failed.push(Missed { id: "simready:*", why: "stopped after $SIMREADY_MINUTES minutes with ${todo.len() - at} models left: run the same command again to go on" })
+            break
+        }
+        let from = at
+        let got = std.tasks.for_n_bounded<std.Result<std.json.Value, args.Halt>>(std.num.min(SIMREADY_ROUND, todo.len() - from), SIMREADY_AT_ONCE) { i => try shelve_simready(shelf, todo[from + i]) }
+        let entries: Vec<std.json.Value> = []
+        for i in 0..got.len() {
+            match got[i] {
+                .Ok(entry) => entries.push(entry.clone()),
+                .Err(h) => run.failed.push(Missed { id: "simready:${todo[from + i].name}", why: h.err.trim() }),
+            }
+        }
+        if with_entries(catalog_of(d)?, entries) is .Some(next) { files.write(js.path.join(d.shelf, "catalog.json"), json(next)) catch { e => fail unread(e) } }
+        at += got.len()
+        run.done += entries.len()
+        progress(a, "simready [$at/${todo.len()}]")?
+    }
+    run
+}
+
+/// Models of the set that have the words, from its list: nothing is downloaded but that.
+priv fn search_simready(d: Desk, query: str, n: u64) -> Vec<std.json.Value>
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let terms = words_of(query)
+    let all = simready_index(d)?
+    let held = read_book(js.path.join(d.shelf, "catalog.json"))?
+    let found: Vec<(u64, u64)> = []
+    for i in 0..all.len() {
+        let name = words_of(simready_title(all[i].name))
+        let words = name.clone()
+        for tag in simready_tags(all[i].name, []) { for word in words_of(tag) { words.push(word.clone()) } }
+        let score = Words { all: words, name }.score(terms)
+        if score > 0 { found.push((i, score)) }
+    }
+    found.sort_by { (a: (u64, u64), b: (u64, u64)) -> std.Ordering => b.1.cmp(a.1) }
+    let out: Vec<std.json.Value> = []
+    for k in 0..std.num.min(n, found.len()) {
+        let a = all[found[k].0].clone()
+        let r = row_of("simready:${a.name}")
+        r.text("name", .Some(simready_title(a.name)))
+        r.text("type", .Some("model"))
+        r.text("license", .Some(SIMREADY_LICENSE))
+        r.text("author", .Some("NVIDIA"))
+        r.take("size", js.json.get(held, "simready:${a.name}"), "size")
+        r.data = js.json.set(r.data, "polycount", number_value(a.triangles.to_f64()))
+        r.data = js.json.set(r.data, "glbMB", number_value(megabytes(a.model.bytes)))
+        r.text("thumb", .Some(simready_url("thumbs/${a.name}.webp")))
+        out.push(r.data)
+    }
+    out
+}
+
+/// What is known of a model; the parts that move are read from its file, which goes on the shelf.
+priv fn simready_info(d: Desk, target: str, name: str) -> Told
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let held = js.json.get(read_book(js.path.join(d.shelf, "catalog.json"))?, target)
+    let e = if is_ready(d, held, .None) { held } else if is_there(d.v.external) {
+        let made = shelve_simready(d.shelf, simready_asset(d, name)?)?
+        save_entry(d, made)?
+        made
+    } else { fail wrong("$target is not on the shelf, and ${d.v.external} is away: bun run real-asset get $target downloads it into the film") }
+    let r = row_of(target)
+    for key in ["name", "type", "license", "author", "categories", "tags", "size", "polycount"] { r.take(key, e, key) }
+    r.text("textures", .Some("at most 1024 px; the original on the page has up to 4096"))
+    let doc = gltf_doc(js.path.join(d.shelf, "simready/$name.glb"))?
+    let movers = movers_of(doc)
+    if !movers.is_empty() { r.list("movingParts", mover_lines(movers, 24)) }
+    let clouded = clouded_of(doc)
+    if !clouded.is_empty() { r.list("solidGlass", clouded) }
+    for key in ["MB", "url"] { r.take(key, e, key) }
+    r.text("changes", .Some(SIMREADY_CHANGES))
+    Told { info: r, get: .Some(target.clone()) }
+}
+
+priv fn get_simready(d: Desk, name: str, wish: Wish, held: std.json.Value) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let folder = folder_name(wish.dir, "models")?
+    let dir = js.path.join(js.path.join(wish.film, "assets/public"), folder)
+    let file = "${asset_name(wish.name, name)?}.glb"
+    let load_path = "$folder/$file"
+    check_slot(dir, file, load_path, simready_page(name))?
+    let to = js.path.join(dir, file)
+    let on_shelf = js.path.join(d.shelf, "simready/$name.glb")
+    let is_held = is_ready(d, held, .None)
+    let came = false
+    let entry = if is_held { held.clone() } else {
+        let a = simready_asset(d, name)?
+        if is_there(d.v.external) { shelve_simready(d.shelf, a)? } else {
+            came = bring_checked(simready_url("glb/$name.glb"), to, a.model)?
+            simready_entry(a, to)?
+        }
+    }
+    if is_there(on_shelf) { came = copy_missing(on_shelf, to)? }
+    let title = js.json.str(entry, "name") ?? name
+    let row = std.json.object()
+    row.push("title", .Str(title.clone()))
+    for key in ["author", "url", "license", "licenseUrl", "size"] { row.push(key, js.json.get(entry, key)) }
+    row.push("changes", .Str(SIMREADY_CHANGES))
+    write_row(dir, file, row.finish())?
+    let size = js.json.str(entry, "size") ?? ""
+    let notes: Vec<str> = ["real size: $size; the file is in metres, so keep its scale"]
+    let doc = gltf_doc(to)?
+    let movers = movers_of(doc)
+    let next = "in src/world.ts, const model = await loadModel(\"$load_path\", \"$title\") (film-stage/assets) comes in real metres"
+    if !movers.is_empty() {
+        notes.push("moving parts: ${std.text.join(mover_lines(movers, 12), ", ")}")
+        next.push("; createJoints(model).pose({ <part>: <degrees or metres> }) (film-stage/joints) moves its parts")
+    }
+    let clouded = clouded_of(doc)
+    if !clouded.is_empty() {
+        notes.push("solid here, glass or clear plastic in the original: ${std.text.join(clouded, ", ")}; where the camera must see through, put clearGlass() (film-stage/surfaces) on the meshes with that material")
+    }
+    notes.push("textures stop at 1024 px: for an extreme close-up take the original from ${simready_page(name)}")
+    notes.push("credit needed: bun run real-asset credits prints the line for the video description")
+    Got {
+        id: "simready:$name", kind: "model", license: SIMREADY_LICENSE, came, notes, next, load_path, entry: if is_held { .None } else { .Some(entry.clone()) }
+        files: ["assets/public/$load_path (${js.fixed(size_of_file(to)?.to_f64() / 1000000.0, 1)} MB, ${js.json.text(entry, "polycount")} faces)"]
+    }
+}

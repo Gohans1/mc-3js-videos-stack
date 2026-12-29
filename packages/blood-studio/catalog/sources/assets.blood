@@ -8,7 +8,7 @@ impl catalog.Source for catalog.Shelf {
     fn name() -> str { "shelf" }
 
     fn inputs() -> Vec<catalog.Input> {
-        [catalog.read("{external}/real/catalog.json"), catalog.list("{external}/real/_pictures/*.jpg")]
+        [catalog.read("{external}/real/catalog.json"), catalog.list("{external}/real/_pictures/*.jpg,webp")]
     }
 
     fn records(files: catalog.Files, mut out: catalog.Out) {
