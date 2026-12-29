@@ -119,6 +119,14 @@ priv fn with_folders(verb: str, found: Vec<Package>) -> Vec<str> {
     args
 }
 
+/// Some tests start dozens of programs. With the processor full they need more than the compiler's own 30 seconds.
+priv fn test_line(found: Vec<Package>) -> Vec<str> {
+    let args = with_folders("test", found)
+    args.push("--timeout")
+    args.push("120")
+    args
+}
+
 /// Blood Studio's desktop program compiles only beside the WebView2 SDK: without it the package is
 /// left out, and refused when it was asked for by name.
 priv fn testable(root: str, names: Vec<str>) -> Vec<Package> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stop } {
@@ -174,7 +182,7 @@ priv fn verify(t: Toolchain)
     let failed: Vec<str> = []
     note(try t.run(["check"]), mut failed)
     note(try lint(t, all), mut failed)
-    note(try t.run(with_folders("test", testable(t.root, [])?)), mut failed)
+    note(try t.run(test_line(testable(t.root, [])?)), mut failed)
     note(try build(t, [], false), mut failed)
     note(try build_studio(t), mut failed)
     if parts(t.root)[3].found { note(try build_desktop(t, false), mut failed) } else {
@@ -228,7 +236,7 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
         .Check => t.run(["check"])?,
         .Lint(names) => lint(t, chosen(root, names)?)?,
         .Test { names, filter } => {
-            let line = with_folders("test", testable(root, names)?)
+            let line = test_line(testable(root, names)?)
             if !filter.is_empty() { line.push("-k"); line.push(filter.clone()) }
             t.run(line)?
         },
