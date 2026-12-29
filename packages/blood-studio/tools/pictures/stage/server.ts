@@ -1,12 +1,14 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
-import { LOCAL, ROOT } from "../../../../../scripts/vault.mjs";
+import { EXTERNAL, LOCAL, ROOT } from "../../../../../scripts/vault.mjs";
 import { copyDecoders } from "../../../viewer/decoders";
 import { type Item, picturesDir } from "../store";
 
 const PAGE = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body{margin:0;background:#1d1e22}#stage{position:relative;width:720px;height:450px;overflow:hidden}</style><div id="stage"></div><script type="module" src="page.js"></script>`;
 const SHARED = ["templates/real-film", "films/airport-world", "films/korea-border-world", "films/grand-buffet-demo", "films/office-tower-demo", "films/savanna-highway-demo", "films/homesick-crocodile"].map((film) => join(ROOT, film, "assets/public"));
+const WORLDS = "worlds/";
+const PACKS = [join(EXTERNAL, "real/packs"), join(LOCAL, "real-packs")];
 const RESOURCE_PACKS = ["better-leaves.zip", "actually-3d-blocks-and-items.zip"];
 
 export type StageServer = { url: string; close(): void };
@@ -85,7 +87,8 @@ export async function serveStage(items: readonly Item[]): Promise<StageServer> {
     if (code) return codeModule(out, byUid.get(code));
     if (path.startsWith("mc/")) return archives.get(path.slice(3)) ?? null;
     if (path.startsWith("mcasset/")) return inside(LOCAL, path);
-    return inside(out, path) ?? SHARED.map((folder) => inside(folder, path)).find(Boolean) ?? null;
+    const packed = path.startsWith(WORLDS) ? PACKS.map((folder) => inside(folder, path.slice(WORLDS.length))) : [];
+    return inside(out, path) ?? [...SHARED.map((folder) => inside(folder, path)), ...packed].find(Boolean) ?? null;
   };
 
   const server = Bun.serve({

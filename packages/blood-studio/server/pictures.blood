@@ -3,6 +3,7 @@
 namespace server
 
 const WORLD_DEMOS: [str; 5] = ["airport-world", "korea-border-world", "grand-buffet-demo", "office-tower-demo", "savanna-highway-demo"]
+const WORLDS: str = "worlds/"
 
 /// `GET /pic/<name>`: the name is a hash of the bytes, so a page keeps the picture for good.
 pub fn picture_file(pictures: str, name: str) -> std.Result<str, http.Response> {
@@ -22,19 +23,25 @@ pub fn picture_file(pictures: str, name: str) -> std.Result<str, http.Response> 
 }
 
 /// A file the `film-worlds` parts load by a path relative to the page, such as
-/// `worlds/grand-buffet/chair.glb`. It lies in the assets of the film that shows that world.
-pub fn world_file(repo: str, path: str) -> Option<str> needs { std.sys.Fs } {
+/// `worlds/grand-buffet/chair.glb`. It lies in the assets of the film that shows that world, or in
+/// the world's pack in one of the folders `packs`.
+pub fn world_file(repo: str, packs: Vec<str>, path: str) -> Option<str> needs { std.sys.Fs } {
     if !is_world_path(path) { return .None }
-    for demo in WORLD_DEMOS {
-        let file = "$repo/films/$demo/assets/public/$path"
+    let places: Vec<str> = []
+    for demo in WORLD_DEMOS { places.push("$repo/films/$demo/assets/public/$path") }
+    if path.starts_with(WORLDS) {
+        let packed = path[WORLDS.len()..].clone()
+        for folder in packs { places.push("$folder/$packed") }
+    }
+    for file in places {
         let kind = try { std.sys.Fs.lstat(file)?.kind } catch { std.sys.IoError { .. } => continue }
-        if kind == .File { return .Some(file) }
+        if kind == .File { return .Some(file.clone()) }
     }
     .None
 }
 
 pub fn is_world_path(path: str) -> bool {
-    let known = path.starts_with("worlds/") || path.starts_with("motion/") || path.starts_with("cast/")
+    let known = path.starts_with(WORLDS) || path.starts_with("motion/") || path.starts_with("cast/")
     known && !path.contains("..") && !path.contains("\\") && !path.contains(":")
 }
 

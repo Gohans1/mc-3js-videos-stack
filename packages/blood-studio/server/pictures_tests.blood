@@ -13,3 +13,18 @@ test "a world part's file is asked for by name and never climbs out of the asset
     assert is_world_path("motion/mixamo/Walking_1ead39af.fbx")
     for path in ["surface.wasm", "worlds/../../.env", "worlds\\x", "motion/C:/x", "favicon.ico"] { assert !is_world_path(path) }
 }
+
+test "a world part's file comes from the film that shows the world, or from the world's pack" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("repo/films/airport-world/assets/public/worlds/airport/models")?
+        std.sys.Fs.make_dir_all("shelf/packs/airport/models")?
+        for file in ["repo/films/airport-world/assets/public/worlds/airport/models/desk.glb", "shelf/packs/airport/models/desk.glb", "shelf/packs/airport/models/cone.glb"] {
+            std.sys.write_text(file, "model")?
+        }
+        let packs: Vec<str> = ["gone/packs", "shelf/packs"]
+        assert world_file("repo", packs, "worlds/airport/models/desk.glb") == .Some("repo/films/airport-world/assets/public/worlds/airport/models/desk.glb")
+        assert world_file("repo", packs, "worlds/airport/models/cone.glb") == .Some("shelf/packs/airport/models/cone.glb")
+        assert world_file("repo", packs, "worlds/airport/models/bus.glb").is_none()
+        assert world_file("repo", packs, "worlds/airport/../../secret.glb").is_none()
+    }
+}

@@ -36,6 +36,9 @@ pub struct Roots {
     pub external: str
 }
 
+/// The folders the packs of `real-asset pack` lie in, one folder for each pack.
+pub fn Roots.packs(r: catalog.Roots) -> Vec<str> { ["${r.external}/real/packs", "${r.local}/real-packs"] }
+
 pub struct Files {
     pub roots: catalog.Roots
     pub docs: Vec<catalog.Doc> = []

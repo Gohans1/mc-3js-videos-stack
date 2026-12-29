@@ -45,6 +45,8 @@ pub struct App {
     pub repo: str
     pub assets: Map<str, server.Asset>
     pub pictures: str
+    /// Where the packs of the vault lie, a folder for each.
+    pub packs: Vec<str>
     /// The compressed `/api/index` of catalog version `index_version`.
     pub index: Option<server.Asset> = .None
     pub index_version: u64 = 0
@@ -134,7 +136,7 @@ pub layer Dashboard(
                     // The world parts ask for their texture decoders where a film keeps them.
                     let own = if name.starts_with("__basis/") { name["__basis/".len()..].clone() } else { name }
                     if app.assets.get_view(own) is .Some(asset) { return reply(server.Asset.respond(asset, req)) }
-                    let .Some(file) = world_file(app.repo, own) else { return reply(http.Response.status(404)) }
+                    let .Some(file) = world_file(app.repo, app.packs, own) else { return reply(http.Response.status(404)) }
                     answer_file(mut app.sending, meta, req, .Ok(file), "private, no-cache")
                 }
                 INDEX => std.sync.Shared.with_mutex(library_state, { mut library => reply(index_response(mut app, library, req)) })

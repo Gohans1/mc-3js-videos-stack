@@ -54,7 +54,7 @@ export interface GltfSource {
   warn(reason: string): void;
 }
 
-const decoderPath = () => new URL("./", import.meta.url).href;
+export const decoderPath = () => new URL("./", import.meta.url).href;
 
 export async function parseGltf(data: ArrayBuffer, source: GltfSource): Promise<GLTF> {
   const used = gltfHeader(data).extensionsUsed ?? [];

@@ -16,13 +16,14 @@ priv struct Stop {
     message: str
 }
 
-priv fn open_app(args: Args, config: catalog.Config) -> server.App needs { std.sys.Fs } fails { Stop } {
+priv fn open_app(args: Args, config: catalog.Config, packs: Vec<str>) -> server.App needs { std.sys.Fs } fails { Stop } {
     try {
         server.App {
             gate: server.Gate { port: args.port, tailnet_name: "", lan: args.lan }
             repo: config.repo.clone()
             assets: server.load_assets(args.dir)?
             pictures: config.pictures.clone()
+            packs: packs.clone()
         }
     } catch {
         std.sys.IoError { kind, path, .. } => fail Stop { message: "cannot read $path: $kind (build the app first)" },
@@ -36,11 +37,11 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
     try { std.sys.Fs.make_dir_all(logs)? } catch {
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot create $logs: $kind" },
     }
-    let app = open_app(args, config)?
     // What is cached, so that the server answers at once; the watcher reads the rest.
     let library = catalog.open_with(config.clone(), .Held) catch {
         catalog.Failed { message } => fail Stop { message: message.clone() }
     }
+    let app = open_app(args, config, library.roots.packs())?
     try {
         provide { http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.PipeLane.None } {
             run(args.port, args.lan, move config, move app, move library)?

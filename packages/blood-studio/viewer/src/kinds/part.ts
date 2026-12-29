@@ -1,6 +1,9 @@
+import { setModelTextureLoader } from "film-stage/assets";
 import * as THREE from "three";
+import type { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 
 import { disposeTree } from "../dispose";
+import { decoderPath } from "../gltf";
 import type { ViewerRecord } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection } from "../stage";
@@ -64,11 +67,18 @@ function whole(value: unknown, title: string): THREE.Object3D {
   return new THREE.Group().add(...roots);
 }
 
+let compressed: Promise<KTX2Loader> | undefined;
+async function readCompressedTextures(renderer: THREE.WebGLRenderer) {
+  compressed ??= import("three/addons/loaders/KTX2Loader.js").then(({ KTX2Loader }) => new KTX2Loader().setTranscoderPath(decoderPath()));
+  setModelTextureLoader((await compressed).detectSupport(renderer));
+}
+
 async function build(record: ViewerRecord, renderer: THREE.WebGLRenderer): Promise<THREE.Object3D> {
   const [path = "", call = ""] = (record.import_path ?? "").split(" ");
   const load = MODULES[path] ?? MODULES[path.split("/").slice(0, 2).join("/")];
   if (!load) throw new ViewerError("There is no 3D view of this yet.", { cause: path });
   const module = await load();
+  await readCompressedTextures(renderer);
   if (record.preview?.loader === "world-part") {
     const id = record.uid.slice(record.uid.lastIndexOf(":") + 1);
     return (module.loadPart as LoadPart)(renderer, id);
