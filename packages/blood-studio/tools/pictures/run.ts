@@ -152,6 +152,7 @@ async function stageWorker(queue: Job[]): Promise<void> {
     try {
       await worker(queue, Math.min(performance.now() + GPU_TURN_MS, deadline));
     } finally {
+      await stage.closeBrowser();
       lock.release();
     }
   }

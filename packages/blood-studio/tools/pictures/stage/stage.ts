@@ -21,7 +21,7 @@ export class PictureStage {
   }
 
   async draw(request: PictureRequest): Promise<sharp.Sharp> {
-    if (this.#page && this.#page.work >= WORK_PER_BROWSER) await this.#closePage();
+    if (this.#page && this.#page.work >= WORK_PER_BROWSER) await this.closeBrowser();
     this.#page ??= await this.#open();
     const page = this.#page;
     page.work += WORK[request.recipe] ?? 1;
@@ -35,13 +35,13 @@ export class PictureStage {
       if (exceptionDetails) throw new DrawError(exceptionDetails.exception?.description?.split("\n")[0] ?? exceptionDetails.text);
       return sharp(Buffer.from(result.value.slice(result.value.indexOf(",") + 1), "base64"));
     } catch (error) {
-      if (!(error instanceof DrawError)) await this.#closePage();
+      if (!(error instanceof DrawError)) await this.closeBrowser();
       throw error;
     }
   }
 
   async close(): Promise<void> {
-    await this.#closePage();
+    await this.closeBrowser();
     this.#server?.close();
     this.#server = null;
   }
@@ -69,7 +69,7 @@ export class PictureStage {
     return { browser, session, work: 0 };
   }
 
-  async #closePage(): Promise<void> {
+  async closeBrowser(): Promise<void> {
     const page = this.#page;
     this.#page = null;
     await page?.browser.close();
