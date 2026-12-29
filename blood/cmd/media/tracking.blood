@@ -88,7 +88,7 @@ priv fn timed_frames(source: str, folder: str, start: f64, end: Option<f64>, fps
 }
 
 priv fn track(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
 {
     let a = track_ask(t, argv)?
     k.report.set("verification", .Str("unverified model predictions; inspect retained frames"))

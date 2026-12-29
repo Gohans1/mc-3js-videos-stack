@@ -67,7 +67,7 @@ priv fn seen(eye: Eye, point: [f64; 3], aspect: f64, t: std.json.Value) -> std.j
     let x = if behind { 0.0 } else { dot(way, right) / (depth * (half * aspect)) }
     let y = if behind { 0.0 } else { dot(way, up) / (depth * half) }
     let o = std.json.object()
-    o.push("t", t.clone())
+    o.push("t", t)
     o.push("in_frame", .Bool(!behind && x.abs() <= 1.0 && y.abs() <= 1.0))
     o.push("behind", .Bool(behind))
     o.push("ndc_x", at_places(x, 4))
@@ -226,7 +226,7 @@ priv fn first_files(duration: f64, subject: [f64; 3]) -> Vec<(str, std.json.Valu
     [("cam.json", js.json.array(keys)), ("shots.json", js.json.array([start.finish(), push.finish()])), ("text.json", js.json.array([]))]
 }
 
-priv fn timeline(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+priv fn timeline(g: args.Given) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let fov = number(g, "--fov", 50.0)?
     let aspect = number(g, "--aspect", WIDE)?
     match g.words.get_cloned(0) ?? "" {
@@ -262,7 +262,7 @@ priv fn timeline(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.
 }
 
 /// Through the one writer that guards a timeline somebody is editing.
-priv fn write_guarded(path: str, text: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+priv fn write_guarded(path: str, text: str) needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let script = js.path.join(root()?, "packages/live-studio/src/tool-write.ts")
     let cmd = std.sys.Command { program: "bun", args: [script, path.clone()], cwd: "", stdout: .Capture, stderr: .Inherit, timeout_ns: 120000000000 }
     let done = proc.feed(cmd, text) catch { e => fail broken("bun did not run (${e.kind.message()})") }

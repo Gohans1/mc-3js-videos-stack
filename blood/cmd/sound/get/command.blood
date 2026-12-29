@@ -61,7 +61,7 @@ priv fn order_of(argv: Vec<str>) -> Order fails { args.Halt } {
 }
 
 /// `sfx:get` with these words.
-pub fn get_sounds(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt } {
+pub fn get_sounds(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt } {
     if argv.contains("-h") || argv.contains("--help") || argv.get_cloned(0) == Option.Some("help") { fail args.Halt { code: 0, out: "${GET_HELP.trim()}\n" } }
     let o = order_of(argv)?
     try {

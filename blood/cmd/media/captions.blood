@@ -12,6 +12,7 @@ priv struct Read { at: f64, words: Vec<Word> }
 priv struct Caption { from: f64, to: f64, text: str, score: f64 }
 
 /// Where the caption line sits over the whole span.
+@derive(Copy)
 priv struct Line { height: f64, middle: f64 }
 
 /// Reads of the same text, one after another.

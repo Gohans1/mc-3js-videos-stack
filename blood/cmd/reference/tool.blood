@@ -2,6 +2,7 @@
 namespace reference
 
 /// How a worker ended.
+@derive(Copy)
 pub struct Worked { code: u8, stopped: bool }
 
 pub fn Worked.is_done(w: Worked) -> bool { w.code == 0 && !w.stopped }
@@ -31,6 +32,7 @@ priv fn worker(program: str, words: Vec<str>, minutes: f64, env: Option<Vec<str>
 }
 
 /// A clock that starts when the command does.
+@derive(Copy)
 pub struct Deadline { began: u64, minutes: f64 }
 
 priv fn deadline(minutes: f64) -> Deadline needs { std.sys.Clock } { Deadline { began: std.sys.Clock.now(), minutes } }

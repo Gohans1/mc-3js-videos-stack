@@ -20,6 +20,7 @@ const RECORD: [str; 23] = [
 /// A sentence that says somebody read the licence; the point of `4.0` does not end it.
 const READ_NOTE: str = r"(?i)(?:[^.]|\.(?=\d))*\blicen[cs]e(?:[^.]|\.(?=\d)){0,40}\b(read|verified|checked|seen|confirmed)\b(?:[^.]|\.(?=\d))*"
 
+@derive(Copy)
 pub enum Decode { Scope, All, Nothing }
 
 pub struct Wish {
@@ -195,7 +196,7 @@ priv fn decoded(path: str) -> Decoded needs { std.sys.Clock, std.sys.Process } f
 
 /// Whether the bytes at `url` are the local file's, or why nobody can say.
 priv fn same_bytes(url: str, path: str) -> (Option<bool>, str)
-    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { std.sys.IoError }
+    needs { std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { std.sys.IoError }
 {
     let site = host(url)
     if NO_SCRIPTS.any({ own => site.ends_with(own) }) { return (.None, "$site blocks scripted downloads: compare by hand") }

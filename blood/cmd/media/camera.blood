@@ -65,6 +65,7 @@ priv fn camera_ask(argv: Vec<str>) -> CameraAsk needs { std.sys.Fs, std.sys.Proc
 priv fn camera_plan(argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } { Plan { about: camera_ask(argv)?.about } }
 
 /// How the picture moved from the frame before; `lost` when that is not known.
+@derive(Copy)
 priv struct Step { frame: u64, t: f64, dx: f64 = 0.0, dy: f64 = 0.0, zoom: f64 = 1.0, turn: f64 = 0.0, share: f64 = 1.0, lost: bool = false }
 
 priv fn Step.row(s: Step) -> std.json.Value {

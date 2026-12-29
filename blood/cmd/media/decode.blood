@@ -114,7 +114,7 @@ priv fn wav_facts(wav: str) -> WavFacts needs { std.sys.Clock, std.sys.Process }
 }
 
 /// Gives a mono or stereo WAV of floats the header that names its speakers, which FFmpeg leaves out and effects ask for.
-priv fn name_speakers(wav: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+priv fn name_speakers(wav: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
     let facts = wav_facts(wav)?
     if !["", "unknown", "mono", "stereo"].any({ s => s == facts.layout }) || facts.channels < 1 || facts.channels > 2 { return }
     let sound = try { samples.decode_wav(std.sys.Fs.read(wav)?)? } catch { samples.Unreadable { why } => fail Fault { why: "$wav: $why" }, _ => ? }
@@ -153,7 +153,7 @@ priv fn extensible(s: samples.Sound) -> Vec<u8> {
 }
 
 /// `media replay pcm|effects <ffmpeg arguments>`: a saved decode command again, into a file that must not exist yet.
-priv fn replay(argv: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError } {
+priv fn replay(argv: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError } {
     if argv.len() < 3 || !["pcm", "effects"].any({ s => s == argv[0] }) { fail args.Halt { code: 1, err: "Use the decode command saved by the media SDK.\n" } }
     let to = js.path.absolute(argv[argv.len() - 1])?
     if files.exists(to) { fail Fault { why: "Audio replay output already exists: $to" } }

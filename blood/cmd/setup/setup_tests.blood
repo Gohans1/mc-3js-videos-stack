@@ -85,7 +85,7 @@ test "the studies are cloned at their commit, or not kept at all" {
         std.sys.write_text("$source/water/lib/01_wave.glsl", "#version 300 es\nvoid main(){}\n")?
         let author: Vec<str> = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
         assert git(["init", "-q"], source).0 && git(["add", "."], source).0
-        let commit = author.clone()
+        let commit = author
         commit.append_cloned(["commit", "-q", "-m", "one"])
         assert git(commit, source).0
         let head = git(["rev-parse", "HEAD"], source).1

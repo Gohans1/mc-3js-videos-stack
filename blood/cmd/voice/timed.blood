@@ -18,7 +18,7 @@ priv fn model_python() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, 
 }
 
 /// A program named by its path or found in `Path`.
-priv fn program_at(name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn program_at(name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
     if name.contains("/") || name.contains("\\") { return if files.is_file(name) { .Some(name.clone()) } else { .None } }
     std.sys.which(name, .BinaryOnly)
 }

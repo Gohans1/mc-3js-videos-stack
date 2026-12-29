@@ -63,7 +63,7 @@ priv fn hand_row(base: [f64; 4], custom: std.json.Value) -> std.json.Value fails
 }
 
 /// Runs one of the scripts inside Blender with `ask` as its only word.
-priv fn in_blender(script: str, ask: std.json.Value) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+priv fn in_blender(script: str, ask: std.json.Value) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let home = root()?
     let v = vault.open(home) catch { vault.Broken { why } => fail broken(why) }
     let program = blender.program(v.setting("BLENDER"))

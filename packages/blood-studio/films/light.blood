@@ -67,7 +67,7 @@ priv fn make(dir: str, path: str, version: str, target: str) -> bool needs { std
 
 /// Whether `path` has a light copy, making it when it is worth one. Two are made at a time; who asks
 /// for a third gets no, and who asks for one that is being made waits for it.
-pub fn light(dir: str, path: str, version: str, making: std.sync.Shared<std.sync.Mutex<films.Making>>) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+pub fn light(dir: str, path: str, version: str, making: std.sync.Shared<std.sync.Mutex<films.Making>>) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
     let target = light_file(dir, path, version)
     loop {
         if files.is_file(target) { return true }

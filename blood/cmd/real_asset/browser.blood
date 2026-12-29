@@ -33,13 +33,13 @@ pub fn Browser.ask(mut b: Browser, work: str, ask: std.json.Value) -> std.json.V
 }
 
 /// Lets the script close its tabs, and Chrome when nobody has to sign in there.
-pub fn Browser.close(move b: Browser) needs { std.sys.Process } {
+pub fn Browser.close(move b: Browser) needs { std.sys.Process, std.sys.Stdio } {
     let Browser { child, .. } = move b
     for one in move child { let _ = try one.close() }
 }
 
 /// Asks one thing and closes again.
-priv fn asked_once(d: Desk, work: str, ask: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { args.Halt } {
+priv fn asked_once(d: Desk, work: str, ask: std.json.Value) -> std.json.Value needs { std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let browser = browser_of(d)
     defer browser.close()
     browser.ask(work, ask)?

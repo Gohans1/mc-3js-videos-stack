@@ -2,6 +2,7 @@
 namespace ffmpeg
 
 /// A video's pictures as FFmpeg shows them: a turned phone video has its sides swapped.
+@derive(Copy)
 pub struct Reel { width: u64, height: u64, fps: f64 }
 
 priv fn rate(text: str) -> f64 {

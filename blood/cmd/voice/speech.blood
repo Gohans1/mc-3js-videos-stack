@@ -172,7 +172,7 @@ pub struct Made { fields: Vec<(str, std.json.Value)>, request: Option<str> }
 
 pub fn Made.json(m: Made) -> std.json.Value {
     let out = std.json.object()
-    for (name, value) in m.fields { if !(value is .Null) { out.push(name, value.clone()) } }
+    for (name, value) in m.fields { if !(value is .Null) { out.push(name, value) } }
     out.finish()
 }
 

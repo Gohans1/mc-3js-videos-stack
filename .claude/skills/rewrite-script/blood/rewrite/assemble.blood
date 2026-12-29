@@ -21,10 +21,10 @@ pub struct Job {
 @derive(std.Json)
 pub struct Outputs { wav: str, words: str, text_json: str, preview_mp4: Option<str> }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct Video { width: f64, height: f64, duration: f64 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct Placing { beats_total: u64, pure_1x_beats: u64, pure_1x_pct: f64, max_tempo: f64, max_tempo_limit: f64 }
 
 @derive(std.Json)
@@ -285,7 +285,7 @@ pub fn assemble(l: Lexicon, j: Job) -> Assembly
 }
 
 pub fn Assembly.text(a: Assembly) -> str {
-    let p = a.assembly_metrics.clone()
+    let p = a.assembly_metrics
     let m = a.alignment.metrics.clone()
     let head = "ASSEMBLE [${a.film}] -> ${mark(a.ok)} | 1.00x=${py.number(p.pure_1x_pct)}% max_tempo=${py.number(p.max_tempo)}x | open=${py.number(m.opening_attack_sec)}s tail=${py.number(m.closing_tail_sec)}s max_gap=${py.number(m.max_untagged_gap_sec)}s wpm=${py.number(m.spoken_wpm)} max_drift=${py.number(m.max_anchor_drift_sec)}s"
     "$head${listed("FAILS", a.fails, "")}${listed("WARNS", a.warns, "")}"

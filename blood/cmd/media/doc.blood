@@ -9,7 +9,7 @@ pub struct Doc { v: std.json.Value }
 
 pub fn Doc.of(members: Vec<(str, std.json.Value)>) -> Doc {
     let out = std.json.object()
-    for (key, value) in members { out.push(key, value.clone()) }
+    for (key, value) in members { out.push(key, value) }
     Doc { v: out.finish() }
 }
 

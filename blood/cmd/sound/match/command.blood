@@ -13,7 +13,7 @@ const MATCH_HELP: str = """
 /// Earshot's Python, answering one question at a time.
 pub linear struct Ears { child: std.sys.IoChild, said: std.bytes.Bytes }
 
-pub fn Ears.ask(mut e: Ears, question: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { Fault, Gone } {
+pub fn Ears.ask(mut e: Ears, question: std.json.Value) -> std.json.Value fails { Fault, Gone } {
     e.child.write_all("${std.json.encode(question)}\n") catch { std.sys.IoError { .. } => fail Gone {} }
     loop {
         let have = std.text.from_utf8_lossy(e.said.view_of())
@@ -30,6 +30,7 @@ pub fn Ears.ask(mut e: Ears, question: std.json.Value) -> std.json.Value needs {
 }
 
 /// Earshot's Python ended: its time was up, or it could not start.
+@derive(Copy)
 priv struct Gone {}
 
 /// The Python that has Earshot: the one named, the documented one, or the one beside `earshot` in `Path`.
@@ -93,7 +94,7 @@ priv fn hear(python: str, seconds: u64) -> std.sys.IoChild needs { std.sys.Env, 
     }
 }
 
-priv fn Ears.measure(mut e: Ears, file: str, from: std.json.Value, to: std.json.Value) -> Facts needs { std.sys.Process } fails { Fault, Gone } {
+priv fn Ears.measure(mut e: Ears, file: str, from: std.json.Value, to: std.json.Value) -> Facts fails { Fault, Gone } {
     let v = e.ask(object([("measure", text(file)), ("from", from.clone()), ("to", to.clone())]))?
     Facts { silent: is_true(v, "silent"), peak_at: num_at(v, "peakAt") ?? 0.0, peak: num_at(v, "peak") ?? 0.0, duration: num_at(v, "duration") ?? 0.0 }
 }
@@ -132,7 +133,7 @@ priv fn report_text(v: std.json.Value) -> str fails { Fault } {
 }
 
 /// The five candidates of a cue that sound most like it, each cut so that its peak falls on the reference's.
-priv fn Plan.match_one(p: Plan, c: Wish, mut ears: Ears, mut measured: Map<str, Facts>) -> std.json.Value needs { std.sys.Process } fails { Fault, Gone } {
+priv fn Plan.match_one(p: Plan, c: Wish, mut ears: Ears, mut measured: Map<str, Facts>) -> std.json.Value fails { Fault, Gone } {
     let reference = ears.measure(p.reference, c.from, c.to)?
     if reference.silent { fail Fault { why: "${c.id}: reference cue is silent or too short to measure" } }
     let pool = p.pool(c.pool)

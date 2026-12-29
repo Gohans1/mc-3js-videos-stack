@@ -272,7 +272,7 @@ priv fn keep_library(file: str, source: str, library: Library, is_cut: bool)
     ]
     let doc = std.json.object()
     doc.push("version", amount(1.0))
-    for (name, value) in facts { doc.push(name, value.clone()) }
+    for (name, value) in facts { doc.push(name, value) }
     doc.push("voices", js.json.array(library.voices))
     files.write(file, js.stringify(doc.finish(), 0) ?? "{}")?
     let stat = std.sys.Fs.stat(file)?
@@ -280,7 +280,7 @@ priv fn keep_library(file: str, source: str, library: Library, is_cut: bool)
     meta.push("version", amount(1.0))
     meta.push("size", js.json.of(stat.len))
     meta.push("mtimeMs", amount(stat.modified.ns.to_f64() / 1000000.0))
-    for (name, value) in facts { meta.push(name, value.clone()) }
+    for (name, value) in facts { meta.push(name, value) }
     files.write("$file.meta.json", js.stringify(meta.finish(), 0) ?? "{}") ?? ()
 }
 

@@ -248,7 +248,7 @@ priv fn haven_row(id: str, p: Plan) -> std.json.Value {
 }
 
 priv fn get_haven(d: Desk, id: str, wish: Wish, held: std.json.Value, want: str, want_sky: str) -> Got
-    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt } {
     let name = asset_name(wish.name, id)?
     let kept = plan_shelf(d, held, id, name, if js.json.str(held, "type") == Option.Some("hdri") { want_sky } else { want })?
     let from_shelf = kept.is_some()
@@ -290,7 +290,7 @@ priv fn haven_sky(d: Desk, id: str, wish: Wish, p: Plan, dir: str, folder: str, 
 }
 
 /// Gives a model the cut-outs that lie beside it; the names of those that found a place.
-priv fn wire_cutouts(d: Desk, main: str, folder: str, pieces: Vec<Piece>) -> Vec<str> needs { std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn wire_cutouts(d: Desk, main: str, folder: str, pieces: Vec<Piece>) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
     let alphas = [p.rel.clone() for p in pieces if is_alpha(p.rel)?]
     if alphas.is_empty() || !main.ends_with(".gltf") { return [] }
     let ask = std.json.object()
@@ -301,7 +301,7 @@ priv fn wire_cutouts(d: Desk, main: str, folder: str, pieces: Vec<Piece>) -> Vec
 }
 
 priv fn haven_model(d: Desk, id: str, p: Plan, dir: str, folder: str, name: str, keep: bool) -> Got
-    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let row = haven_row(id, p)
     let url = js.json.str(row, "url") ?? ""
     check_slot(dir, name, "$folder/$name", url)?
@@ -327,7 +327,7 @@ priv fn haven_model(d: Desk, id: str, p: Plan, dir: str, folder: str, name: str,
 }
 
 priv fn haven_surface(d: Desk, id: str, p: Plan, dir: str, folder: str, name: str, keep: bool, from_shelf: bool) -> Got
-    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let row = haven_row(id, p)
     let url = js.json.str(row, "url") ?? ""
     check_slot(dir, name, "$folder/$name", url)?

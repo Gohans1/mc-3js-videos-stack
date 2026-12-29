@@ -7,6 +7,7 @@ const LINE: canvas.Color = canvas.Color { r: 255, g: 255, b: 255 }
 const MARK: canvas.Color = canvas.Color { r: 255, g: 255, b: 0 }
 
 /// `--grid` and `--crop` on frames.
+@derive(Copy)
 priv struct Grid { step: Option<u64>, box: canvas.Box }
 
 pub struct Job {
@@ -98,8 +99,8 @@ priv fn Index.entry(x: Index, e: Entry) -> str {
         if e.line is .Some(l) {
             let words = std.json.object()
             words.push("text", text(l.text))
-            words.push("s", l.from.clone())
-            words.push("e", l.to.clone())
+            words.push("s", l.from)
+            words.push("e", l.to)
             out.push("narration", words.finish())
         }
     }
@@ -279,7 +280,7 @@ priv fn Index.compare(x: Index, i: u64, r: Reference) -> Option<Beside> needs { 
 }
 
 /// Joins the tiles of the overview, sixteen a sheet.
-priv fn Index.tile(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { pictures.Trouble, std.sys.IoError } {
+priv fn Index.tile(x: Index) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { pictures.Trouble, std.sys.IoError } {
     let tiles = js.path.join(x.folder, "tile_%03d.jpg").replace("\\", "/")
     let sheets = js.path.join(x.folder, "overview_%02d.jpg").replace("\\", "/")
     let _ = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-framerate", "1", "-i", tiles, "-vf", "tile=4x4", "-q:v", "2", sheets], 30) catch { f => fail pictures.trouble(f) }

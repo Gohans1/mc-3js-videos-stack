@@ -83,7 +83,7 @@ priv fn clips(d: Desk) -> Vec<Shelved> needs { std.sys.Fs } fails { args.Halt } 
         if js.json.get(e, "title") is .Str(title) { o.push("name", .Str(title.clone())) }
         o.push("type", .Str("motion"))
         o.push("inplace", .Bool(inplace))
-        if facts is .Some(f) { o.push("facts", f.clone()) }
+        if facts is .Some(f) { o.push("facts", f) }
         o.push("categories", texts([if inplace { "mixamo in-place" } else { "mixamo" }]))
         o.push("tags", texts(tags))
         for key in ["license", "url"] { if js.json.get(e, key) is .Str(text) { o.push(key, .Str(text.clone())) } }

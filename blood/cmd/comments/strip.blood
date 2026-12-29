@@ -8,6 +8,7 @@ priv struct Wanted { file: str, line: u64, text: Option<str> }
 priv struct Pick { file: str, blocks: Vec<Block>, hash: str = "" }
 
 /// What became of the blocks.
+@derive(Copy)
 priv struct Tally { blocks: u64 = 0, files: u64 = 0, skipped: u64 = 0, rejected: u64 = 0 }
 
 /// `path` as told from the root; none when it leads out.

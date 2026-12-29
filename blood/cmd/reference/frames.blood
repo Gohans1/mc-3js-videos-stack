@@ -57,7 +57,7 @@ priv fn folder_out(typed: Option<str>, fallback: str, here: str) -> str needs { 
 }
 
 /// Decodes into a fresh folder and lists the pictures; a run that fails leaves no folder.
-priv fn write_batches(words: Vec<str>, out: str, ask: Ask, fps: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+priv fn write_batches(words: Vec<str>, out: str, ask: Ask, fps: u64) needs { std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
     let folder = js.path.resolve(out, files.fresh_folder(out, "run-")?)
     let all = words.clone()
     all.append_move(["-an", "-fps_mode", "passthrough", "-q:v", "2", "-start_number", "1", js.path.join(folder.replace("%", "%%"), "f%06d.jpg")])

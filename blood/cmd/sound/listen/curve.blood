@@ -28,7 +28,7 @@ pub struct Jump { at: f64, change: f64 }
 pub struct Faint { at: f64, name: str, by: f64 }
 
 /// Where a one-shot is heard to hit after its `at`. Late: it is quiet until then; `skip` seconds of it can be left out.
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct Landing { off: f64, late: bool, skip: Option<f64> }
 
 /// An effect as it is placed.
@@ -195,6 +195,7 @@ pub fn heed(voice: Vec<ffmpeg.Reading>, rest: Vec<ffmpeg.Reading>, cuts: Vec<f64
 }
 
 /// Half a second of the film: the voice, the rest, and the rest at the last listen. `None` where nothing was measured.
+@derive(Copy)
 pub struct Row { from: f64, to: f64, voice: Option<f64>, rest: Option<f64>, was: Option<f64> }
 
 /// The mean of the `levels` whose moments are in `a..b`.

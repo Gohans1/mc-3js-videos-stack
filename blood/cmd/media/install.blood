@@ -3,7 +3,7 @@ namespace media
 
 /// Downloads, checks, unpacks and builds what `t` pins. A download goes on where it stopped; a file that is there and
 /// differs is left alone and named.
-priv fn install(t: Tool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+priv fn install(t: Tool) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
     std.sys.Fs.make_dir_all(t.home)?
     let done: Vec<std.json.Value> = []
     for asset in js.json.list(js.json.get(t.about, "assets")) {

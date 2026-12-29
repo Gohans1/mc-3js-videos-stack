@@ -19,6 +19,7 @@ pub fn Places.of(v: vault.Vault) -> Places needs { std.sys.Env } {
 priv fn home() -> str needs { std.sys.Env } { std.sys.Env.var("USERPROFILE") ?? "" }
 
 /// Which sources a build reads; a test leaves some out.
+@derive(Copy)
 priv struct Parts { has_earshot: bool = true, has_freesound: bool = true, has_music: bool = true }
 
 /// `SOURCES.json`: what is known of each sound, by its name.
@@ -28,7 +29,7 @@ pub fn Book.save(b: Book) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, st
     let names: Vec<str> = [k.clone() for k in b.rows.keys()]
     names.sort_by { (x: str, y: str) -> std.Ordering => js.text.compare(x, y) }
     let out = std.json.object()
-    for name in names { if b.rows.lookup(name) is .Some(row) { out.push(name, row.clone()) } }
+    for name in names { if b.rows.lookup(name) is .Some(row) { out.push(name, row) } }
     files.write("${b.folder}/SOURCES.json", "${js.stringify(out.finish(), 2) ?? "{}"}\n")?
 }
 

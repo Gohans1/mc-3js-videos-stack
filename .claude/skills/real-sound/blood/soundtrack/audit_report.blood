@@ -13,7 +13,7 @@ pub fn Record.json(r: Record) -> std.json.Value {
         ("file_ok", py.truth(is_set(js.json.get(r.file, "exists")) && is_whole)), ("file_check", r.file.clone())
     ]
     if r.earlier is .Some(checks) { pairs.push(("earlier_file_check", checks.clone())) }
-    pairs.append_move([("problems", texts(r.problems)), ("warnings", texts(r.warnings)), ("agent_notes", py.array(r.notes.clone())), ("audit_tool", py.string(TOOL))])
+    pairs.append_move([("problems", texts(r.problems)), ("warnings", texts(r.warnings)), ("agent_notes", py.array(r.notes)), ("audit_tool", py.string(TOOL))])
     pairs.append_move(r.more.clone())
     if r.twin is .Some(t) { pairs.push(("duplicate_of", t.0.clone())) }
     py.object(pairs)

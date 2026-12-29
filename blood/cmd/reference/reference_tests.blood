@@ -42,7 +42,7 @@ priv fn size_of(file: str) -> str needs { std.sys.Clock, std.sys.Process } fails
 }
 
 /// What the Studio's JavaScript says, for it reads what this command writes: `code` uses `video` and `compare`, the modules.
-priv fn studio_says(here: str, code: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { repo.Missing, std.sys.IoError } {
+priv fn studio_says(here: str, code: str) -> str needs { std.sys.Fs, std.sys.Process } fails { repo.Missing, std.sys.IoError } {
     let folder = js.path.posix(js.path.resolve(repo.root()?, "packages/live-studio/src"))
     let cmd = std.sys.command("bun")
     cmd.args = ["-e", "import * as video from ${std.json.encode("file:///$folder/video.mjs")}; import * as compare from ${std.json.encode("file:///$folder/compare-videos.mjs")}; const dir = ${std.json.encode(js.path.posix(here))}; const row = (path) => compare.listCompareVideos(dir).videos.find((v) => v.path === path); console.log(JSON.stringify($code));"]

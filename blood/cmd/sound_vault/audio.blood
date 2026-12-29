@@ -42,6 +42,7 @@ priv fn peak_db(path: str, part: Vec<str>) -> f64 needs { std.sys.Clock, std.sys
 }
 
 /// How a recording becomes a 16-bit WAV of the vault.
+@derive(Copy)
 priv struct Shape {
     rate: u64 = 48000
     channels: Option<u64> = .None
@@ -166,6 +167,7 @@ pub fn Cache.save(c: Cache) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, 
 /// How many recordings are worked on at once.
 const AT_ONCE: u64 = 6
 
+@derive(Copy)
 priv enum Asked { Seconds, Takes }
 
 /// Measures the files that nothing is known of yet, and saves the cache as it goes: a pack is hours of audio.

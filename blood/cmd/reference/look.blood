@@ -84,6 +84,7 @@ priv fn percent(x: f64) -> str { "${js.number(rounded(x.abs() * 100.0))}%" }
 priv fn sign(x: f64) -> str { if x > 0.0 { "1" } else if x < 0.0 { "-1" } else { "0" } }
 priv fn stretch(from: f64, to: f64) -> str { "${js.fixed(from, 2)}–${js.fixed(to, 2)} s" }
 
+@derive(Copy)
 pub enum Axis { Pan, Tilt, Zoom, Roll }
 
 const AXES: [Axis; 4] = [.Pan, .Tilt, .Zoom, .Roll]

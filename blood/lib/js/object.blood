@@ -8,11 +8,11 @@ pub fn set(v: std.json.Value, key: str, value: std.json.Value) -> std.json.Value
     if v is .Object { keys, values } {
         for i in 0..keys.len() {
             if keys.get(i) != key { out.push(keys.get(i), values.get(i).clone()); continue }
-            if !placed { out.push(key, value.clone()) }
+            if !placed { out.push(key, value) }
             placed = true
         }
     }
-    if !placed { out.push(key, value.clone()) }
+    if !placed { out.push(key, value) }
     out.finish()
 }
 

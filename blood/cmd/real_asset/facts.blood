@@ -9,7 +9,7 @@ const AT_ONCE: u64 = 100
 pub struct Measured { file: str, facts: std.json.Value, why: str }
 
 /// Measures clips of the vault, in one start of the host.
-priv fn measured(d: Desk, names: Vec<str>) -> Vec<Measured> needs { std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn measured(d: Desk, names: Vec<str>) -> Vec<Measured> needs { std.sys.Process } fails { args.Halt } {
     let ask = std.json.object()
     ask.push("paths", texts([js.path.join(d.motion, name) for name in names]))
     let answers = js.json.list(ask_host(d.v.root, "measure-clips", ask.finish())?)
@@ -31,7 +31,7 @@ priv fn save_facts(d: Desk, new: Vec<Measured>) -> u64 needs { std.sys.Clock, st
         o.push(file, if by_file.lookup(file) is .Some(facts) { facts.clone() } else { old.clone() })
     }
     let count = known.len()
-    for one in new { if one.why.is_empty() && !known.contains(one.file) { o.push(one.file, one.facts.clone()); count += 1 } }
+    for one in new { if one.why.is_empty() && !known.contains(one.file) { o.push(one.file, one.facts); count += 1 } }
     let text = js.stringify(o.finish(), 1) catch { _ => fail broken("$path: nested too deep") }
     files.write(path, "$text\n") catch { e => fail unread(e) }
     count

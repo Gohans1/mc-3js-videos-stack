@@ -77,7 +77,7 @@ priv fn note_clip(d: Desk, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys
 }
 
 /// Measures what a clip does and keeps it.
-priv fn measure(d: Desk, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+priv fn measure(d: Desk, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let found = measured(d, [file.clone()])?
     if !found[0].why.is_empty() { fail broken(found[0].why) }
     let _ = save_facts(d, found)?

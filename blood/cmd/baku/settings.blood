@@ -21,7 +21,7 @@ pub fn Settings.json(s: Settings) -> std.json.Value {
     o.push("configPath", .Str(s.path.clone()))
     o.push("written", .Bool(!s.dry))
     o.push("dryRun", .Bool(s.dry))
-    o.push("config", s.data.clone())
+    o.push("config", s.data)
     o.push("runtimeDir", .Str(s.runtime.clone()))
     o.push("runtimePathWarning", or_null(s.note))
     o.finish()

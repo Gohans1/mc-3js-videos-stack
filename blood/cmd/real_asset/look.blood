@@ -56,7 +56,7 @@ priv fn picture_url(haven_base: str, door: Option<Door>, no_door: str, id: str) 
 }
 
 /// Draws clips as strips of poses, those that have no picture yet.
-priv fn draw_clips(d: Desk, names: Vec<str>) -> Map<str, Photo> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn draw_clips(d: Desk, names: Vec<str>) -> Map<str, Photo> needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let dir = js.path.join(d.motion, "_tools/pictures")
     let out: Map<str, Photo> = Map.new()
     let todo: Vec<str> = []
@@ -87,7 +87,7 @@ priv fn first_file(e: Shelved) -> str { js.json.strs(js.json.get(e.data, "files"
 
 /// The pictures of rows of the shelf, kept beside it.
 priv fn shelf_pictures(d: Desk, rows: Vec<Shelved>) -> Vec<Photo>
-    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt } {
     let drawn = draw_clips(d, [first_file(e) for e in rows if e.kind == "motion"])?
     let dir = js.path.join(d.shelf, "_pictures")
     let haven_base = haven(d)
@@ -158,7 +158,7 @@ priv fn look_at_shelf(d: Desk, rows: Vec<Shelved>) -> Looked
 /// `{ rows, sheets }`, for `--json`.
 priv fn with_sheets(rows: std.json.Value, l: Looked) -> str {
     let o = std.json.object()
-    o.push("rows", rows.clone())
+    o.push("rows", rows)
     o.push("sheets", texts(l.sheets))
     json(o.finish())
 }

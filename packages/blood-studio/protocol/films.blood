@@ -65,7 +65,7 @@ pub struct Facts {
 }
 
 /// `GET /api/films/{film}/preview?path=&v=`: whether there is a light copy of the video.
-@derive(std.Json, Eq)
+@derive(Copy, std.Json, Eq)
 pub struct Light {
     pub ready: bool
 }

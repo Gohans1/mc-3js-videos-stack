@@ -20,6 +20,7 @@ pub struct How {
 }
 
 /// Where decoding starts.
+@derive(Copy)
 priv enum From { Seek, Before { second: f64 }, Start }
 
 /// The FFmpeg filter that fits a picture into a box and squares its pixels.

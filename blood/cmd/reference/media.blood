@@ -59,6 +59,7 @@ priv fn media(file: str) -> Media needs { std.sys.Clock, std.sys.Process } fails
 priv fn even(x: f64) -> u64 { (rounded(x) * 2.0).to_u64() }
 
 /// The size of a picture whose shorter side is `short` at most, in even pixels.
+@derive(Copy)
 priv struct Fit { width: u64, height: u64, is_smaller: bool }
 
 priv fn fit(width: u64, height: u64, short: Option<u64>) -> Fit {

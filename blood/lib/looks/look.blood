@@ -37,7 +37,7 @@ pub struct Unseen { why: str }
 
 priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
     let out = std.json.object()
-    for (key, value) in members { out.push(key, value.clone()) }
+    for (key, value) in members { out.push(key, value) }
     out.finish()
 }
 

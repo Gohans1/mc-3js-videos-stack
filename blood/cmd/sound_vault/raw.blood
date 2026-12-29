@@ -171,7 +171,7 @@ priv fn torrents(all: Vec<Queued>, mut r: Fetched, tell: |str| from { tell }, do
 }
 
 /// How it ended is not asked: the files say what is there.
-priv fn aria2(input: str) needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn aria2(input: str) needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
     let cmd = std.sys.command("aria2c")
     cmd.args = ["--input-file=$input", "--max-concurrent-downloads=2", "--continue=true", "--seed-time=0", "--file-allocation=none", "--summary-interval=60", "--console-log-level=warn"]
     if !std.sys.Stdio.is_tty(1) { cmd.args.push("--show-console-readout=false") }

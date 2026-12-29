@@ -49,7 +49,7 @@ priv fn take_list(film: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails {
 
 priv fn speaker(row: std.json.Value) -> str { (js.json.str(row, "by") ?? "").trim().clone() }
 
-priv fn usable_rhubarb(asked: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+priv fn usable_rhubarb(asked: str) -> str needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
     if files.is_folder(asked) { fail stop("RHUBARB ($asked) is a directory, not the Rhubarb executable: point RHUBARB to rhubarb.exe inside it") }
     if files.exists(asked) {
         let ending = std.text.lower(asked)

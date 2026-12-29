@@ -182,7 +182,7 @@ priv fn videos_in(folder: str, inside: str, mut into: Vec<str>) needs { std.sys.
     }
 }
 
-priv fn source_of(a: Ask, here: str) -> Source needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+priv fn source_of(a: Ask, here: str) -> Source needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let typed = a.words[0]
     let path = js.path.resolve(here, typed)
     if is_folder(path) { fail stop("$typed is a folder, not a video: give it a render's mp4, as renders/draft_video.mp4") }
@@ -315,11 +315,11 @@ priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
         let picks = [pictures.index_at(s.ours.times, t - s.start)? for t in seconds]
         s.ours.extract(picks, ["$tmp/still_${pictures.second_text(t)}s.jpg" for t in seconds], a.is_exact)?
     } catch { t => fail stop("ffmpeg could not read frames from $typed: ${t.why}", 1) }
-    finish(Stills { folder: tmp.clone(), prefix: "still_", name: "sheet_${stem(typed)}_${p.tag}", out, crop: a.crop.clone() }, p.after, here)?
+    finish(Stills { folder: tmp.clone(), prefix: "still_", name: "sheet_${stem(typed)}_${p.tag}", out, crop: a.crop }, p.after, here)?
 }
 
 /// Lays the stills out and says what to open.
-priv fn finish(s: Stills, after: str, here: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+priv fn finish(s: Stills, after: str, here: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
     let count = s.write(here)?
     let sheets = (count + A_SHEET - 1) / A_SHEET
     let zoom = if s.crop.is_none() && s.prefix == "still_" { ZOOM } else { "" }
@@ -409,7 +409,7 @@ priv fn answer(argv: Vec<str>, here: str)
         let paths = if is_list { images_of(a.words, here)? } else { stills_in("$here/renders", "still_") }
         if paths.is_empty() { fail stop("no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or pass explicit image paths") }
         let page = Page {
-            tiles: [Tile.Whole { path: p.clone(), crop: a.crop.clone() } for p in paths], captions: captions(paths), names: paths
+            tiles: [Tile.Whole { path: p.clone(), crop: a.crop } for p in paths], captions: captions(paths), names: paths
             out: out_file(a.out.clone() ?? "renders/sheet_custom.jpg", here)?, per_sheet: a.per_sheet, tile_width: a.width ?? 640, is_cropped: a.crop.is_some()
         }
         page.write(here)?

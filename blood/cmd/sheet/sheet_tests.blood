@@ -117,7 +117,7 @@ test "missing files, bad seconds and broken cuts are refused with their reason" 
         let none = run(here, [])?
         assert none.code == 2 && none.err.contains("no renders/still_*.jpg")
         let wrong: Vec<Vec<str>> = [["renders/nope.mp4", "1"], ["renders/draft_video.mp4", "0:75"], ["--start", "60"], ["a.png", "--start", "60"]]
-        for words in wrong { assert run(here, words.clone())?.code == 2 }
+        for words in wrong { assert run(here, words)?.code == 2 }
         for cuts in ["[1,", "{\"1\": 2}", "[1, -2]"] {
             put("$here/renders/cuts.json", cuts)?
             let r = run(here, ["renders/draft_video.mp4", "shots"])?

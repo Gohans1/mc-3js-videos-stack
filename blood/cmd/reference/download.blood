@@ -47,13 +47,13 @@ pub fn Remote.save(r: Remote, out: str) needs { std.sys.Clock, std.sys.Fs, std.s
     doc.push("transcript", text_or_null(r.transcript))
     doc.push("captions", object(r.captions.members()))
     doc.push("errors", texts(r.errors))
-    if r.metadata is .Some(m) { doc.push("metadata", m.clone()) }
+    if r.metadata is .Some(m) { doc.push("metadata", m) }
     files.write("$out\\acquisition.json", written(doc.finish()))?
 }
 
 priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
     let out = std.json.object()
-    for (key, value) in members { out.push(key, value.clone()) }
+    for (key, value) in members { out.push(key, value) }
     out.finish()
 }
 

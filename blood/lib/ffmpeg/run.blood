@@ -8,6 +8,7 @@ const SECOND: u64 = 1000000000
 /// Two hours of stereo floats at 48 kHz; `std.sys` alone stops at 128 MB.
 const MOST_BYTES: u64 = 4294967296
 
+@derive(Copy)
 pub enum Ending {
     /// The low byte of the exit code; Windows codes above 255 lose the rest in `std.sys`.
     Exit { code: u8 }

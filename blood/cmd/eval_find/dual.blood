@@ -282,7 +282,7 @@ pub fn dual(root: str, argv: Vec<str>) -> u8
                 let p0 = v.inherited()?
                 let p1 = p0.set("MC_FIND_EVAL_LEFT", "$left")?
                 let p2 = p1.set("MC_FIND_EVAL_DEADLINE", "$wall_deadline")?
-                let p3 = p2.set("MC_FIND_EVAL_USED", used_file.clone())?
+                let p3 = p2.set("MC_FIND_EVAL_USED", used_file)?
                 proc.env_with(p3)?
             } catch { std.Malformed { .. } => fail halt(2, "this environment or the .env files hold a value that cannot be passed on") }
             .Some(built)

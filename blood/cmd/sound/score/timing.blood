@@ -87,7 +87,7 @@ pub fn Score.timeline(mut s: Score, key: str, usual: str) -> std.json.Value need
     read_json(s.home, path, rel, mut s.documents)?
 }
 
-priv fn retime(payload: std.json.Value, rel: str) -> std.json.Value needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+priv fn retime(payload: std.json.Value, rel: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let root = try { repo.root()? } catch { m => fail stop(m.text()) }
     let asked = py.float(std.sys.Env.var("LIVE_TIMING_TIMEOUT_S") ?? "") ?? 60.0
     let seconds = if asked.is_finite() && asked > 0.0 { asked } else { 60.0 }

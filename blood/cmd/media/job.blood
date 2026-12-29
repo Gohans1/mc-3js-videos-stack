@@ -31,7 +31,7 @@ priv fn fresh_folder(parent: str) -> str needs { std.sys.Fs, std.sys.Random } fa
 }
 
 /// Runs the tool to its end, its deadline or Ctrl-C, whichever is first. What it started ends with it.
-priv fn run_job(job: Job) -> Ran needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn run_job(job: Job) -> Ran needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals } fails { std.sys.IoError } {
     let folder = fresh_folder(job.out)?
     let file = js.path.resolve(folder, "job.json")
     let report = Doc.of([
@@ -72,7 +72,7 @@ priv fn env_of(job: Job, folder: str) -> Vec<str> needs { std.sys.Env } fails { 
 }
 
 priv fn shell_job(out: str, words: str, minutes: f64, file: Option<str>) -> Ran
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals } fails { std.sys.IoError }
 {
     run_job(Job { tool: "t", command: ["cmd", "/d", "/c", words.clone()], out: out.clone(), minutes, stdout_file: file.clone() })?
 }

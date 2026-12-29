@@ -88,7 +88,7 @@ priv fn read_ask(given: args.Given, worlds: Vec<str>) -> Ask fails { args.Halt }
 
 /// Makes the film in the repository `root` and answers what to print last.
 priv fn answer(root: str, argv: Vec<str>) -> str
-    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio }
+    needs { proc.Kernel, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio }
     fails { args.Halt, std.sys.IoError }
 {
     let places = names_in(js.path.resolve(root, STARTERS))

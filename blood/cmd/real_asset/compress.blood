@@ -32,6 +32,7 @@ pub struct Packing {
     old: Vec<str> = []
 }
 
+@derive(Copy)
 pub struct Options { ktx2: bool, light: bool, most: f64, most_data: f64 }
 
 /// The first file that ends as one of `endings`, tried in turn.
@@ -147,7 +148,7 @@ priv fn seen_from(here: str, path: str) -> str { js.path.posix(js.path.relative(
 
 /// `pack-surface`, and `compress` for a folder of maps.
 priv fn pack_surface(a: Asked, d: Desk, source: str) -> str
-    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let light = a.command == "compress"
     if a.value("--triangles").is_some() { fail wrong("--triangles is for .glb/.gltf models, not texture folders") }
     let from = if is_folder(source) { source.clone() } else { js.path.parent(source) }
@@ -190,7 +191,7 @@ priv fn pack_surface(a: Asked, d: Desk, source: str) -> str
 }
 
 priv fn pack_surface_command(a: Asked, d: Desk) -> str
-    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     if a.rest.len() != 1 { fail wrong("pack-surface takes one texture folder: bun run real-asset pack-surface assets/public/textures/<dir> [--ktx2]") }
     let source = asset_file(a, d, a.rest[0])
     if !is_there(source) { fail wrong("no texture folder $source") }
@@ -199,7 +200,7 @@ priv fn pack_surface_command(a: Asked, d: Desk) -> str
 
 /// A model file and the `.glb` to write; `out` is what the message calls the command's work.
 priv fn compress_command(a: Asked, d: Desk) -> str
-    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     if a.rest.is_empty() || a.rest.len() > 2 { fail wrong("compress takes <input.glb|surface-dir> [output.glb]: bun run real-asset compress assets/public/models/prop.glb") }
     let input = asset_file(a, d, a.rest[0])
     if !is_there(input) { fail wrong("no $input") }
@@ -243,7 +244,7 @@ priv fn compress_command(a: Asked, d: Desk) -> str
 const LOSSY: str = "--triangles is lossy, so name an output other than the input: compress <in.glb> <out.glb> --triangles <n>"
 
 priv fn metal_rough_command(a: Asked, d: Desk) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     if a.rest.is_empty() || a.rest.len() > 2 { fail wrong("metalrough takes <input.glb> [output.glb]: bun run real-asset metalrough assets/public/models/prop.glb") }
     let input = asset_file(a, d, a.rest[0])
     if !is_there(input) { fail wrong("no $input") }

@@ -89,7 +89,7 @@ priv fn size_note(bounds: glb.Bounds) -> str {
 }
 
 priv fn get_sketchfab(d: Desk, uid: str, wish: Wish, held: std.json.Value) -> Got
-    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let from_shelf = is_ready(d, held, .None)
     let m = if from_shelf { std.json.Value.Null } else { sketchfab(sketchfab_door(d)?, "/models/$uid")? }
     let f = if from_shelf { found_on_shelf(held) } else { found_online(m, uid) }
@@ -233,7 +233,7 @@ priv fn unpack_maps(path: str, folder: str, name: str, url: str, tile: Option<Ti
 }
 
 priv fn get_acg(d: Desk, id: str, wish: Wish, held: std.json.Value, want: str) -> Got
-    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let from_shelf = is_ready(d, held, .Some(want.clone()))
     let set = if from_shelf { std.json.Value.Null } else { acg_set(id)? }
     let zip = if from_shelf { AcgZip { url: "", size: 0, res: js.json.str(held, "res") ?? "" } } else { acg_zip(set, want)? }
@@ -290,7 +290,7 @@ priv fn unity_zip(d: Desk, effect: str) -> Option<UnityZip> needs { std.sys.Fs }
 }
 
 priv fn get_unity(d: Desk, effect: str, wish: Wish) -> Got
-    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let .Some(zip) = unity_zip(d, effect)? else { fail wrong("no Unity flipbook $effect; there are ${std.text.join([one.name.clone() for one in unity_zips(d)?], ", ")}") }
     let url = js.json.str(zip.data, "url") ?? ""
     let size = js.json.whole(zip.data, "size")

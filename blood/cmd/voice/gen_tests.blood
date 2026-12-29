@@ -1,7 +1,7 @@
 namespace voice
 
 /// What `voice:gen` refuses these words with, or `""` once it only shows what it would do.
-priv fn refusal(film: str, words: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn refusal(film: str, words: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } {
     try {
         let given = args.read(args.Rules { help: GEN_HELP, options: ["--try", "--takes N", "--guide FILE", "--dry-run", "--yes"] }, words)?
         let _ = preview(order_of(film, given)?)?
@@ -10,7 +10,7 @@ priv fn refusal(film: str, words: Vec<str>) -> str needs { std.sys.Env, std.sys.
 }
 
 /// `refusal` once `src/edit.json` holds `edit`.
-priv fn refused_with(film: str, edit: str, words: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn refused_with(film: str, edit: str, words: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } {
     std.sys.write_text("$film/src/edit.json", edit) ?? ()
     refusal(film, words)
 }

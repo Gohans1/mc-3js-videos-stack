@@ -43,7 +43,7 @@ priv fn qc_plan(root: str, argv: Vec<str>) -> Plan needs { std.sys.Env, std.sys.
 }
 
 priv fn qc(root: str, argv: Vec<str>, mut k: Keep)
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault, std.sys.IoError }
 {
     let raw = std.sys.Fs.read(argv.find({ w => !w.starts_with("-") }) ?? "")?
     std.sys.Fs.write(k.at("request.json"), raw)?

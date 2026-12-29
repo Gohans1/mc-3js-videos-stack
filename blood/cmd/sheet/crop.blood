@@ -1,6 +1,7 @@
 /// The part of a picture `--crop` names.
 namespace sheet
 
+@derive(Copy)
 pub enum Crop {
     /// `x,y,w,h` as shares of the picture.
     Share { x: f64, y: f64, w: f64, h: f64 }

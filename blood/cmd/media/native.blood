@@ -27,7 +27,7 @@ priv fn native_rules(id: str) -> args.Rules {
 
 priv struct NativeAsk { source: Option<str>, start: f64, end: Option<f64>, at: f64, length: f64, threads: u64, top_k: u64, tokens: u64, context: u64, prompt: str, text: str, voice: str, language: str, seed: u64, model: Option<str>, projector: Option<str>, soundfont: Option<str>, given: args.Given }
 
-priv fn native_ask(t: Tool, argv: Vec<str>) -> NativeAsk needs { std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
+priv fn native_ask(t: Tool, argv: Vec<str>) -> NativeAsk needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let g = args.read(native_rules(t.id), argv)?
     let (start, end) = span_of(g)?
     let source: Option<str> = if t.id == "tts" { .None } else { .Some(source_of(g)?) }
@@ -52,7 +52,7 @@ priv fn native_ask(t: Tool, argv: Vec<str>) -> NativeAsk needs { std.sys.Fs, std
     }
 }
 
-priv fn native_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
+priv fn native_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let a = native_ask(t, argv)?
     let needed: Vec<str> = [t.at(t.text("binary"))]
     for path in [a.model.clone(), a.projector.clone(), a.soundfont.clone()] { if path is .Some(p) { needed.push(p.clone()) } }
@@ -116,17 +116,17 @@ priv fn said_by(k: Keep) -> str needs { std.sys.Fs } fails { Fault } {
 }
 
 priv fn native(t: Tool, argv: Vec<str>, mut k: Keep)
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random } fails { args.Halt, Fault, std.sys.IoError }
 {
     let a = native_ask(t, argv)?
     let source = (a.source ?? "").clone()
     let program = t.at(t.text("binary"))
     let about = Doc.of([("name", js.json.get(t.about, "name")), ("version", js.json.get(t.about, "version")), ("codeLicense", js.json.get(t.about, "codeLicense")), ("modelLicense", js.json.get(t.about, "modelLicense"))])
-    k.report.set("backend", about.v.clone())
+    k.report.set("backend", about.v)
     k.save()?
     if a.source.is_some() { k.report.set("sourceSha256", .Str(digest(source)?)) }
     for (key, path) in [("modelSha256", a.model.clone()), ("projectorSha256", a.projector.clone()), ("soundfontSha256", a.soundfont.clone())] { if path is .Some(p) { about.set(key, .Str(digest(p)?)) } }
-    k.report.set("backend", about.v.clone())
+    k.report.set("backend", about.v)
     let audio = k.at("input.wav")
     if ["denoise", "ced", "fingerprint", "caption"].any({ s => s == t.id }) {
         let words: Vec<str> = ["ffmpeg", "-v", "error", "-nostdin", "-ss", py.number(a.start), "-i", source.clone(), "-vn"]

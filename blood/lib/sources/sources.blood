@@ -10,7 +10,7 @@ pub struct Unreadable { path: str, why: str }
 
 pub fn Unreadable.text(u: Unreadable) -> str { "${u.path}: ${u.why}" }
 
-@derive(std.Eq)
+@derive(Copy, std.Eq)
 pub enum Kind { Assets, Sound }
 
 const SOUND_EXTS: [str; 6] = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"]

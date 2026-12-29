@@ -107,7 +107,7 @@ pub fn Draft.json(d: notes.Draft, shots: Vec<notes.Shot>, duration: f64) -> std.
     context.push("view", view_of.finish())
     out.push("context", context.finish())
     out.push("text", .Str(d.text.trim()))
-    for member in d.feedback.members(if d.source is .Some(s) { s.sides.category.clone() } else { "" }) { out.push(member.0, member.1.clone()) }
+    for member in d.feedback.members(if d.source is .Some(s) { s.sides.category.clone() } else { "" }) { out.push(member.0, member.1) }
     out.push("done", .Bool(false))
     if !d.marks.is_empty() { out.push("marks", js.json.array([m.json() for m in d.marks])) }
     if ink.span(d.marks) is .Some(r) && r.1 - r.0 > 1.0 / ink.FPS { out.push("range", two((js.rounded(r.0, 3), js.rounded(r.1, 3)))) }
@@ -185,7 +185,7 @@ pub fn Arrived.read(body: std.json.Value) -> notes.Arrived fails { notes.Refused
     let refs: Vec<str> = []
     for item in js.json.list(js.json.get(body, "refs")) {
         let one = std.json.object()
-        one.push("refs", item.clone())
+        one.push("refs", item)
         refs.push(picture(one.finish(), "refs")?)
     }
     if frames.len() > 8 || refs.len() > 6 { fail Refused { why: "a note takes 8 frames and 6 pictures" } }

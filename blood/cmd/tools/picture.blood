@@ -13,7 +13,7 @@ priv fn temp_folder() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, s
 pub struct Seen { width: u64, height: u64, rgb: Vec<u8> }
 
 /// The pixels of each picture as red, green and blue.
-priv fn pictures(paths: Vec<str>, temp: str) -> Vec<Seen> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+priv fn pictures(paths: Vec<str>, temp: str) -> Vec<Seen> needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let asks: Vec<std.json.Value> = []
     for i in 0..paths.len() {
         let one = std.json.object()
@@ -32,9 +32,9 @@ priv fn pictures(paths: Vec<str>, temp: str) -> Vec<Seen> needs { std.sys.Env, s
 }
 
 /// Writes the picture as PNG, WebP or JPEG, by the name of the file; its size in bytes.
-priv fn save(p: Raw, to: str, quality: u64, temp: str) -> u64 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+priv fn save(p: Raw, to: str, quality: u64, temp: str) -> u64 needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let from = js.path.join(temp, "out.raw")
-    std.sys.Fs.write(from, p.data.clone())?
+    std.sys.Fs.write(from, p.data)?
     let ask = std.json.object()
     ask.push("from", .Str(from))
     ask.push("to", .Str(to.clone()))

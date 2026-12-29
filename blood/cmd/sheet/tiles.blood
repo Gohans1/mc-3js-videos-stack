@@ -11,6 +11,7 @@ const INK: canvas.Color = canvas.Color { r: 240, g: 240, b: 240 }
 const ZOOM: str = "; --crop x0,y0,x1,y1 zooms one area"
 
 /// What is cut off one side of a pair before it is shown.
+@derive(Copy)
 priv enum Cut {
     Nothing
     /// The time and shot strip under a draft; `tall` is the film's height for a width of 1.

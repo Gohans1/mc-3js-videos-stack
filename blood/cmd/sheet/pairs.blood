@@ -19,7 +19,7 @@ priv fn write_ref(typed: Vec<str>, reference: str, out: str, per_sheet: Option<u
     if stills.is_empty() { fail stop("no renders/still_*.jpg to pair with --ref: bun run render stills --at 1,4,8 first, or pass explicit image paths") }
     let seconds: Vec<f64> = []
     for s in stills { seconds.push(second_in(stem(s)) ?? fail stop("$s has no _<sec>s timestamp in its filename; --ref pairs timestamped stills like still_4s.jpg")) }
-    let r = reel(reference.clone(), here) catch { t => fail stop("$reference is no video ffprobe can read: ${t.why}") }
+    let r = reel(reference, here) catch { t => fail stop("$reference is no video ffprobe can read: ${t.why}") }
     let tmp = files.fresh_folder(std.sys.temp_dir(), "sheet-ref-")?
     defer { std.sys.Fs.remove_tree(tmp) ?? () }
     let frames = ["$tmp/ref_$i.jpg" for i in 0..stills.len()]
@@ -50,8 +50,8 @@ priv fn write_compare(ours: Reel, start: f64, other: Reel, seconds: Vec<f64>, cr
     let tall = film_tall(here)
     let tiles: Vec<Tile> = []
     for i in 0..seconds.len() {
-        let left = Side { path: theirs[i].clone(), cut: .Strip { tall }, crop: crop.clone(), name: other.video.clone() }
-        let right = Side { path: mine[i].clone(), cut: .Strip { tall }, crop: crop.clone(), name: ours.video.clone() }
+        let left = Side { path: theirs[i].clone(), cut: .Strip { tall }, crop: crop, name: other.video.clone() }
+        let right = Side { path: mine[i].clone(), cut: .Strip { tall }, crop: crop, name: ours.video.clone() }
         tiles.push(.Two { pair: Pair { left, right, panel: PANEL, tags: ("REF", "OURS") } })
     }
     let captions = ["${pictures.second_text(s)}s" for s in seconds]
@@ -117,7 +117,7 @@ priv fn write_blind(folder: str, per_sheet: Option<u64>, crop: Option<Crop>, her
     let key: Vec<str> = []
     for i in 0..s.differ.len() {
         let name = s.differ[i]
-        let one = Side { path: "$now/still_$name.jpg", cut: .Strip { tall }, crop: crop.clone(), name: "$now/still_$name.jpg" }
+        let one = Side { path: "$now/still_$name.jpg", cut: .Strip { tall }, crop: crop, name: "$now/still_$name.jpg" }
         let other = Side { path: "$before/still_$name.jpg", name: "$folder/still_$name.jpg", ..one.clone() }
         let is_first = lots[i] % 2 == 0
         let (left, right) = if is_first { (one, other) } else { (other, one) }

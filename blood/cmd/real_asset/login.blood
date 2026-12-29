@@ -4,7 +4,7 @@ namespace real_asset
 @derive(std.Json)
 pub struct Opened { target: str, url: str, port: f64, profile: str, next: str }
 
-priv fn login_command(a: Asked, d: Desk) -> str needs { std.sys.Process } fails { args.Halt } {
+priv fn login_command(a: Asked, d: Desk) -> str needs { std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let target = a.rest.get_cloned(0) ?? ""
     if a.rest.len() != 1 || !one_of(target, "fab mixamo") { fail wrong("login takes fab or mixamo: bun run real-asset login <fab|mixamo>") }
     let url = if target == "fab" { FAB } else { MIXAMO }
@@ -17,7 +17,7 @@ priv fn login_command(a: Asked, d: Desk) -> str needs { std.sys.Process } fails 
 }
 
 /// The clips Mixamo has for `query`, asked through the signed-in Chrome.
-priv fn search_mixamo(d: Desk, query: str, n: u64) -> Vec<std.json.Value> needs { std.sys.Process } fails { args.Halt } {
+priv fn search_mixamo(d: Desk, query: str, n: u64) -> Vec<std.json.Value> needs { std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let ask = std.json.object()
     ask.push("query", .Str(query.clone()))
     ask.push("n", number_value(n.to_f64()))

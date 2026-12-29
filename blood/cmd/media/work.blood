@@ -27,7 +27,7 @@ priv fn whole(n: u64) -> std.json.Value { py.int(n.to_i64()) }
 
 /// Runs a program in the run's folder; what it prints goes to the file `out`, its complaints to the log.
 pub fn Keep.run(mut k: Keep, words: Vec<str>, out: str, seconds: u64, env: Option<Vec<str>> = .None)
-    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault, std.sys.IoError }
 {
     k.report.set("command", strings(words))
     k.save()?
@@ -75,7 +75,7 @@ priv fn planned(root: str, t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Cloc
 
 /// The tool itself, in the child that a run watches; its exit code.
 priv fn work(root: str, t: Tool, argv: Vec<str>)  -> u8
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault, std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
 {
     let plan = planned(root, t, argv)?
     let folder = std.sys.Env.var("MC_MEDIA_RUN_DIR") ?? fail Fault { why: "run via bun run media" }

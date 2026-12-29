@@ -61,7 +61,7 @@ priv fn boolean(on: bool) -> std.json.Value { std.json.Value.Bool { value: on } 
 /// An object of these members.
 priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
     let out = std.json.object()
-    for m in members { out.push(m.0, m.1.clone()) }
+    for m in members { out.push(m.0, m.1) }
     out.finish()
 }
 

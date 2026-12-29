@@ -55,7 +55,7 @@ priv fn foley_plan(argv: Vec<str>) -> Plan needs { std.sys.Clock, std.sys.Fs, st
 }
 
 /// Puts the pinned sound-class model where Foley looks for it, unless another one is there.
-priv fn give_models(t: Tool, storage: str) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, std.sys.IoError } {
+priv fn give_models(t: Tool, storage: str) -> std.json.Value needs { std.sys.Clock, std.sys.Fs } fails { Fault, std.sys.IoError } {
     let given: Vec<(str, std.json.Value)> = []
     for asset in js.json.list(js.json.get(t.about, "assets")) {
         let (path, sha) = (text(asset, "path"), text(asset, "sha256"))
@@ -76,7 +76,7 @@ priv fn give_models(t: Tool, storage: str) -> std.json.Value needs { std.sys.Clo
 }
 
 priv fn foley(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, Fault, std.sys.IoError }
 {
     let a = foley_ask(argv)?
     k.report.set("configSha256", .Str(digest(a.config)?))

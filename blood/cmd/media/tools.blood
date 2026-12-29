@@ -32,7 +32,7 @@ priv fn media_home(root: str) -> str needs { std.sys.Env } {
     js.path.resolve(js.path.resolve(root, if vault.is_empty() { "vault" } else { vault }), "tools/media")
 }
 
-priv fn root_folder() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } { try { repo.root()? } catch { m => fail Fault { why: m.text() } } }
+priv fn root_folder() -> str needs { std.sys.Fs, std.sys.Process } fails { Fault } { try { repo.root()? } catch { m => fail Fault { why: m.text() } } }
 
 priv fn all_tools(root: str) -> Vec<Tool> needs { std.sys.Env, std.sys.Fs } fails { Fault } {
     let home = media_home(root)

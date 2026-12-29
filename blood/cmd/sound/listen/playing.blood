@@ -16,7 +16,7 @@ pub fn row_time(second: f64) -> str {
 }
 
 /// Asks for several seconds, four at a time.
-pub fn Playing.ask(mut p: Playing, seconds: Vec<f64>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+pub fn Playing.ask(mut p: Playing, seconds: Vec<f64>) needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     if !files.is_file(p.home.at("src/scene.ts")) { return }
     let todo: Vec<str> = []
     for x in seconds { let shown = row_time(x); if !p.known.contains(shown) && !todo.contains(shown) { todo.push(shown) } }
@@ -33,13 +33,13 @@ pub fn Playing.ask(mut p: Playing, seconds: Vec<f64>) needs { std.sys.Env, std.s
     }
 }
 
-pub fn Playing.at(mut p: Playing, second: f64) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+pub fn Playing.at(mut p: Playing, second: f64) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     p.ask([second])
     p.known.lookup(row_time(second)) ?? []
 }
 
 /// In the middle of a stretch, or at its end when nothing plays there.
-pub fn Playing.during(mut p: Playing, from: f64, to: f64) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+pub fn Playing.during(mut p: Playing, from: f64, to: f64) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     let rows = p.at((from + to) / 2.0)
     if rows.is_empty() { p.at(to - 0.05) } else { rows }
 }

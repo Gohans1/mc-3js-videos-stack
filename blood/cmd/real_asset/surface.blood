@@ -2,6 +2,7 @@
 namespace real_asset
 
 /// Wide and high, in metres.
+@derive(Copy)
 pub struct Tile { wide: f64, high: f64 }
 
 /// `surface.json`, which `loadSurface` reads.

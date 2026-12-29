@@ -72,7 +72,7 @@ priv fn some_of(names: Vec<str>, most: u64) -> str {
 }
 
 /// Reads the film's code and what it imports. `sourced` are the files its licence books name.
-priv fn use_of(film: str, root: str, sourced: Vec<str>) -> Use needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn use_of(film: str, root: str, sourced: Vec<str>) -> Use needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let ask = std.json.object()
     ask.push("film", .Str(film.clone()))
     let found = ask_host(root, "film-code", ask.finish())?

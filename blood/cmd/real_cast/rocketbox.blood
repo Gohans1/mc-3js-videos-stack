@@ -40,7 +40,7 @@ priv fn avatars_of(tree: std.json.Value) -> Vec<Avatar> {
         let is_preview = parts.len() == 3 && file == "$name.png"
         if !is_preview && !(parts.len() == 4 && (parts[2] == "Export" || parts[2] == "Textures")) { continue }
         let key = "$group/$name"
-        let i = at.lookup(key).clone() ?? found.len()
+        let i = at.lookup(key) ?? found.len()
         if i == found.len() {
             at.insert(key, i)
             found.push(Avatar { who: who_of(name), name: name.clone(), group, fbx: Blob { path: "", size: .None }, textures: [], preview: .None })

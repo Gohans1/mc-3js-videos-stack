@@ -98,7 +98,7 @@ test "a document prints as json.dumps prints it" {
     assert dumps(v.get("b") ?? std.json.Value.Null, Json { indent: 1 })? == "[\n 1,\n 1.0,\n 2.5,\n 1e-07,\n []\n]"
 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 priv struct Level { lufs: f64, count: u64 }
 
 test "a float that is whole keeps its point" {

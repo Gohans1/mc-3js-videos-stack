@@ -35,7 +35,7 @@ priv fn repository(root: str) needs { std.sys.Fs, std.sys.Process } fails { std.
 
 /// The exit code and everything the command says.
 priv fn run(root: str, line: str) -> (u8, str)
-    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio }
+    needs { proc.Kernel, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio }
 {
     try { (0u8, answer(root, line.split(" "))?) } catch {
         args.Halt { code, out, err } => (code, "$out$err"),

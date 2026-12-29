@@ -152,7 +152,7 @@ priv fn vault_rows(local: str, playing: Vec<str>, mut known: Set<str>) -> Vec<Ro
 priv fn sourced(film: str, rows: Vec<Row>) -> Vec<str> { [js.path.join(film, one.file) for one in rows] }
 
 /// The rows of the film; with `used`, only those of files its code or its sound timeline plays.
-priv fn credits_of(film: str, d: Desk, used: bool) -> Credits needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn credits_of(film: str, d: Desk, used: bool) -> Credits needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let assets = book_rows(film, "assets/public", .Assets)?
     let sounds = book_rows(film, "sound", .Sound)?
     let known: Set<str> = Set.new()

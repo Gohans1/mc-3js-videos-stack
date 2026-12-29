@@ -315,7 +315,7 @@ priv fn keys_for(shot: Shot, solved: Vec<Solved>, fps: f64, fov: f64) -> Vec<std
         key.set("ease", .Str("linear"))
         key.set("id", .Str("mm-${shot.name}-$n"))
         if n == 0 && shot.is_cut { key.set("cut", .Bool(true)) }
-        if n == 0 { for (name, value) in shot.optics { key.set(name, value.clone()) } }
+        if n == 0 { for (name, value) in shot.optics { key.set(name, value) } }
         out.push(key.v.clone())
     }
     out

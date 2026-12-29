@@ -35,7 +35,7 @@ priv fn listen_rules(id: str) -> args.Rules {
 
 priv struct ListenAsk { source: str, start: f64, end: Option<f64>, config_file: Option<str>, config: std.json.Value, model: Option<str>, queries: Vec<str>, threshold: f64, tail: f64, threads: u64 }
 
-priv fn listen_ask(t: Tool, argv: Vec<str>) -> ListenAsk needs { std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
+priv fn listen_ask(t: Tool, argv: Vec<str>) -> ListenAsk needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let g = args.read(listen_rules(t.id), argv)?
     let source = source_of(g)?
     let (start, end) = span_of(g)?
@@ -104,7 +104,7 @@ priv fn check_timeline(data: std.json.Value) -> Option<str> {
     .None
 }
 
-priv fn listen_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
+priv fn listen_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let a = listen_ask(t, argv)?
     let needed: Vec<str> = if a.model is .Some(path) { [path.clone()] } else { [] }
     let about = Doc.of([
@@ -143,7 +143,7 @@ priv fn spans_of(values: Vec<f64>, start: f64, step: f64, threshold: f64, durati
 }
 
 /// Runs a model's script with `ask` on its standard input. Why it failed is its last line.
-priv fn run_model(root: str, t: Tool, script: str, words: Vec<str>, ask: std.json.Value) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault, std.sys.IoError }
+priv fn run_model(root: str, t: Tool, script: str, words: Vec<str>, ask: std.json.Value) needs { std.sys.Process, std.sys.Stdio } fails { Fault, std.sys.IoError }
 {
     let cmd = std.sys.command(t.python())
     cmd.args = ["-B", js.path.resolve(root, script)]
@@ -170,7 +170,7 @@ priv fn details_of(root: str, t: Tool, script: str, words: Vec<str>, ask: std.js
 }
 
 priv fn listen_to(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
 {
     let a = listen_ask(t, argv)?
     let packages = t.packages()

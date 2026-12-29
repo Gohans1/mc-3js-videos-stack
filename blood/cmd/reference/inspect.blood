@@ -386,7 +386,7 @@ priv fn in_folder(folder: str, words: Vec<str>, limit: pictures.Limit) needs { s
 }
 
 priv fn inspect(argv_in: Vec<str>, here: str) -> u8
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
     let look = read_look(argv_in, here)?
     let limit = pictures.within(look.minutes * 60.0)

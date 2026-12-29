@@ -19,7 +19,7 @@ priv fn amount(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ??
 /// `Object` of these members, in this order; a `Null` one is left out.
 priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
     let out = std.json.object()
-    for (key, value) in members { if !(value is .Null) { out.push(key, value.clone()) } }
+    for (key, value) in members { if !(value is .Null) { out.push(key, value) } }
     out.finish()
 }
 

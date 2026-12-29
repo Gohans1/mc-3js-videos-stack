@@ -75,7 +75,7 @@ priv fn decal_next(load_path: str, tile: Option<Tile>) -> str {
 priv fn extensions(path: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } { js.json.strs(js.json.get(gltf_doc(path)?, "extensionsUsed")) }
 
 /// Converts materials three.js would draw white; whether it had any.
-priv fn to_metal_rough(d: Desk, path: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn to_metal_rough(d: Desk, path: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     if !extensions(path)?.contains(SPEC_GLOSS) { return false }
     let ask = std.json.object()
     ask.push("path", .Str(path.clone()))
@@ -103,7 +103,7 @@ priv fn decoded(text: str) -> str {
 
 /// Makes a model lighter where it lies in the film; the line for its notes.
 priv fn slim_down(d: Desk, main: str, row: Option<RowAt>) -> str
-    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let folder = if row is .Some(at) { js.path.join(at.dir, at.key) } else { js.path.parent(main) }
     // The twin for Unreal is never loaded here; its pictures go when nothing else names them.
     let spare: Vec<str> = []

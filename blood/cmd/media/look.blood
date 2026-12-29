@@ -6,7 +6,7 @@ const LOOK_HELP: str = """
     The look of each video every half second: camera, subject, light and focus.
     """
 
-priv fn look(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault, std.sys.IoError } {
+priv fn look(argv: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt, Fault, std.sys.IoError } {
     let g = args.read(args.Rules { help: LOOK_HELP, options: ["--out FILE"], words: .Some(99) }, argv)?
     let out = g.value("--out") ?? fail args.wrong("look needs --out FILE")
     if g.words.is_empty() { fail args.wrong("which videos?") }

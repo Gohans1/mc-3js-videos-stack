@@ -110,7 +110,7 @@ priv fn again(argv: Vec<str>) -> str {
 }
 
 /// Reads the words given and `src/edit.json`, and refuses what cannot be made before anything is asked of anybody.
-priv fn order_of(film: str, given: args.Given) -> Order needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+priv fn order_of(film: str, given: args.Given) -> Order needs { std.sys.Fs } fails { args.Halt } {
     let counts = given.values("--takes")
     let count: u64 = 1
     for text in counts {
@@ -221,7 +221,7 @@ priv fn lines_of(film: str) -> Vec<Line> needs { std.sys.Fs } fails { args.Halt 
 }
 
 /// What would be made: id, file, and what it costs.
-priv fn preview(order: Order) -> Vec<(str, str, std.json.Value)> needs { std.sys.Fs } fails { args.Halt } {
+priv fn preview(order: Order) -> Vec<(str, str, std.json.Value)> needs { std.sys.Fs } {
     let out: Vec<(str, str, std.json.Value)> = []
     for line in order.lines {
         if !order.ids.contains(line.id) { continue }
@@ -449,7 +449,7 @@ priv fn say_unheard(order: Order) needs { std.sys.Fs, std.sys.Stdio } {
 }
 
 /// Every take has audio: what else there is to do.
-priv fn nothing_left(order: Order) needs { std.sys.Fs, std.sys.Stdio } fails { args.Halt } {
+priv fn nothing_left(order: Order) needs { std.sys.Fs, std.sys.Stdio } {
     if order.lines.is_empty() { return say("nothing to generate: src/edit.json has no takes yet.\nnext: add takes to src/edit.json \"takes\", then bun run voice:gen") }
     let ids: Vec<str> = [l.id.clone() for l in order.lines]
     say("nothing to generate: every take in src/edit.json has audio in voice/takes. Redo some: bun run voice:gen ${ids[0]} previews it (the ids: ${names(ids)}); new tries beside them: --try ID")

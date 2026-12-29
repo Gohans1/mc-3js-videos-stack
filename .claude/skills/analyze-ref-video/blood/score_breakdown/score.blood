@@ -13,6 +13,7 @@ const CURVE: str = r"(?i)\b(ease-in|ease-out|snap|snappy|overshoot|settle|bounce
 /// A detector's cut matches a shot that starts this many frames from it.
 const NEAR: f64 = 5.0
 
+@derive(Copy)
 priv enum Kind { Opening, Hard, Hidden, Transition, Continuous }
 
 /// The kind of a boundary cell that is written as the contract asks.

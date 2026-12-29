@@ -16,6 +16,7 @@ pub struct Ranked {
 /// Closeness of every row to the query, and from where on it counts.
 pub struct Meaning { scores: Vec<f64>, floor: f64 }
 
+@derive(Copy)
 pub struct Hit { index: u64, by_words: bool }
 
 priv fn by_words(rows: Vec<Ranked>, terms: Vec<str>) -> Vec<u64> {

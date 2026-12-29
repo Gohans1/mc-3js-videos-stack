@@ -149,6 +149,7 @@ fn copysign1e9(x: f64) -> f64 {
     if (x.to_bits() >> 63u64) != 0u64 { -1e9 } else { 1e9 }
 }
 
+@derive(Copy)
 struct RayHit { hit: bool, t: f64, u: f64, v: f64, front: bool }
 
 fn intersect_leaf_ray(rox: f64, roy: f64, roz: f64, rdx: f64, rdy: f64, rdz: f64, t_min: f64, steps: i32, bisect_iters: i32) -> RayHit {

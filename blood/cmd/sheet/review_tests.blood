@@ -113,16 +113,16 @@ test "a frame is told with its shot and the words spoken over it" {
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
         let video = "renders/draft_video.mp4"
-        narrated("$here/ready", video.clone(), false, true)?
+        narrated("$here/ready", video, false, true)?
         let ready = index_of(run("$here/ready", [video.clone(), "frames", "0.99,1.5"])?)?
         assert context_status(ready) == "ready" && numbers(ready, "shot") == [0.0, 1.0]
         assert [word(js.json.get(e, "narration"), "text") for e in entries(ready)] == ["first", "second"]
-        narrated("$here/muted", video.clone(), true, true)?
+        narrated("$here/muted", video, true, true)?
         assert context_status(index_of(run("$here/muted", [video.clone(), "frames", "0.5"])?)?) == "muted"
-        narrated("$here/stale", video.clone(), false, true)?
+        narrated("$here/stale", video, false, true)?
         put("$here/stale/src/scene.ts", "export const changed = true;\n")?
         set_time("$here/stale/src/scene.ts", std.sys.Clock.wall().ns / 1_000_000_000 + 5)?
-        narrated("$here/missing", video.clone(), false, false)?
+        narrated("$here/missing", video, false, false)?
         narrated("$here/foreign", "reference.mp4", false, true)?
         for (film, file, status) in [("stale", video.clone(), "stale"), ("missing", video.clone(), "unavailable"), ("foreign", "reference.mp4", "foreign")] {
             let index = index_of(run("$here/$film", [file.clone(), "frames", "0.5"])?)?
@@ -201,6 +201,6 @@ test "a crop in shares is told in pixels, and --out takes a folder or a picture"
         assert run(here, [video.clone(), "overview", "0-2/2", "--out", "renders/ov_out.png"])?.code == 0 && is_file("$here/renders/ov_out.png")
         let _ = std.sys.Fs.copy_file("$here/$video", "$here/renders/span_10-12.mp4")?
         let wrong: Vec<Vec<str>> = [["renders/span_10-12.mp4", "frames", "0.5"], ["renders/span_10-12.mp4", "0.5"]]
-        for words in wrong { let r = run(here, words.clone())?; assert r.code == 2 && r.err.contains("clip-relative seconds") }
+        for words in wrong { let r = run(here, words)?; assert r.code == 2 && r.err.contains("clip-relative seconds") }
     }
 }

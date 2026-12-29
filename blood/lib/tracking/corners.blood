@@ -9,6 +9,7 @@ const INSET: u64 = 2
 const WEAKEST: f32 = 0.01
 const SPACING: f64 = 6.0
 
+@derive(Copy)
 priv struct Peak { x: u64, y: u64, score: f32 }
 
 /// The score of every pixel of the picture; 0 in the inset.

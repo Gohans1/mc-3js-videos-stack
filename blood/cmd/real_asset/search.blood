@@ -34,7 +34,7 @@ priv fn row_of(id: str) -> RowOf { RowOf { data: js.json.set(.Null, "id", .Str(i
 pub fn RowOf.text(mut r: RowOf, key: str, value: Option<str>) { if value is .Some(text) { r.data = js.json.set(r.data, key, .Str(text.clone())) } }
 
 /// The member `from` of a site's answer.
-pub fn RowOf.take(mut r: RowOf, key: str, entry: std.json.Value, from: str) { if (try entry.get(from)) is .Ok(value) { r.data = js.json.set(r.data, key, value.clone()) } }
+pub fn RowOf.take(mut r: RowOf, key: str, entry: std.json.Value, from: str) { if (try entry.get(from)) is .Ok(value) { r.data = js.json.set(r.data, key, value) } }
 
 /// Poly Haven's picture at the size of a contact sheet.
 priv fn haven_picture(url: str) -> str {

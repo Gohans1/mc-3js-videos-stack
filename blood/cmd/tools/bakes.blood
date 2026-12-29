@@ -46,7 +46,7 @@ priv fn stem(path: str) -> str {
     if at == 0 { name.clone() } else { name[..at].clone() }
 }
 
-priv fn trees(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+priv fn trees(g: args.Given) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     if last(g, "--input").is_none() || last(g, "--out").is_none() { fail wrong("--input and --out are required (--help for everything)") }
     let levels = levels_of(last(g, "--levels") ?? "1.0,0.45,0.16")
     if levels.is_empty() { fail wrong("--levels must list ratios in (0, 1]") }
@@ -71,7 +71,7 @@ priv fn trees(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     "${js.stringify(ask_host("trees", ask.finish())?, 2) ?? "null"}\n"
 }
 
-priv fn physics(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+priv fn physics(g: args.Given) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let path = js.path.absolute(need(g, "--config")?)?
     let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text"), _ => ? }
     let config = std.json.Value.parse(text) catch { bad => fail broken("$path: ${bad.format()}") }

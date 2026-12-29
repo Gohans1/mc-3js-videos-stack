@@ -89,7 +89,7 @@ priv fn parts_text(model: std.json.Value, most: u64) -> str {
     "${std.text.join(lines, "\n")}\n"
 }
 
-priv fn parts_command(a: Asked, d: Desk) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn parts_command(a: Asked, d: Desk) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     if a.rest.len() != 1 { fail wrong("parts takes one .glb, .gltf or .fbx file: bun run real-asset parts assets/public/models/<dir>/<file>.glb") }
     let path = asset_file(a, d, a.rest[0])
     if !is_there(path) { fail wrong("no $path") }
@@ -136,7 +136,7 @@ priv fn to_check(a: Asked, d: Desk) -> (str, Option<str>) needs { std.sys.Fs } f
     (js.path.join(d.shelf, file), js.json.str(entry, "name"))
 }
 
-priv fn check_command(a: Asked, d: Desk) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn check_command(a: Asked, d: Desk) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let (path, name) = to_check(a, d)?
     if !is_there(path) { fail wrong("no $path") }
     let folder = if is_folder(path) { path.clone() } else if std.text.lower(js.path.name(path)) == "surface.json" { js.path.parent(path) } else { "" }

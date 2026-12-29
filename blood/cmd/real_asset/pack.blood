@@ -137,10 +137,10 @@ priv fn layers_of(dir: str, name: str) -> Vec<Pack> needs { std.sys.Fs } fails {
     out
 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct Counts { assets: u64, cast: u64, local: u64 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 pub struct Ready {
     @std.Json(rename: "assetsReady") assets: u64 = 0
     @std.Json(rename: "assetsTotal") assets_total: u64 = 0

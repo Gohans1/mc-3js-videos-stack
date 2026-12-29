@@ -24,7 +24,7 @@ const VENDOR_HELP: str = """
 priv fn bad_vendor_use(why: str) -> args.Halt { args.Halt { code: 2, err: "$why; bun run media ffmpeg --help\n" } }
 
 /// Runs a script of the skill and hands on what it said and its exit code.
-priv fn hand_on(words: Vec<str>) -> args.Halt needs { std.sys.Clock, std.sys.Process } {
+priv fn hand_on(words: Vec<str>) -> args.Halt needs { std.sys.Process } {
     let all: Vec<str> = ["-B"]
     all.append_cloned(words)
     let cmd = std.sys.command("python")

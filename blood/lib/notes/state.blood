@@ -208,7 +208,7 @@ priv fn reviewed(row: std.json.Value, review: std.json.Value, at: str) -> std.js
 
     let text = js.json.text(review, "text").trim()
     let kept = std.json.object()
-    kept.push("rating", score.clone())
+    kept.push("rating", score)
     kept.push("at", .Str(at.clone()))
     if !label.is_empty() { kept.push("template", template) }
     if !text.is_empty() { kept.push("text", .Str(text.clone())) }

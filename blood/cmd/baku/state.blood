@@ -102,14 +102,14 @@ pub fn State.json(s: State) -> std.json.Value {
     c.push("configPath", .Str(s.config.path.clone()))
     c.push("exists", .Bool(s.config.exists))
     c.push("parseError", or_null(s.config.broken))
-    c.push("config", s.config.data.clone())
+    c.push("config", s.config.data)
     c.push("runtimeDir", .Str(s.runtime.clone()))
     c.push("runtimeDirBytes", js.json.of(s.runtime.len()))
     c.push("runtimePathTooLong", .Bool(ba.is_long(s.runtime)))
     c.push("unsafeReasons", js.json.of(s.config.risks))
     c.push("ok", .Bool(s.config.risks.is_empty()))
     let k = std.json.object()
-    for (name, skill) in [("repo", s.repo.json()), ("claude", s.claude.json()), ("gemini", s.gemini.json())] { k.push(name, skill.clone()) }
+    for (name, skill) in [("repo", s.repo.json()), ("claude", s.claude.json()), ("gemini", s.gemini.json())] { k.push(name, skill) }
     k.push("allPresent", .Bool(s.repo.exists && s.claude.exists && s.gemini.exists))
     let l = std.json.object()
     l.push("path", .Str(s.lock.path.clone()))
@@ -124,8 +124,8 @@ pub fn State.json(s: State) -> std.json.Value {
     o.push("skill", s.gemini.json())
     o.push("skills", k.finish())
     o.push("gpuLock", l.finish())
-    o.push("sessions", s.sessions.clone())
-    o.push("gpuStatus", s.gpu.clone())
+    o.push("sessions", s.sessions)
+    o.push("gpuStatus", s.gpu)
     o.push("warnings", js.json.of(s.warnings))
     o.finish()
 }

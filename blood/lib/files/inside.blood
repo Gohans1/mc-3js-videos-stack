@@ -2,6 +2,7 @@
 namespace files
 
 /// A path that leaves its folder, straight or through a link.
+@derive(Copy)
 pub struct Outside { is_link: bool }
 
 /// Whether `path` is under `base`, and not `base` itself.

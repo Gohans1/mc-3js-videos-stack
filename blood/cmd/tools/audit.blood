@@ -159,6 +159,7 @@ pub struct Report {
     errors: Vec<str> = []
 }
 
+@derive(Copy)
 pub struct Limits { jump: f64 = 90.0, strain: f64 = 0.25 }
 
 /// The keys of a channel, one row for each time.
@@ -389,9 +390,9 @@ pub fn Report.json(r: Report, path: str) -> std.json.Value {
     o.push("ok", .Bool(r.errors.is_empty()))
     o.push("file", .Str(py.path(path)))
     o.push("clips", clips.finish())
-    o.push("over90DegSteps", js.json.array(r.jumps.clone()))
-    o.push("restCuts", js.json.array(r.cuts.clone()))
-    o.push("morphStrain", js.json.array(r.strains.clone()))
+    o.push("over90DegSteps", js.json.array(r.jumps))
+    o.push("restCuts", js.json.array(r.cuts))
+    o.push("morphStrain", js.json.array(r.strains))
     o.push("warnings", js.json.of(r.warnings))
     o.push("errors", js.json.of(r.errors))
     o.finish()

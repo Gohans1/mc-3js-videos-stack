@@ -273,6 +273,7 @@ pub fn bvh_new(verts: Vec<f64>, faces: Vec<i32>, leaf_size: i32) -> Bvh {
     bvh
 }
 
+@derive(Copy)
 struct Closest { d2: f32, qx: f32, qy: f32, qz: f32, feature: i32 }
 
 fn closest_point_pair(px: f32, py: f32, pz: f32, ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32, cx: f32, cy: f32, cz: f32) -> Closest {

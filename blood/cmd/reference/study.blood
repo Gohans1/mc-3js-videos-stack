@@ -17,7 +17,7 @@ priv fn with_more(doc: std.json.Value, more: Vec<(str, std.json.Value)>) -> std.
     if doc is .Object { keys, values } {
         for i in 0..keys.len() { if !more.any({ m => m.0 == keys.get(i) }) { out.push(keys.get(i), values.get(i).clone()) } }
     }
-    for (key, value) in more { out.push(key, value.clone()) }
+    for (key, value) in more { out.push(key, value) }
     out.finish()
 }
 
@@ -25,7 +25,7 @@ priv fn text_of(doc: std.json.Value, indent: u64) -> str { js.stringify(doc, ind
 
 /// Adds each shot's camera, subject, light and focus to `compare.json` and `compare.md`.
 priv fn add_look(out: str, videos: Vec<str>, root: str, minutes: f64)
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError }
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError }
 {
     let compared = report("$out/compare.json")
     let shots: Vec<(f64, f64)> = []

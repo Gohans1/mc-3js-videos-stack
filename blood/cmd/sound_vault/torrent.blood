@@ -1,6 +1,7 @@
 /// Reading a .torrent: its pinned hash and its files, each under a name Windows accepts.
 namespace sound_vault
 
+@derive(Copy)
 priv struct NoTorrent { }
 
 priv const DEEPEST: u64 = 64

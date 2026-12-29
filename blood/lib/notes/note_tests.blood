@@ -63,7 +63,7 @@ test "choices are pressed, summed up and kept" {
     f.template = "match-sound"
     assert f.summary() == "Reference focus · Match the sound cue · SFX · Priority 10/10"
     let row = std.json.object()
-    for m in f.members("") { row.push(m.0, m.1.clone()) }
+    for m in f.members("") { row.push(m.0, m.1) }
     let row = row.finish()
     assert js.stringify(row, 0)? == "{\"types\":[\"sfx\"],\"rating\":10,\"purpose\":\"reference\",\"refTemplate\":\"match-sound\"}"
     assert Feedback.read(row) == f

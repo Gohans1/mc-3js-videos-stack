@@ -63,6 +63,7 @@ fn dist_segment(px: f64, pz: f64, ax: f64, az: f64, bx: f64, bz: f64) -> (f64, f
     ((ex * ex + ez * ez).sqrt(), uu)
 }
 
+@derive(Copy)
 struct CurveBest { h: f64, mask: f64 }
 
 fn eval_curve(best: CurveBest, lx: f64, lz: f64, ax: f64, az: f64, cx: f64, cz: f64, bx: f64, bz: f64, lvl_a: i32, lvl_b: i32, end_override: Option<f64>) -> CurveBest {
@@ -81,6 +82,7 @@ fn eval_curve(best: CurveBest, lx: f64, lz: f64, ax: f64, az: f64, cx: f64, cz: 
     CurveBest { h: if ch_h < best.h { ch_h } else { best.h }, mask: if ch_m > best.mask { ch_m } else { best.mask } }
 }
 
+@derive(Copy)
 struct LeveeBest { h: f64, mask: f64 }
 
 fn eval_levee(best: LeveeBest, lx: f64, lz: f64, ax: f64, az: f64, cx: f64, cz: f64, bx: f64, bz: f64, end_taper: bool) -> LeveeBest {

@@ -51,7 +51,7 @@ pub struct Said {
 priv fn time_left(until: u64) -> u64 needs { std.sys.Clock } { until - std.num.min(until, std.sys.Clock.now()) }
 
 /// Adds what `child` writes to stderr to `heard`; `None` when it still runs after `seconds`.
-priv fn listen(mut child: std.sys.IoChild, mut heard: std.bytes.Bytes, seconds: u64) -> Option<std.sys.Exit> needs { std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+priv fn listen(mut child: std.sys.IoChild, mut heard: std.bytes.Bytes, seconds: u64) -> Option<std.sys.Exit> needs { std.sys.Clock } fails { std.sys.IoError } {
     let until = std.sys.Clock.now() + seconds * 1000000000
     while child.read_stderr_within(mut heard, time_left(until))? > 0 {}
     child.wait_within(time_left(until))?

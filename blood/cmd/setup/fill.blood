@@ -16,6 +16,7 @@ const FILL_HELP: str = """
     """
 
 /// What the sound vault needs after the archives are back.
+@derive(Copy)
 priv enum Sound { Whole, NoLists, Missing }
 
 priv fn sound_state(local: str, restored: Vec<str>) -> Sound needs { std.sys.Fs } {

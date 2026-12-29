@@ -31,6 +31,7 @@ const SHEET: str = "renders/listen_sheet.png"
 const FINAL: str = "renders/final.mp4"
 const DRAFT: str = "renders/draft.mp4"
 
+@derive(Copy)
 priv struct Asked { at: Option<f64>, sheet: bool, fresh: bool, final: bool, may_end_abruptly: bool }
 
 priv fn asked_of(argv: Vec<str>) -> Asked fails { args.Halt } {
@@ -103,7 +104,7 @@ pub fn listen(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, st
         },
     }
     score.cache.fresh = asked.fresh
-    let l = Listen { asked: asked.clone(), duration: score.end, duration_shown: score.end_shown.clone(), final_stamp: .None, context: .None, playing: Playing { home: home.clone(), known: Map.new() }, score }
+    let l = Listen { asked: asked, duration: score.end, duration_shown: score.end_shown.clone(), final_stamp: .None, context: .None, playing: Playing { home: home.clone(), known: Map.new() }, score }
     if asked.final { l.take_final()? }
     l.score.ready(true)?
     if !asked.final { l.duration = l.score.end; l.duration_shown = l.score.end_shown.clone() }
@@ -137,7 +138,7 @@ priv fn Listen.take_final(mut l: Listen) needs { std.sys.Clock, std.sys.Env, std
 priv struct Finished { say: str, about: studio.About }
 
 pub fn Listen.work(mut l: Listen) -> Finished
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
     let home = l.score.home.clone()
     let folder = new_folder("listen-")?
     defer remove_folder(folder)
@@ -186,7 +187,7 @@ priv fn peak_of(path: str, duration: f64) -> f64 needs { std.sys.Clock, std.sys.
 }
 
 /// The finished file must still be the one this run measured against.
-priv fn Listen.check_final(l: Listen) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
+priv fn Listen.check_final(l: Listen) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
     let now = studio.render_context(l.score.home.root, FINAL)
     let stamp = (try stamp_of(l.score.home.at(FINAL))).ok()
     if now.trouble.is_some() || now.why_stale().is_some() || !now.has_mix_evidence || stamp != l.final_stamp {

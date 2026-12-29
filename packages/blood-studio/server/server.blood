@@ -31,7 +31,7 @@ priv fn open_app(args: Args, config: catalog.Config, packs: Vec<str>) -> server.
 }
 
 /// Everything that can fail and holds nothing to hand back, then the server itself.
-priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, std.tasks.Tasks } fails { Stop } {
+priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, std.tasks.Tasks } fails { Stop } {
     let config = catalog.Config.discover() catch { catalog.Failed { message } => fail Stop { message: message.clone() } }
     let logs = config.cache.clone()
     try { std.sys.Fs.make_dir_all(logs)? } catch {

@@ -16,7 +16,7 @@ pub fn Recipe.json(r: Recipe, written: Vec<str>) -> std.json.Value {
     o.push("scriptPath", .Str(r.script_path.clone()))
     o.push("scriptCode", .Str(r.script.clone()))
     o.push("manifestPath", .Str(r.manifest_path.clone()))
-    o.push("manifest", r.manifest.clone())
+    o.push("manifest", r.manifest)
     o.push("cliHints", js.json.of(r.hints))
     o.push("writtenFiles", js.json.of(written))
     o.finish()
