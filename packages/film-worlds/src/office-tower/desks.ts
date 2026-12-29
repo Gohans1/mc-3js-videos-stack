@@ -25,14 +25,14 @@ export function owenStation(f: Furniture, say: Say = asWritten) {
   return { parts, desk, chair, laptop };
 }
 
-export const letter = (name: string, faces: Avatars) => {
+export const letter = (name: string, faces: Avatars, say: Say = asWritten) => {
   const sheet = tag(new THREE.Group(), "dismissal-letter", ["boss"]);
   sheet.name = `Letter ${name}`;
   const face = new THREE.Mesh(
     new THREE.PlaneGeometry(PAPERS.w, PAPERS.h),
     new THREE.MeshStandardMaterial({
       roughness: 0.86,
-      map: createCanvasTexture(PAPERS.w, PAPERS.h, paintSheet(name, faces), { pxPerM: 6400 }),
+      map: createCanvasTexture(PAPERS.w, PAPERS.h, paintSheet(name, faces, say), { pxPerM: 6400 }),
     }),
   );
   const back = new THREE.Mesh(new THREE.BoxGeometry(PAPERS.w, PAPERS.h, 0.0004), plain("#e9e7e1", 0.9));
@@ -43,9 +43,9 @@ export const letter = (name: string, faces: Avatars) => {
   return sheet;
 };
 
-export function letterFan(faces: Avatars) {
+export function letterFan(faces: Avatars, say: Say = asWritten) {
   const sheets = SHEET_ORDER.map((name, i) => {
-    const sheet = letter(name, faces);
+    const sheet = letter(name, faces, say);
     sheet.rotation.set(-Math.PI / 2, 0, -Math.PI / 2, "XYZ");
     sheet.position.set(PAPERS.x, DESK_TOP + 0.0012 + i * 0.0008, sheetZ(i));
     return sheet;
@@ -60,35 +60,35 @@ export function letterFan(faces: Avatars) {
   return { sheets, fan };
 }
 
-export function bossStation(f: Furniture, faces: Avatars) {
+export function bossStation(f: Furniture, faces: Avatars, say: Say = asWritten) {
   const { group: desk, loose } = bossFurniture(f);
   const chair = tag(seatChair(f.execChair, 1.24, [BOSS_SEAT[0] + 0.14, 0, BOSS_SEAT[1]], -Math.PI / 2, "Boss chair"), "executive-chair");
   for (const o of [desk, chair]) o.userData.areas = ["boss"];
-  return { parts: [desk, chair], desk, loose, ...letterFan(faces) };
+  return { parts: [desk, chair], desk, loose, ...letterFan(faces, say) };
 }
 
 type Screen = ReturnType<typeof makeLaptop>["screen"];
 
 export const paintCopyScreen = (screen: Screen, t: number) => screen.show(copyKey(t), (c) => paintCopy(c, t));
 
-export const paintMailScreen = (screen: Screen, t: number, faces: Avatars) => screen.show(mailKey(t), (c) => paintMail(c, t, faces));
+export const paintMailScreen = (screen: Screen, t: number, faces: Avatars, say: Say = asWritten) => screen.show(mailKey(t), (c) => paintMail(c, t, faces, say));
 
-export const paintLaptop = (screen: Screen, t: number, faces: Avatars) => {
+export const paintLaptop = (screen: Screen, t: number, faces: Avatars, say: Say = asWritten) => {
   if (t >= PLUG.in && t < SCENE.monday) paintCopyScreen(screen, t);
-  else paintMailScreen(screen, t, faces);
+  else paintMailScreen(screen, t, faces, say);
 };
 
 export function buildDesks(f: Furniture, faces: Avatars, say: Say = asWritten) {
   const group = new THREE.Group();
   group.name = "Office desks";
   const own = owenStation(f, say);
-  const boss = bossStation(f, faces);
+  const boss = bossStation(f, faces, say);
   group.add(...own.parts, ...boss.parts, ...boss.sheets);
   const { desk, chair, laptop } = own;
 
   const update = (t: number) => {
     if (t >= 0) laptop.open(LAPTOP_OPEN);
-    paintLaptop(laptop.screen, t, faces);
+    paintLaptop(laptop.screen, t, faces, say);
     boss.fan(t);
   };
   return { group, laptop, desk, chair, bossDesk: boss.desk, bossLoose: boss.loose, update };

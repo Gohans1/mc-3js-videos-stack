@@ -98,6 +98,7 @@ const FURNITURE = {
   leather: () => loadRealSurface("textures/leather_white/", { color: "#2c2f33" }),
 };
 export type FurnitureKey = keyof typeof FURNITURE;
+export const loadFurnitureMaterial = (key: "darkWood" | "deskVeneer" | "leather") => FURNITURE[key]();
 type Loaded = { [K in FurnitureKey]: Awaited<ReturnType<(typeof FURNITURE)[K]>> };
 
 const SURFACES: readonly FurnitureKey[] = ["darkWood", "deskVeneer", "oak", "walnut", "leather"];

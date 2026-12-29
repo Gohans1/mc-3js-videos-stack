@@ -467,7 +467,7 @@ function mergeBuffered(parts: readonly THREE.BufferGeometry[]): THREE.BufferGeom
 
 export const ANIMALS = { buildProceduralEgrets: "Egrets (procedural)" };
 
-function buildProceduralEgrets(spots: readonly EgretSpot[]): {
+export function buildProceduralEgrets(spots: readonly EgretSpot[]): {
   group: THREE.Group;
   dispose: () => void;
 } {

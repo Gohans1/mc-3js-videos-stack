@@ -28,9 +28,34 @@ export function applyAngle(command: ViewCommand, stage: Stage, box: THREE.Box3):
   return command.id;
 }
 
-export function preciseBox(root: THREE.Object3D): THREE.Box3 {
+const isStrands = (object: THREE.Object3D) =>
+  (object as THREE.SkinnedMesh).isSkinnedMesh && ((object as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry;
+
+function expandByOwnShape(box: THREE.Box3, object: THREE.Object3D) {
+  const mesh = object as THREE.Mesh;
+  const position = mesh.geometry?.attributes.position;
+  if (!position || isStrands(object)) return;
+  const point = new THREE.Vector3();
+  if (mesh.isMesh && !(mesh as THREE.InstancedMesh).isInstancedMesh && !(mesh as THREE.BatchedMesh).isBatchedMesh) {
+    for (let i = 0; i < position.count; i++) box.expandByPoint(mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld));
+    return;
+  }
+  const own = object as THREE.InstancedMesh;
+  if (own.isInstancedMesh || (object as THREE.BatchedMesh).isBatchedMesh) own.computeBoundingBox();
+  else mesh.geometry.computeBoundingBox();
+  const bounds = (own.boundingBox ?? mesh.geometry.boundingBox)!.clone();
+  if (!bounds.isEmpty()) box.union(bounds.applyMatrix4(mesh.matrixWorld));
+}
+
+export function boundsOf(root: THREE.Object3D): THREE.Box3 {
   root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(root, true);
+  const box = new THREE.Box3();
+  root.traverseVisible((object) => expandByOwnShape(box, object));
+  return box;
+}
+
+export function preciseBox(root: THREE.Object3D): THREE.Box3 {
+  const box = boundsOf(root);
   if (box.isEmpty()) throw new ViewerError("this file has nothing to draw");
   return box;
 }

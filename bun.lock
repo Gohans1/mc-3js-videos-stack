@@ -503,22 +503,6 @@
         "three-good-godrays": "catalog:",
       },
     },
-    "films/office-tower-tour-proof": {
-      "name": "office-tower-tour-proof",
-      "dependencies": {
-        "film-kit": "workspace:*",
-        "film-physics": "workspace:*",
-        "film-props": "workspace:*",
-        "film-stage": "workspace:*",
-        "film-worlds": "workspace:*",
-        "live-studio": "workspace:*",
-        "n8ao": "catalog:",
-        "postprocessing": "catalog:",
-        "real-actor": "workspace:*",
-        "three": "catalog:",
-        "three-good-godrays": "catalog:",
-      },
-    },
     "films/outsmart-boss": {
       "name": "outsmart-boss",
       "dependencies": {
@@ -732,6 +716,22 @@
     },
     "films/zz-review-grand-buffet": {
       "name": "zz-review-grand-buffet",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "film-worlds": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
+    "films/zz-review-office-tower": {
+      "name": "zz-review-office-tower",
       "dependencies": {
         "film-kit": "workspace:*",
         "film-physics": "workspace:*",
@@ -2351,8 +2351,6 @@
 
     "office-tower-demo": ["office-tower-demo@workspace:films/office-tower-demo"],
 
-    "office-tower-tour-proof": ["office-tower-tour-proof@workspace:films/office-tower-tour-proof"],
-
     "once": ["once@1.4.0", "", { "dependencies": { "wrappy": "1" } }, "sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w=="],
 
     "onetime": ["onetime@5.1.2", "", { "dependencies": { "mimic-fn": "^2.1.0" } }, "sha512-kbpaSSGJTWdAY5KPVeMOKXSrPtr8C8C7wodJbcsd51jRnmD+GZu8Y0VoU6Dm5Z4vWr0Ig/1NKuWRKf7j5aaYSg=="],
@@ -2720,6 +2718,8 @@
     "zustand": ["zustand@5.0.16", "", { "peerDependencies": { "@types/react": ">=18.0.0", "immer": ">=9.0.6", "react": ">=18.0.0", "use-sync-external-store": ">=1.2.0" }, "optionalPeers": ["@types/react", "immer", "react", "use-sync-external-store"] }, "sha512-Uv7e327ihlCfayfja3hDc0M64Upev1LWBKpRobdK4NyovDDPeeX4imWXc/wzC1yc6fkYPoAY/ncKVPAs2jrtQw=="],
 
     "zz-review-grand-buffet": ["zz-review-grand-buffet@workspace:films/zz-review-grand-buffet"],
+
+    "zz-review-office-tower": ["zz-review-office-tower@workspace:films/zz-review-office-tower"],
 
     "zz-review-savanna-highway": ["zz-review-savanna-highway@workspace:films/zz-review-savanna-highway"],
 

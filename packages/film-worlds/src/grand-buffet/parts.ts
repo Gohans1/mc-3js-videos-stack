@@ -59,7 +59,6 @@ import {
   WINDOW_LOOKS,
 } from "./sets/street";
 import { loadTableware, type Tableware } from "./tableware";
-import { setWords } from "./words";
 import { STAGING } from "./staging";
 import { standBoard, steamOver } from "./world";
 
@@ -137,7 +136,6 @@ function part(id: string, area: string, label: string, make: Make, also: string[
     label,
     area,
     load: async (renderer) => {
-      setWords();
       readGpuPictures(renderer);
       const sketch = await make(await kitOf(renderer, new Set(also), new Set()));
       const { materials, scans } = usedBy(sketch);
@@ -836,8 +834,8 @@ for (const who of new Set([...Object.keys(DRESSED), ...ROSTER.map((r) => r.who)]
   const guest = `${/Female/.test(who) ? "woman" : "man"}${/Child/.test(who) ? " child" : ""} guest`;
   part(`person-${kebab(who)}`, PEOPLE, `${WHO[who] ?? guest}, rigged person`, (k) => dress(k.m, who));
 }
-part("chef-uniform", "costumes", "chef's white uniform with tall hat and neckerchief, chefUniform(m, head, hat) puts it on anyone", (k) => chefUniform(k.m));
-part("chef-hat", "costumes", "chef's tall white hat toque, putOnToque(m, person, tall)", (k) => toque(k.m, 0.24));
+part("chef-uniform", "costumes", "chef's white uniform with tall hat and neckerchief; chefUniform(null, head, hat) puts any Rocketbox head on it: a name from this cast (install its person-* part) or the path of a film's own model", (k) => chefUniform(k.m));
+part("chef-hat", "costumes", "chef's tall white hat toque; putOnToque(null, person, tall) puts it on any loaded person", (k) => toque(k.m, 0.24));
 part("chef-hat-short", "costumes", "chef's short white hat toque", (k) => toque(k.m, 0.13));
 part("neckerchief", "costumes", "cook's white neck scarf", async (k) => {
   const person = await dress(k.m, "Male_Adult_05");

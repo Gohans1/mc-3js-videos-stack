@@ -131,15 +131,27 @@ impl catalog.Source for catalog.SoundKit {
     }
 }
 
+const SHARED_VOICES: str = "{local}/voices/shared-en.json"
+/// The voices whose public sample is gone, which `tools/voices.ts` finds by asking for each one.
+const SILENT_VOICES: str = "{local}/voices/silent.json"
+
 pub struct Voices {}
 
 impl catalog.Source for catalog.Voices {
     fn name() -> str { "voices" }
 
-    fn inputs() -> Vec<catalog.Input> { [catalog.read("{local}/voices/shared-en.json")] }
+    fn inputs() -> Vec<catalog.Input> { [catalog.read(SHARED_VOICES), catalog.read(SILENT_VOICES)] }
 
     fn records(files: catalog.Files, mut out: catalog.Out) {
+        let silent: Set<str> = Set.new()
         for doc in files.docs {
+            if !doc.path.ends_with("/silent.json") { continue }
+            if out.json(doc) is .Some(root) {
+                for id in catalog.strings(root, "silent") { let _ = silent.insert(id.clone()) }
+            }
+        }
+        for doc in files.docs {
+            if doc.path.ends_with("/silent.json") { continue }
             let .Some(root) = out.json(doc) else { continue }
             let .Some(voices) = root.get_view("voices") else {
                 out.error("no voices array", doc.path)
@@ -154,6 +166,9 @@ impl catalog.Source for catalog.Voices {
                     let word = catalog.text(v, key)
                     if !word.is_empty() { tags.push(move word) }
                 }
+                let heard = !silent.contains(id)
+                let facts: Vec<protocol.Fact> = [catalog.fact("voice id", id)]
+                if !heard { facts.push(catalog.fact("sample", "gone from ElevenLabs; the voice may be gone too")) }
                 let group = if use_case.is_empty() { "Other" } else { catalog.words(use_case) }
                 out.add(protocol.Record {
                     uid: "voice:$id"
@@ -164,8 +179,11 @@ impl catalog.Source for catalog.Voices {
                     tags: move tags
                     origin: "downloaded"
                     license: "ElevenLabs voice library terms"
-                    facts: [catalog.fact("voice id", id)]
-                    preview: protocol.Preview { audio: catalog.text(v, "previewUrl"), loader: "remote-audio" }
+                    facts: move facts
+                    preview: protocol.Preview {
+                        audio: if heard { catalog.text(v, "previewUrl") } else { "" }
+                        loader: if heard { "remote-audio" } else { "" }
+                    }
                 })
             }
         }

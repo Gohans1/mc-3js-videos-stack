@@ -67,7 +67,7 @@ function newestCatalog(): string {
 const items = readItems(values.catalog ?? newestCatalog());
 const store = new PictureStore(picturesDir());
 const stage = new PictureStage(items);
-const planner = new Planner(items, resolve(import.meta.dir, "../../../.."), stage);
+const planner = new Planner(items, resolve(import.meta.dir, "../../../.."), stage, (uid) => store.pictureOf(uid));
 const kinds = values.kind ? new Set(values.kind.split(",")) : null;
 const limit = values.limit ? Number(values.limit) : Number.POSITIVE_INFINITY;
 
@@ -114,7 +114,7 @@ async function worker(queue: Job[]): Promise<void> {
         continue;
       }
       failed++;
-      await keep(planner.tile(job.item));
+      await keep(planner.untextured(job.item, (error as Error).message));
       store.fail(job.item.uid, job.key, (error as Error).message);
     }
     const took = performance.now() - began;

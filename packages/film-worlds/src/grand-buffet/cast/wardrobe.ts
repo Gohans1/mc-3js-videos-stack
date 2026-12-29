@@ -2,17 +2,19 @@ import { addMaterialHook } from "film-stage/material-hooks";
 import { castPerson, type Performer } from "real-actor/perform";
 import { swapHead } from "real-actor/wardrobe";
 import * as THREE from "three";
+import { decompress } from "three/addons/utils/WebGLTextureUtils.js";
 
 import { asset } from "../assets";
 import { gpuUrl } from "../gpu";
 import { lathe, mesh, sampler, sign, slab } from "../kit";
-import type { Materials } from "../materials";
+import { loadMaterials, type Materials } from "../materials";
 import { fatten } from "./fatten";
 import { roundOff } from "./subdivide";
 
 const pictures = new Map<string, THREE.Texture["source"]>();
-async function person(url: string) {
-  const p = await castPerson(asset(url), { realism: { hair: false }, leanFace: false, eagerMorphs: true });
+const person = (path: string) => castFrom(asset(path));
+async function castFrom(url: string) {
+  const p = await castPerson(url, { realism: { hair: false }, leanFace: false, eagerMorphs: true });
   p.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of [o.material].flat() as THREE.Material[])
@@ -53,7 +55,7 @@ const EDGE = 8;
 
 const bodyOf = (person: THREE.Object3D) => {
   const found: THREE.SkinnedMesh[] = [];
-  person.traverse((o) => o instanceof THREE.SkinnedMesh && /_body$/.test((o.material as THREE.Material).name) && found.push(o));
+  person.traverse((o) => o instanceof THREE.SkinnedMesh && (o.material as THREE.Material).name.endsWith("_body") && found.push(o));
   return found;
 };
 
@@ -169,8 +171,9 @@ function faceColour(person: THREE.Object3D): Rgb {
   person.traverse((o) => {
     if (!(o instanceof THREE.SkinnedMesh)) return;
     const { name, map } = o.material as THREE.MeshStandardMaterial;
-    if (!/_head$/.test(name) || !map) return;
-    const image = map.image as HTMLImageElement;
+    if (!name.endsWith("_head") || !map) return;
+    const readable = map instanceof THREE.CompressedTexture ? decompress(map) : map;
+    const image = readable.image as HTMLImageElement;
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [image.width, image.height];
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
@@ -178,7 +181,8 @@ function faceColour(person: THREE.Object3D): Rgb {
     const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const uv = o.geometry.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) {
-      const at = (Math.floor(uv.getY(i) * (canvas.height - 1)) * canvas.width + Math.floor(uv.getX(i) * (canvas.width - 1))) * 4;
+      const down = map !== readable ? 1 - uv.getY(i) : uv.getY(i);
+      const at = (Math.floor(down * (canvas.height - 1)) * canvas.width + Math.floor(uv.getX(i) * (canvas.width - 1))) * 4;
       const rgb: Rgb = [data[at]!, data[at + 1]!, data[at + 2]!];
       if (isSkin(rgb)) found.push(rgb);
     }
@@ -198,7 +202,10 @@ function matchSkin(person: THREE.Object3D) {
     const spots: number[] = [];
     for (let at = 0; at < px.length; at += 4) {
       const rgb: Rgb = [px[at]!, px[at + 1]!, px[at + 2]!];
-      if (isSkin(rgb)) skin.push(rgb), spots.push(at);
+      if (isSkin(rgb)) {
+        skin.push(rgb);
+        spots.push(at);
+      }
     }
     const body = middle(skin);
     spots.forEach((at, i) => {
@@ -363,9 +370,9 @@ const ready = (p: Performer, name: string) => {
     o.castShadow = o.receiveShadow = true;
     leanFace(o);
     const skin = o.material as THREE.MeshStandardMaterial;
-    if (/_body$/.test(skin.name)) Object.assign(skin, { roughness: 0.95, specularIntensity: 0.2 });
-    if (/_head$/.test(skin.name) && o instanceof THREE.SkinnedMesh) dullScalp(o);
-    if (/_opacity$/.test(skin.name)) Object.assign(skin, { roughness: 0.85, specularIntensity: 0.4, roughnessMap: null, envMapIntensity: 0.5, transparent: false, alphaTest: 0.42, depthWrite: true });
+    if (skin.name.endsWith("_body")) Object.assign(skin, { roughness: 0.95, specularIntensity: 0.2 });
+    if (skin.name.endsWith("_head") && o instanceof THREE.SkinnedMesh) dullScalp(o);
+    if (skin.name.endsWith("_opacity")) Object.assign(skin, { roughness: 0.85, specularIntensity: 0.4, roughnessMap: null, envMapIntensity: 0.5, transparent: false, alphaTest: 0.42, depthWrite: true });
   });
   liftHair(p);
   return p;
@@ -414,7 +421,7 @@ function reshape(p: Performer, part: RegExp, to: (at: THREE.Vector3, rgb: () => 
 export function drapeLap(p: Performer) {
   let body: THREE.SkinnedMesh | undefined;
   p.traverse((o) => {
-    if (o instanceof THREE.SkinnedMesh && /_body$/.test((o.material as THREE.Material).name)) body = o;
+    if (o instanceof THREE.SkinnedMesh && (o.material as THREE.Material).name.endsWith("_body")) body = o;
   });
   const uv = body!.geometry.getAttribute("uv");
   const shirt = (i: number) => uv.getX(i) > 0.325 && uv.getX(i) < 0.675 && uv.getY(i) < 0.87;
@@ -516,17 +523,25 @@ function slimWrists(p: Performer) {
   });
 }
 
-async function giveHead(p: Performer, head: string) {
-  const donor = await person(`cast/${head}.glb`);
+async function giveHead(p: Performer, url: string) {
+  const donor = await castFrom(url);
   const bones = donor.getObjectByName("mixamorigHead")!;
   swapHead(p, donor);
   p.getObjectByName("mixamorigHead")!.traverse((bone) => {
     const from = bone.name === "mixamorigHead" ? undefined : bones.getObjectByName(bone.name);
-    if (from) bone.position.copy(from.position), bone.quaternion.copy(from.quaternion), bone.scale.copy(from.scale);
+    if (from) {
+      bone.position.copy(from.position);
+      bone.quaternion.copy(from.quaternion);
+      bone.scale.copy(from.scale);
+    }
   });
 }
 
-export function toque(m: Materials, tall: number) {
+type Cloth = Pick<Materials, "cotton" | "linen">;
+let kitchenCloth: Promise<Cloth> | undefined;
+const clothOf = (m: Cloth | null) => m ?? (kitchenCloth ??= loadMaterials(new Set(["cotton", "linen"])));
+
+export function toque(m: Cloth, tall: number) {
   const PLEATS = 36;
   const around = PLEATS * 6;
   const band = 0.055;
@@ -563,7 +578,7 @@ export function toque(m: Materials, tall: number) {
   return cap;
 }
 
-export function neckerchief(m: Materials, p: Performer) {
+export function neckerchief(m: Cloth, p: Performer) {
   p.updateMatrixWorld(true);
   const neck = p.getObjectByName("mixamorigNeck")!;
   const at = neck.getWorldPosition(new THREE.Vector3());
@@ -587,7 +602,9 @@ export function neckerchief(m: Materials, p: Performer) {
   neck.attach(scarf);
 }
 
-async function chef(m: Materials, head: string | null, hat: number | null) {
+const uncompressed = (name: string) => asset(`cast/${name}.glb`);
+
+async function chef(m: Cloth, head: string | null, hat: number | null) {
   const p = await person("cast/Chef_Female_01.glb");
   slimWrists(p);
   if (!head) return p;
@@ -598,16 +615,17 @@ async function chef(m: Materials, head: string | null, hat: number | null) {
     tuckIn(p);
     return p;
   }
-  putOnToque(m, p, hat);
+  wearToque(m, p, hat);
   return p;
 }
 
-export function putOnToque(m: Materials, p: Performer, tall: number) {
+export const putOnToque = async (m: Cloth | null, p: Performer, tall: number) => wearToque(await clothOf(m), p, tall);
+function wearToque(m: Cloth, p: Performer, tall: number) {
   p.updateMatrixWorld(true);
   const skull = new THREE.Box3();
   const v = new THREE.Vector3();
   p.traverse((o) => {
-    if (!(o instanceof THREE.SkinnedMesh) || !/_head$/.test((o.material as THREE.Material).name)) return;
+    if (!(o instanceof THREE.SkinnedMesh) || !(o.material as THREE.Material).name.endsWith("_head")) return;
     for (let i = 0; i < o.geometry.getAttribute("position").count; i++) skull.expandByPoint(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
   });
   const cap = toque(m, tall);
@@ -621,8 +639,9 @@ export function putOnToque(m: Materials, p: Performer, tall: number) {
   return cap;
 }
 
-export async function chefUniform(m: Materials, head: string | null = null, hat: number | null = 0.13) {
-  return ready(await chef(m, head, hat), "chef");
+export async function chefUniform(m: Cloth | null, head: string | null = null, hat: number | null = 0.13) {
+  const url = head?.includes("/") ? head : head && asset(gpuUrl(`cast/${head}.glb`));
+  return ready(await chef(await clothOf(m), url, hat), "chef");
 }
 
 export const HOUSE_FITS = {
@@ -638,7 +657,7 @@ export function wear(m: Materials, p: Performer, name: string, fit: { mean: numb
 const waiter = async (m: Materials, head: string | null, name: string) => {
   const p = await person("cast/Business_Male_06.glb");
   if (head) {
-    await giveHead(p, head);
+    await giveHead(p, uncompressed(head));
     matchSkin(p);
   }
   wear(m, p, name, HOUSE_FITS.waiter);
@@ -647,7 +666,7 @@ const waiter = async (m: Materials, head: string | null, name: string) => {
 const waitress = async (m: Materials, head: string | null, name: string) => {
   const p = await person("cast/Female_Adult_15.glb");
   if (head) {
-    await giveHead(p, head);
+    await giveHead(p, uncompressed(head));
     matchSkin(p);
   }
   wear(m, p, name, HOUSE_FITS.waitress);
@@ -661,13 +680,13 @@ export const DRESSED: Record<string, (m: Materials) => Promise<Performer>> = {
     fatten(p, 1.75, 1.42);
     return p;
   },
-  headChef: (m) => chef(m, "Male_Adult_05", 0.24),
+  headChef: (m) => chef(m, uncompressed("Male_Adult_05"), 0.24),
   chefWoman: (m) => chef(m, null, 0),
-  chefYoung: (m) => chef(m, "Male_Adult_08", 0.13),
-  chefAsian: (m) => chef(m, "Male_Adult_10", 0.13),
-  chefBlack: (m) => chef(m, "Male_Adult_12", 0.13),
+  chefYoung: (m) => chef(m, uncompressed("Male_Adult_08"), 0.13),
+  chefAsian: (m) => chef(m, uncompressed("Male_Adult_10"), 0.13),
+  chefBlack: (m) => chef(m, uncompressed("Male_Adult_12"), 0.13),
   dishwasher: async (m) => {
-    const p = await chef(m, "Male_Adult_11", null);
+    const p = await chef(m, uncompressed("Male_Adult_11"), null);
     const sleeves = ["Left", "Right"].map((side) => p.getObjectByName(`mixamorig${side}Hand`)!.getWorldPosition(new THREE.Vector3()));
     return paintClothes(p, (at, rgb) => (sleeves.some((wrist) => Math.abs(at.x) > Math.abs(wrist.x) - 0.03 && at.x * wrist.x > 0) ? cloth([44, 104, 158], rgb, light(rgb) * 0.98, 1) : null));
   },

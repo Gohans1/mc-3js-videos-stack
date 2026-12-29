@@ -103,14 +103,33 @@ test("an undeclared model or factory that looks like an animal is reported with 
 test("a ledger copy of a model that a code table already declares is not reported again", async () => {
   const root = repo({
     "films/a/assets/public/models/SOURCES.json": ledger({
-      "lion.glb": { title: "Lion", url: "https://sketchfab.com/3d-models/2c724cd1629641389f58eaffce7e8a37" },
+      "goat.glb": { title: "Goat", url: "https://sketchfab.com/3d-models/2c724cd1629641389f58eaffce7e8a37" },
     }),
-    "films/a/assets/public/models/lion.glb": "",
-    "packages/p/src/lion.ts": `export const LION = [{ id: "lion-model", kind: "animal", origin: "edited", title: "Lion", path: "/models/lion.glb", source: "Sketchfab 2c724cd1629641389f58eaffce7e8a37" }] as const;\n`,
+    "films/a/assets/public/models/goat.glb": "",
+    "packages/p/src/goat.ts": `export const GOAT = [{ id: "goat-model", kind: "animal", origin: "edited", title: "Goat", path: "/models/goat.glb", source: "Sketchfab 2c724cd1629641389f58eaffce7e8a37" }] as const;\n`,
   });
 
   const { records, problems } = await found(root);
 
-  expect(records.map((r) => [r.uid, r.films])).toEqual([["animal:lion-model", ["a"]]]);
+  expect(records.map((r) => [r.uid, r.films])).toEqual([["animal:goat-model", ["a"]]]);
   expect(problems).toEqual([]);
+});
+
+test("a model that real-actor dresses is listed as each dressed animal, with the films whose code casts it", async () => {
+  const root = repo({
+    "films/a/assets/public/models/SOURCES.json": ledger({
+      "lion.glb": { title: "Lion", url: "https://sketchfab.com/3d-models/2c724cd1629641389f58eaffce7e8a37" },
+    }),
+    "films/a/assets/public/models/lion.glb": "",
+    "films/a/src/cast.ts": 'export const lion = castLion("Lion");\n',
+    "films/b/src/cast.ts": 'export const rival = castLion("Rival lion", { seed: 31 });\n',
+    "packages/p/src/lion.ts": `export const LION = [{ id: "lion-model", kind: "animal", origin: "edited", title: "Lion", path: "/models/lion.glb", source: "Sketchfab 2c724cd1629641389f58eaffce7e8a37" }] as const;\n`,
+  });
+
+  const { records } = await found(root);
+
+  expect(records.map((r) => [r.title, r.films, r.preview.loader])).toEqual([
+    ["Lion, golden mane", ["a"], "actor"],
+    ["Lion, dark mane", ["b"], "actor"],
+  ]);
 });

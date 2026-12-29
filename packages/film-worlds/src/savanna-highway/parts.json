@@ -858,6 +858,16 @@
   ],
   "files": []
  },
+ "falling-deer-sign": {
+  "label": "Deer crossing sign that gets kicked and falls over, bounces and lies on the ground",
+  "area": "road",
+  "size": [
+   0.92,
+   2.71,
+   0.07
+  ],
+  "files": []
+ },
  "crossing-money-sign": {
   "label": "Green highway guide sign, billboard with title and amount",
   "area": "road",

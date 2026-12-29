@@ -85,7 +85,7 @@
     "eval:load": "bun scripts/evals/load/run.ts",
     "eval:shelf": "bun scripts/evals/shelf/run.ts",
     "new-film": "bun scripts/new_film.ts",
-    "test": "bun test --isolate --timeout 30000 ./packages/film-stage ./packages/film-kit ./packages/film-physics ./packages/film-props ./packages/mc-actor ./packages/real-actor ./packages/mc-assets ./packages/live-studio ./packages/script-desk ./packages/camera-lab ./scripts/test",
+    "test": "bun test --isolate --timeout 30000 ./packages/film-stage ./packages/film-kit ./packages/film-physics ./packages/film-props ./packages/film-worlds ./packages/mc-actor ./packages/real-actor ./packages/mc-assets ./packages/live-studio ./packages/script-desk ./packages/camera-lab ./scripts/test",
     "test:parallel": "bun run test --parallel=2",
     "ci": "bun scripts/ci.mjs",
     "comments": "bun scripts/comments.mjs",

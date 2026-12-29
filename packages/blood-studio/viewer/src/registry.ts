@@ -13,6 +13,12 @@ export const KINDS: readonly Kind[] = [
     load: async () => (await import("./kinds/character")).open,
   },
   {
+    id: "actor",
+    surface: "stage",
+    matches: (r) => loader(r) === "actor",
+    load: async () => (await import("./kinds/actor")).open,
+  },
+  {
     id: "camera",
     surface: "own",
     matches: (r) => loader(r) === "camera",
@@ -51,7 +57,7 @@ export const KINDS: readonly Kind[] = [
   {
     id: "texture",
     surface: "stage",
-    matches: (r) => r.kind === "texture" && PICTURE.test(r.file ?? ""),
+    matches: (r) => loader(r) === "surface" || (r.kind === "texture" && PICTURE.test(r.file ?? "")),
     load: async () => (await import("./kinds/texture")).open,
   },
   {

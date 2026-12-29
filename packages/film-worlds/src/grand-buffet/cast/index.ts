@@ -44,6 +44,7 @@ export interface Role {
   at?: [number, number];
   yaw?: number;
   crew?: StationName;
+  area?: "entrance" | "dining";
   route?: { points: [number, number][]; start?: number };
   act: Act;
   meal?: keyof typeof MEALS;
@@ -112,7 +113,7 @@ function dye(person: THREE.Object3D, { colour, hem }: { colour: string; hem: num
   const to = [...DYES].sort((a, b) => gap(a) - gap(b))[n % 5]!;
   person.updateMatrixWorld(true);
   person.traverse((o) => {
-    if (!(o instanceof THREE.SkinnedMesh) || !/_body$/.test((o.material as THREE.Material).name)) return;
+    if (!(o instanceof THREE.SkinnedMesh) || !(o.material as THREE.Material).name.endsWith("_body")) return;
     o.material = (o.material as THREE.Material).clone();
     measureHeight(o);
     addMaterialHook(o.material as THREE.Material, {

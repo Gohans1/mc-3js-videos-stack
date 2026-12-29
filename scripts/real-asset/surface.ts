@@ -14,14 +14,14 @@ export type Surface = {
 
 const role = (tokens: string) => new RegExp(`_(?:${tokens})(?:_\\d+[kK])?\\.[^.]+$`);
 
-const COLOR = role("diff|coll?_?\\d+|Color|B|B-O");
+const COLOR = role("diff|diffuse|albedo|col|coll?_?\\d+|Color|B|B-O");
 const ROLES: [keyof Surface, RegExp][] = [
   ["normalMap", role("nor_gl|NormalGL|N")],
   ["aoMap", role("arm|AmbientOcclusion|ORM|ao")],
   ["roughnessMap", role("arm|Roughness|ORM|rough")],
   ["metalnessMap", role("arm|Metalness|ORM")],
   ["alphaMap", role("Opacity")],
-  ["displacementMap", role("disp|Displacement|D")],
+  ["displacementMap", role("disp|[dD]isplacement|D")],
   ["emissiveMap", role("Emission|emit")],
 ];
 const DECAL_COLOR = role("B-O");

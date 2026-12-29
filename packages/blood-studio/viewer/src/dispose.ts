@@ -36,3 +36,20 @@ export function disposeTexture(texture: THREE.Texture) {
   const image = texture.source.data;
   if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
 }
+
+export function releaseTree(root: THREE.Object3D) {
+  root.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    mesh.geometry?.dispose();
+    (object as THREE.SkinnedMesh).skeleton?.dispose();
+    if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose();
+    for (const material of [mesh.material, mesh.customDepthMaterial, mesh.customDistanceMaterial].flat()) {
+      if (!material) continue;
+      const uniforms = Object.values((material as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u.value);
+      for (const value of [...Object.values(material), ...uniforms])
+        if (value instanceof THREE.Texture && !value.isRenderTargetTexture) value.dispose();
+      material.dispose();
+    }
+  });
+  root.removeFromParent();
+}

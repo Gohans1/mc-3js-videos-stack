@@ -1,5 +1,6 @@
 import sharp from "sharp";
 
+import { acquireGpuRenderLock } from "../../../../live-studio/src/gpu-lock.mjs";
 import { type Browser, type CdpParams, findChrome, launchChrome } from "../../../perf/cdp";
 import type { Item } from "../store";
 import type { PictureRequest } from "./request";
@@ -9,7 +10,7 @@ const WORK_PER_BROWSER = 1200;
 const WORK: Partial<Record<PictureRequest["recipe"], number>> = { view: 6, preset: 6 };
 const LONGEST_MS = 90_000;
 
-type Page = { browser: Browser; session: string; work: number };
+type Page = { browser: Browser; session: string; work: number; leave: () => void };
 
 export class PictureStage {
   readonly #items: readonly Item[];
@@ -48,6 +49,16 @@ export class PictureStage {
 
   async #open(): Promise<Page> {
     this.#server ??= await serveStage(this.#items);
+    const { release } = await acquireGpuRenderLock({ film: "blood-studio", what: "pictures", log: console.log });
+    try {
+      return await this.#launch(this.#server.url, release);
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+
+  async #launch(url: string, leave: () => void): Promise<Page> {
     const browser = await launchChrome({ chrome: findChrome(), headed: false, width: 760, height: 560 });
     const { cdp } = browser;
     const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
@@ -61,18 +72,19 @@ export class PictureStage {
     }
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: 720, height: 450, deviceScaleFactor: 1, mobile: false }, session);
     const loaded = new Promise<boolean>((resolve) => cdp.on("Page.loadEventFired", () => resolve(true)));
-    await cdp.send("Page.navigate", { url: this.#server.url }, session);
+    await cdp.send("Page.navigate", { url }, session);
     if (!(await Promise.race([loaded, Bun.sleep(LONGEST_MS)]))) {
       await browser.close();
       throw new Error("the drawing page did not load");
     }
-    return { browser, session, work: 0 };
+    return { browser, session, work: 0, leave };
   }
 
   async #closePage(): Promise<void> {
     const page = this.#page;
     this.#page = null;
     await page?.browser.close();
+    page?.leave();
   }
 }
 

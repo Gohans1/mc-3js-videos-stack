@@ -40,6 +40,22 @@ test "a download that keeps textures in another folder is matched by file name" 
     }
 }
 
+test "a model of another type reaches only the files its own record lists" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("film/models")?
+        std.sys.Fs.make_dir_all("film/textures/lion")?
+        std.sys.write_text("film/models/lion.glb", "model")?
+        std.sys.write_text("film/models/secret.glb", "private")?
+        std.sys.write_text("film/textures/lion/head.jpg", "pixels")?
+        let files = ["film/textures/lion/head.jpg", "film/textures/lion/gone.jpg"]
+        assert related_file("film/models/lion.glb", "textures/lion/head.jpg", files) == .Some("film/textures/lion/head.jpg")
+        assert related_file("film/models/lion.glb", "textures/lion/gone.jpg", files).is_none()
+        assert related_file("film/models/lion.glb", "secret.glb", files).is_none()
+        assert related_file("film/models/lion.glb", "../models/secret.glb", files).is_none()
+        assert related_file("film/models/lion.glb", "", files).is_none()
+    }
+}
+
 test "nothing else is reachable through a glTF" {
     provide { std.sys.MemFs } {
         let model = layered_model("vault")?

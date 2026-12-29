@@ -24,8 +24,10 @@ impl catalog.Source for catalog.Shelf {
 
 priv fn is_loadable(file: str) -> bool { file.ends_with(".glb") || file.ends_with(".gltf") || file.ends_with(".hdr") }
 
-/// A Megascans download lists its `.json` sheet before the model.
+/// A Megascans download lists its `.json` sheet before the model, and a plant comes twice: only its
+/// `_nonUE` glTF has the cut-out leaves three.js draws right.
 priv fn main_file(files: Vec<str>) -> str {
+    for i in 0..files.len() { if files[i].ends_with("_nonUE.gltf") { return files[i].clone() } }
     for i in 0..files.len() { if is_loadable(files[i]) { return files[i].clone() } }
     if files.is_empty() { "" } else { files[0].clone() }
 }
@@ -44,7 +46,7 @@ priv fn shelf_record(id: str, v: std.json.Value, shelf: str, pictures: Map<str, 
     let files = catalog.strings(v, "files")
     let file = if files.is_empty() { "" } else { "$shelf/${main_file(files)}" }
     let several: Vec<str> = []
-    if file.ends_with(".gltf") {
+    if file.ends_with(".gltf") || type_name == "texture" {
         for i in 0..files.len() { several.push("$shelf/${files[i]}") }
     }
     let loadable = is_loadable(file)
@@ -65,9 +67,9 @@ priv fn shelf_record(id: str, v: std.json.Value, shelf: str, pictures: Map<str, 
         files: several
         facts: [catalog.fact("res", catalog.text(v, "res")), catalog.fact("MB", "${catalog.number(v, "MB") ?? 0.0}")]
         preview: protocol.Preview {
-            thumb: pictures.lookup(picture) ?? ""
+            thumb: if type_name != "texture" { pictures.lookup(picture) ?? "" } else { "" }
             model: if loadable { file } else { "" }
-            loader: if !loadable { "" } else if type_name == "hdri" { "hdri" } else { "gltf" }
+            loader: if !loadable { if type_name == "texture" { "surface" } else { "" } } else if type_name == "hdri" { "hdri" } else { "gltf" }
         }
     })
 }
@@ -117,8 +119,17 @@ impl catalog.Source for catalog.FilmAssets {
         // A ledger names a file, a recording without its extension, or the folder one asset's files sit in.
         let named_files: Map<str, str> = Map.new()
         let folders: Map<str, str> = Map.new()
+        let surfaces: Map<str, Vec<str>> = Map.new()
+        for i in 0..files.paths.len() {
+            if files.paths[i].ends_with("/surface.json") { surfaces.insert(catalog.parent_dir(files.paths[i]).to_owned(), []) }
+        }
         for i in 0..files.paths.len() {
             let path: view str = files.paths[i]
+            let dir = catalog.parent_dir(path).to_owned()
+            if surfaces.lookup(dir) is .Some(held) {
+                held.push(path.to_owned())
+                surfaces.insert(move dir, move held)
+            }
             named_files.insert(path.to_owned(), path.to_owned())
             named_files.insert("${catalog.parent_dir(path)}/${catalog.stem(path)}", path.to_owned())
             catalog.offer_face(mut folders, path.to_owned())
@@ -154,13 +165,22 @@ impl catalog.Source for catalog.FilmAssets {
                 used.push(move record)
             }
         }
-        for record in move used { out.add(move record) }
+        for record in move used {
+            if surfaces.lookup(catalog.parent_dir(record.file).to_owned()) is .Some(maps) {
+                if record.preview.model.is_empty() {
+                    record.files = move maps
+                    record.preview = protocol.Preview { loader: "surface" }
+                }
+            }
+            out.add(move record)
+        }
     }
 }
 
-/// How well a file stands for its folder: a model before a colour map before any other picture.
+/// How well a file stands for its folder: a plant's `standard/*_nonUE.gltf`, then a model before a colour map before any other picture.
 priv fn face_rank(path: str) -> u64 {
     let name = std.text.lower(catalog.file_name(path))
+    if name.ends_with("_nonue.gltf") { return 4 }
     if name.ends_with(".gltf") || name.ends_with(".glb") || name.ends_with(".hdr") { return 3 }
     if !(name.ends_with(".jpg") || name.ends_with(".jpeg") || name.ends_with(".png") || name.ends_with(".webp")) { return 0 }
     if name.contains("diff") || name.contains("color") || name.contains("albedo") { 2 } else { 1 }
@@ -170,6 +190,7 @@ priv fn offer_face(mut folders: Map<str, str>, path: str) {
     let rank = catalog.face_rank(path)
     if rank == 0 { return }
     let dir = catalog.parent_dir(path).to_owned()
+    if rank == 4 { dir = catalog.parent_dir(dir).to_owned() }
     let held = if folders.lookup(dir) is .Some(other) { catalog.face_rank(other) } else { 0 }
     if rank > held { folders.insert(move dir, path.clone()) }
 }
@@ -217,6 +238,7 @@ priv fn ledger_record(name: str, row: std.json.Value, key: str, file: str) -> pr
         url: catalog.text(row, "url")
         license: catalog.text(row, "license")
         file: file.clone()
+        facts: if file.is_empty() { [catalog.fact("file", "not on this disk any more")] } else { [] }
         preview
     }
 }

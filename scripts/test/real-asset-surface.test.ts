@@ -187,4 +187,12 @@ describe("surfaceOf names each downloaded texture map's role for loadSurface", (
       emissiveMap: "Room_Emission_emit_2k.jpg",
     });
   });
+
+  test("reads the _col and _albedo names Poly Haven gives some colour maps", () => {
+    expect(surfaceOf(["rocks_ground_02_col_2k.jpg", "rocks_ground_02_nor_gl_2k.jpg"])).toEqual({
+      map: "rocks_ground_02_col_2k.jpg",
+      normalMap: "rocks_ground_02_nor_gl_2k.jpg",
+    });
+    expect(surfaceOf(["brown_leather_albedo_2k.jpg"]).map).toBe("brown_leather_albedo_2k.jpg");
+  });
 });

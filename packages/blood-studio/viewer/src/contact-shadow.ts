@@ -20,6 +20,14 @@ function radialFalloff() {
   return texture;
 }
 
+function shapedByShader(scene: THREE.Scene): THREE.Object3D[] {
+  const found: THREE.Object3D[] = [];
+  scene.traverseVisible((object) => {
+    if (((object as THREE.Mesh).geometry as THREE.InstancedBufferGeometry | undefined)?.isInstancedBufferGeometry) found.push(object);
+  });
+  return found;
+}
+
 export class ContactShadow {
   readonly group = new THREE.Group();
   private readonly target: THREE.WebGLRenderTarget;
@@ -93,6 +101,8 @@ export class ContactShadow {
     const alpha = renderer.getClearAlpha();
     renderer.getClearColor(this.clear);
     scene.background = null;
+    const strands = shapedByShader(scene);
+    for (const strand of strands) strand.visible = false;
     scene.overrideMaterial = this.depth;
     this.plane.visible = this.pool.visible = false;
     renderer.setClearColor(0x000000, 0);
@@ -100,6 +110,7 @@ export class ContactShadow {
     renderer.clear();
     renderer.render(scene, this.camera);
     scene.overrideMaterial = null;
+    for (const strand of strands) strand.visible = true;
     this.blur(renderer, BLUR);
     this.blur(renderer, BLUR * 0.4);
     this.plane.visible = this.pool.visible = true;

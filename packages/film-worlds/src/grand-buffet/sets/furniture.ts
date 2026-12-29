@@ -124,7 +124,7 @@ export const FURNITURE_PROPS = {
   tallPlant: () => prop("models/potted_plant_01/potted_plant_01_1k.gltf", { tall: 1.45 }),
   leafPlant: () => prop("models/potted_plant_02/potted_plant_02_1k.gltf", { tall: 0.8 }),
   tinyPlant: () => prop("models/potted_plant_04/potted_plant_04_1k.gltf", { tall: 0.17 }),
-  palm: () => prop("models/plants/tropical.glb", { keep: (n) => /^SM_MZRa_Palm_B081/.test(n), tall: 2.1 }),
+  palm: () => prop("models/plants/tropical.glb", { keep: (n) => n.startsWith("SM_MZRa_Palm_B081"), tall: 2.1 }),
 };
 
 export function pedestalTable(m: Materials) {

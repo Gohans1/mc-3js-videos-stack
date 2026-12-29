@@ -38,7 +38,7 @@ export const WALL_BUILDS = [29.95, 30.12, 30.28, 30.45, 30.62, 30.78, 30.95, 31.
   return { t, wall, at: [x, BZ - 15.8] as [number, number], yaw: Math.PI };
 });
 export const wallsAt = (t: number) => {
-  const up = new Array<number>(2 * WALL_LENGTHS).fill(smooth(t, ...NORTH_RISES));
+  const up = Array.from({ length: 2 * WALL_LENGTHS }, () => smooth(t, ...NORTH_RISES));
   for (const b of WALL_BUILDS) up[b.wall] = smooth(t, b.t + 0.04, b.t + WALL_RISE);
   return up;
 };
@@ -105,9 +105,10 @@ export function shovelGrip(person: THREE.Object3D, shovel: THREE.Object3D) {
   const basis = new THREE.Matrix4();
   const grip = (pair: readonly [THREE.Object3D, THREE.Object3D], out: THREE.Vector3) => out.copy(pair[0].getWorldPosition(a)).lerp(pair[1].getWorldPosition(b), 0.6);
   return (held: number) => {
-    person.updateMatrixWorld(true);
-    grip(topHand!, top);
-    grip(lowHand!, low);
+    person.updateWorldMatrix(true, true);
+    const beside = person.parent!;
+    beside.worldToLocal(grip(topHand!, top));
+    beside.worldToLocal(grip(lowHand!, low));
     up.subVectors(top, low).normalize();
     face.set(Math.sin(person.rotation.y), 0, Math.cos(person.rotation.y));
     side.crossVectors(up, face).normalize();
