@@ -597,6 +597,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **gel** Dark see-through sheet for a window; hidden while light is measured, so it only changes the picture.
 - **sunbox** Middle and radius of the space the sun's shadow map covers.
 - **lightArea** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes.
+- **filmLamps** The film's own lamps (key, fill, rim of its light rig) shine at their default strength while the film opens. Taken into the probes, they made people and loose things twice as bright in the shadows.
 - **first** Two rounds: metal is black in the first picture because it has nothing to reflect yet.
 - **mistTheHorizon** Where an area has haze, the sky's own picture is lifted to the haze's colour from 9 degrees above the horizon down, and is that colour below it. Distant ground and sky then meet in one tone in every direction. Brighter parts of the sky, such as a sunset, keep their light.
 - The sun is 0.53 degrees wide: its shadows blur by 9 mm for every metre to what throws them.

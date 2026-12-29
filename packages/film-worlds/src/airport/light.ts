@@ -135,7 +135,8 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   area.group.traverse((o) => void ((o instanceof Reflector || o.userData.offProbes) && mirrors.push(o)));
   const glows: THREE.Points[] = [];
   area.group.traverse((o) => void (o instanceof THREE.Points && glows.push(o)));
-  const hidden = [...hide, ...mirrors, ...glows].filter((o) => o.visible);
+  const filmLamps = scene.children.filter((o) => o instanceof THREE.Light);
+  const hidden = [...hide, ...mirrors, ...glows, ...filmLamps].filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
   SHINE.value = 0;
   const { sky, haze } = area.outside[area.daylight] ?? {};

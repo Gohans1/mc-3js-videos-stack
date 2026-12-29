@@ -149,7 +149,8 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   });
   if (area.baked) breatheAir(area.group);
   const restore = lampsAtFullPower(area.group);
-  const hidden = hide.filter((o) => o.visible);
+  const filmLamps = scene.children.filter((o) => o instanceof THREE.Light);
+  const hidden = [...hide, ...filmLamps].filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
   const { sky, haze, sun } = area.outside[area.daylight] ?? {};
   const yaw = SKY_YAW[area.name]?.[area.daylight] ?? 0;
