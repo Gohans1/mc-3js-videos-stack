@@ -15,6 +15,7 @@ priv fn parts_of_real() -> Vec<Part> {
             name: "shelf", what: "the Poly Haven, ambientCG and Sketchfab assets in shelf.json (~12-24 GB with Rocketbox/Fab; Sketchfab needs SKETCHFAB_API_TOKEN in .env.local)"
             words: ["real-asset", "stock", "$LISTS/shelf.json"], hours: 4, on_shelf: true
         }
+        Part { name: "simready", what: "NVIDIA's 2,595 SimReady models, onto the shelf (3.2 GB, CC BY 4.0, no account)", words: ["real-asset", "stock", "$LISTS/simready.json"], hours: 2, on_shelf: true }
     ]
 }
 
@@ -29,7 +30,7 @@ priv fn logged_in(root: str) -> str needs { std.sys.Fs } {
 }
 
 priv fn real_help(v: vault.Vault) -> str needs { std.sys.Fs } {
-    let steps = std.text.join(["  ${js.text.pad_end(p.name, 7)} ${p.what}" for p in parts_of_real()], "\n")
+    let steps = std.text.join(["  ${js.text.pad_end(p.name, 8)} ${p.what}" for p in parts_of_real()], "\n")
     """
     Sets up everything realistic films need on a new machine, from the repo root.
     Every step resumes: files already in place at the right size are kept, so rerun after a failure or a stop.
@@ -43,7 +44,7 @@ priv fn real_help(v: vault.Vault) -> str needs { std.sys.Fs } {
     Where things land: the shared shelf ${js.path.join(v.external, "real")} (vault.json "externalRoot" or MC_VAULT_EXTERNAL),
     ${js.path.join(v.local, "motion/mixamo")}, ${js.path.join(v.local, "tools/chrome-headless-shell")} and ${js.path.join(v.local, "tools/mpfb")}. Rocketbox people download on first use (bun run real-cast rocketbox:<Name>).
     Fastest move: copy the old machine's <externalRoot>/real, vault/motion/mixamo and vault/tools/mpfb folders over first (or restore bun run pack:vault --part real); this command then only fills the gaps.
-    Each step stops after its time limit (shelf 4 h, others 1 h); rerun to continue.
+    Each step stops after its time limit (shelf 4 h, simready 2 h, others 1 h); rerun to continue.
 
     Not run here, because they go through a logged-in fab.com or mixamo.com account; the end of every run reminds you
     of them, to run yourself when a film needs them (copying vault/motion/mixamo from the old machine skips Mixamo):

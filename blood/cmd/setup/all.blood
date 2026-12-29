@@ -62,7 +62,7 @@ priv fn everything(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, 
     python_packages(v.root)
     must(command(v.root, ["setup:chrome"], 15), "bun run setup:chrome", rerun)?
     must(command(v.root, ["setup:optics"], 15), "bun run setup:optics", rerun)?
-    must(command(v.root, ["setup:real", "--only", "mpfb,files,shelf"], 240), "bun run setup:real", rerun)?
+    must(command(v.root, ["setup:real", "--only", "mpfb,files,shelf,simready"], 240), "bun run setup:real", rerun)?
     let baku = command(v.root, ["setup:baku"], 10)
     if !baku.is_ok() {
         let why = if baku.why.is_empty() { "" } else { " (${baku.why})" }
