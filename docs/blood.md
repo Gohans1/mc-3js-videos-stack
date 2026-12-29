@@ -47,8 +47,8 @@ On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./
 - `--timeout <seconds>` goes before the verb: `mc blood --timeout 3000 build`. Finished work stays cached, so run it again after a timeout.
 - `check` always covers the whole workspace. A broken package stops everyone, so commit only what checks.
 - This computer is shared. Set `BLOOD_JOBS=2`, run one heavy command at a time, and test one package at a time. `mc blood` itself waits until 3 GB of memory is free.
-- `mc blood lint` names the package of each finding. Fix those in yours; leave the others to their owner.
-- `mc ci` builds, checks and tests the Blood code before lint, typecheck and the JavaScript tests. It does not run `mc blood lint`, because Blood Studio still has findings: run that yourself.
+- `mc blood lint` names the package of each finding. A warning fails it, advice does not. Fix the code instead of silencing the rule.
+- `mc ci` builds, checks, lints and tests the Blood code before lint, typecheck and the JavaScript tests.
 - The `blood` in `Path` is another version and refuses this workspace. Use `mc blood <verb>`: every verb goes to the pinned compiler.
 - `mc.cmd` downloads the packages of `package.lock` before it builds `mc`. After the cache was emptied, or when the compiler says "run blood pkg fetch", run `mc blood pkg fetch`; it needs Git and the network only for what is missing. `mc blood pkg` passes its words to the pinned compiler with the right cache.
 - Compiled work lies in `E:\mc-webgpu\toolchain\cache`, one folder per checkout under `v1\ws` and packages for all checkouts under `v1\pkgs`. Deleting a checkout does not free its folder; the compiler removes the oldest work above 10 GB. A `.blood` folder in a checkout is left from 0.0.22: delete it.
