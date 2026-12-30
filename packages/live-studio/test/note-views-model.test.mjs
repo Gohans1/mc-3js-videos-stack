@@ -5,6 +5,8 @@ import {
   boardTransition,
   buildTimelineLanes,
   combineFilteredNotes,
+  countSemanticNotes,
+  getNoteInlineCue,
   latestNoteActivityMs,
   packTimelineRows,
   summarizeNoteThread,
@@ -30,22 +32,25 @@ describe("note-views-model", () => {
     assert.equal(boardTransition("check", "check", false), null);
   });
 
-  test("mixed note views surface fixes waiting for a score ahead of ordinary notes", () => {
+  test("pictures waiting for a choice come first, and are no question though one was answered before", () => {
     const fixedAt = "2026-11-10T10:00:00.000Z";
-    const waiting = makePlaced("fix", 20, 2, {
+    const choosing = makePlaced("choosing", 20, 2, {
       state: "check",
-      fixes: [{ what: "Adjusted", at: fixedAt }],
+      fixes: [{ what: "Which chair?", at: fixedAt, ask: true }],
+      rounds: [{ at: fixedAt, options: [{ name: "Red" }, { name: "Blue" }] }],
     });
     const ask = makePlaced("ask", 1, 1, {
       state: "check",
       fixes: [{ what: "Which?", at: fixedAt, ask: true }],
     });
     const open = makePlaced("open", 2, 1, { state: "open" });
-    const items = combineFilteredNotes({ check: [ask, waiting], open: [open], done: [] });
+    const items = combineFilteredNotes({ check: [ask, choosing], open: [open], done: [] });
     assert.deepEqual(
       items.map(({ n }) => n.id),
-      ["fix", "ask", "open"],
+      ["choosing", "ask", "open"],
     );
+    assert.deepEqual(countSemanticNotes(items), { check: 1, asking: 1, fixing: 0, open: 1, done: 0 });
+    assert.equal(getNoteInlineCue(choosing.n, "check").text, "Red, Blue");
   });
 
   test("packTimelineRows stacks nearby notes and keeps range pills within bounds near film end", () => {

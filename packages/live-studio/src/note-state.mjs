@@ -1,10 +1,24 @@
 import { MAX_FOV, MIN_FOV } from "film-kit/lens";
 
-import { applyNoteReview } from "./note-review.ts";
 import { noteWorkElapsedMs } from "./note-work.ts";
 
 export const STATES = ["open", "fixing", "check", "done"];
-export const noteState = (n) => (STATES.includes(n.state) ? n.state : n.done ? "done" : "open");
+export const FEWEST_OPTIONS = 2;
+export const MOST_OPTIONS = 20;
+const lastFix = (n) => n.fixes?.at(-1);
+export const lastRound = (n) => n.rounds?.at(-1);
+
+export const isChoosing = (n) =>
+  n.state === "check" && Boolean(lastRound(n)) && lastRound(n).answeredAt === undefined;
+export const isAsking = (n) => n.state === "check" && !isChoosing(n) && Boolean(lastFix(n)?.ask);
+
+const waitedForAScore = (n) => n.state === "check" && !isChoosing(n) && !isAsking(n);
+
+export const noteState = (n) => {
+  if (waitedForAScore(n)) return "done";
+  return STATES.includes(n.state) ? n.state : n.done ? "done" : "open";
+};
+export const wantedOptions = (n) => (n.wantsOptions >= 0 ? n.wantsOptions : undefined);
 export const wholeNote = (n) =>
   n !== null &&
   typeof n === "object" &&
@@ -19,39 +33,29 @@ const to = (n, state) => {
   n.done = state === "check" || state === "done";
   if (state !== "fixing") delete n.claimedAt;
 };
-const lastFix = (n) => n.fixes?.at(-1);
 const referenceFixIssue =
   "this reference cue guides matching the source and cannot be marked fixed";
 
 export const fixIssue = (n, fix) => {
   if (n.purpose === "reference") return referenceFixIssue;
-  const rating = fix?.rating;
   const state = noteState(n);
   if (fix?.amend) {
-    if (fix?.ask) return "cannot amend a fix as an AI question";
-    if (rating !== undefined && (!Number.isInteger(rating) || rating < 0 || rating > 10)) {
-      return "the AI self-score must be a whole number from 0 to 10";
-    }
-    if (state !== "check") return "only a fix waiting for the creator's check can be amended";
-    const prev = lastFix(n);
-    if (!prev || prev.ask) return "no pending fix to amend";
+    if (fix.ask) return "cannot amend a fix as an AI question";
+    if (state !== "done" || !lastFix(n))
+      return "only a fix you handed in, of a note that is done, can be amended";
     return;
   }
-  if (fix?.ask) {
-    if (rating !== undefined) return "an AI question takes no self-score";
-    if (typeof fix.what !== "string" || !fix.what.trim()) return "a question needs words";
-  } else if (rating === undefined) {
-    return "a fix needs an AI self-score (use --rating 0–10)";
-  } else if (!Number.isInteger(rating) || rating < 0 || rating > 10) {
-    return "the AI self-score must be a whole number from 0 to 10";
-  }
+  if (fix?.ask && !fix.what?.trim?.()) return "a question needs words";
   if (state === "done")
-    return "this note is done, closed by the creator: it is yours again only when they reopen it";
-  if (state === "check") {
-    if (lastFix(n)?.ask)
-      return "this note waits for the creator's answer to your question: it is yours again when they answer";
-    if (fix?.ask) return "this note's fix waits for the creator's check: ask if they reopen it";
-  } else if (!fix?.ask && (state !== "fixing" || noteWorkElapsedMs(n.claimedAt) === undefined))
+    return "this note is done: it is yours again when the creator reopens it (bun run note edit ID changes the fix you handed in)";
+  if (isAsking(n))
+    return "this note waits for the creator's answer to your question: it is yours again when they answer";
+  if (isChoosing(n))
+    return "this note waits for the creator to choose from your options: it is yours again when they do";
+  if (fix?.ask) return;
+  if (wantedOptions(n) !== undefined)
+    return "the creator wants pictures to choose from first: bun run options ID <list.json> (bun run options --help)";
+  if (state !== "fixing" || noteWorkElapsedMs(n.claimedAt) === undefined)
     return "claim this note first (bun run note claim ID)";
   if (fix?.claimedAt !== undefined && fix.claimedAt !== n.claimedAt)
     return "this note's claim changed; read it again";
@@ -85,7 +89,6 @@ const cleanFixCam = (cam) => {
 
 const appendFix = (n, fix, at) => {
   const entry = { what: typeof fix.what === "string" ? fix.what : "", at };
-  if (fix.rating !== undefined) entry.rating = fix.rating;
   if (fix.checkpoint !== undefined) entry.checkpoint = fix.checkpoint;
   if (fix.ask) entry.ask = true;
   if (!fix.ask && noteState(n) === "fixing") {
@@ -100,7 +103,7 @@ const appendFix = (n, fix, at) => {
   const cam = cleanFixCam(fix.cam);
   if (cam) entry.cam = cam;
   n.fixes = [...(n.fixes ?? []), entry];
-  to(n, "check");
+  to(n, fix.ask ? "check" : "done");
 };
 
 const amendLastFix = (n, fix, at) => {
@@ -112,7 +115,6 @@ const amendLastFix = (n, fix, at) => {
     n,
     {
       what: fix.what || prev.what,
-      rating: fix.rating ?? prev.rating,
       checkpoint: fix.checkpoint ?? prev.checkpoint,
       after: after || (reason ? undefined : prev.after),
       noAfterReason: reason || (after ? undefined : prev.noAfterReason),
@@ -124,6 +126,68 @@ const amendLastFix = (n, fix, at) => {
   if (!prev.work) return;
   n.fixes.at(-1).work = prev.work;
   delete prev.work;
+};
+
+const OPTION_WORDS = ["name", "picture", "why", "make", "did"];
+
+const sendOptions = (n, sent, at) => {
+  if (n.purpose === "reference") return referenceFixIssue;
+  if (noteState(n) === "done")
+    return "this note is done: it is yours again when the creator reopens it";
+  if (isAsking(n)) return "this note waits for the creator's answer to your question";
+  const options = [];
+  for (const item of sent?.options ?? []) {
+    const option = {};
+    for (const key of OPTION_WORDS) {
+      const text = typeof item?.[key] === "string" ? item[key].trim() : "";
+      if (text) option[key] = text;
+    }
+    for (const key of ["name", "picture"])
+      if (!option[key]) return `option ${options.length + 1} needs its ${key}`;
+    if (!options.length && !option.did)
+      return "option 1 is the one you would take: build it into the film first, then say what you changed in its did";
+    if (options.length && option.did)
+      return `option ${options.length + 1} has a did, but only option 1 is in the film`;
+    options.push(option);
+  }
+  if (options.length < FEWEST_OPTIONS || options.length > MOST_OPTIONS)
+    return `a note takes ${FEWEST_OPTIONS} to ${MOST_OPTIONS} options at a time, got ${options.length}`;
+  n.rounds = [...(n.rounds ?? []), { at, options }];
+  to(n, "check");
+};
+
+const keepsFilm = (round, picked, words) =>
+  round.answeredAt === undefined &&
+  Boolean(round.options[0].did) &&
+  picked.length === 1 &&
+  picked[0] === 1 &&
+  !words;
+
+const pickOptions = (n, pick, at) => {
+  const round = lastRound(n);
+  if (!round) return "this note has no options to choose from";
+  if (round.at !== pick?.round) return "the AI sent new options since: choose from those";
+  const picked = pick.picked ?? [];
+  const count = round.options.length;
+  if (
+    new Set(picked).size !== picked.length ||
+    !picked.every((k) => Number.isInteger(k) && k >= 1 && k <= count)
+  )
+    return `a choice is the number of an option, from 1 to ${count}, once`;
+  const words = pick.text?.trim() ?? "";
+  const { words: _before, ...rest } = round;
+  n.rounds = [
+    ...n.rounds.slice(0, -1),
+    { ...rest, picked, answeredAt: at, ...(words ? { words } : {}) },
+  ];
+  const names = picked.map((k) => `${k} (${round.options[k - 1].name})`).join(", ");
+  const said = names ? `Picked ${names}` : "None of these, try again";
+  n.asks = [...(n.asks ?? []), { text: words ? `${said}: ${words}` : `${said}.`, at }];
+  if (picked.length) delete n.wantsOptions;
+  else n.wantsOptions = wantedOptions(n) ?? 0;
+  if (keepsFilm(round, picked, words))
+    appendFix(n, { what: round.options[0].did, after: round.options[0].picture, t: n.t }, at);
+  else to(n, "open");
 };
 
 const STEPS = {
@@ -152,16 +216,18 @@ const STEPS = {
     const state = noteState(n);
     if (state === "done") return;
     if (n.purpose === "reference") return referenceFixIssue;
-    if (state === "check") return "this note waits for the creator's check or answer";
+    if (state === "check") return "this note waits for the creator's choice or answer";
     appendFix(n, { what: "marked done" }, at);
   },
-  approve: (n, _, at) => {
-    if (noteState(n) !== "check") return "nothing to approve: the AI has not answered this note";
-    if (lastFix(n)?.ask) return "the AI asked a question here: answer it (again) instead";
-    n.approved = at;
-    to(n, "done");
+  options: sendOptions,
+  pick: pickOptions,
+  wantsOptions: (n, count) => {
+    if (count === null) delete n.wantsOptions;
+    else if (count === 0 || (Number.isInteger(count) && count >= FEWEST_OPTIONS && count <= MOST_OPTIONS))
+      n.wantsOptions = count;
+    else
+      return `wantsOptions takes ${FEWEST_OPTIONS} to ${MOST_OPTIONS}, 0 for as many as make sense, or null`;
   },
-  review: applyNoteReview,
   again: (n, text, at) => {
     if (typeof text !== "string" || !text.trim()) return "again takes the creator's words";
     n.asks = [...(n.asks ?? []), { text, at }];

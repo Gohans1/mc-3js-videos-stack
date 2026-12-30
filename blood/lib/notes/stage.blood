@@ -9,57 +9,13 @@ pub struct Shown {
     /// From 0 to 1.
     pub fade: f64
     pub pin: Option<ink.Point> = .None
-    /// It waits for the creator's score.
-    pub review: bool = false
-}
-
-/// A note that waits for a score stays this long, then goes quickly.
-const REVIEW_STAYS: f64 = 2.0
-const REVIEW_GOES: f64 = 0.3
-
-/// Notes under the pointer do not fade: for each, how long it was held and since when.
-pub struct Held {
-    priv spans: Map<str, Span> = Map.new()
-    priv last: f64 = 0.0
-}
-
-@derive(Copy)
-priv struct Span { over: f64, since: Option<f64> }
-
-pub fn Held.new() -> notes.Held { Held {} }
-
-pub fn Held.holds(h: notes.Held, id: str) -> bool { if h.spans.lookup(id) is .Some(span) { span.since.is_some() } else { false } }
-
-/// The pointer is on the note `id`, at the time `now` of the film.
-pub fn Held.hold(mut h: notes.Held, id: str, now: f64) {
-    let span = h.spans.lookup(id) ?? Span { over: 0.0, since: .None }
-    if span.since.is_none() { span.since = .Some(now) }
-    h.spans.insert(id.clone(), span)
-}
-
-pub fn Held.release(mut h: notes.Held, id: str, now: f64) {
-    let .Some(span) = h.spans.lookup(id) else { return }
-    let .Some(since) = span.since else { return }
-    h.spans.insert(id.clone(), Span { over: span.over + std.num.max(0.0, now - since), since: .None })
-}
-
-/// The time of the film for the note `id`, without what it was held.
-priv fn Held.time(h: notes.Held, id: str, now: f64) -> f64 {
-    let .Some(span) = h.spans.lookup(id) else { return now }
-    (span.since ?? now) - span.over
-}
-
-/// `You 5/10 · AI 9/10`
-pub fn scores(n: notes.Note) -> str {
-    let own = if n.feedback.rating > 0 { "${n.feedback.rating}/10" } else { "—" }
-    "You $own · AI ${if n.self_score() is .Some(x) { "$x/10" } else { "—" }}"
 }
 
 /// Whether a note belongs to the video `path`. One that names none belongs to every video, while
-/// it is a note on the film that nobody has fixed.
+/// it is a note on the film.
 pub fn Note.is_on(n: notes.Note, path: str) -> bool {
     if !n.video().is_empty() { return n.video() == path }
-    path.is_empty() || (!n.is_reference() && n.state != .Check)
+    path.is_empty() || !n.is_reference
 }
 
 /// Whether its pin and marks lie right on a picture with these sides.
@@ -67,27 +23,18 @@ pub fn Note.fits(n: notes.Note, sides: ink.Sides) -> bool {
     if n.source is .Some(s) { !n.free_camera && s.sides == sides } else { false }
 }
 
-/// Of the notes that `takes` lets through, those to show at `now`, in the order of the film: those
-/// still open, and with `reviews` those
-/// that wait for a score.
-pub fn on_stage(all: Vec<notes.Note>, takes: |notes.Note| -> bool, sides: ink.Sides, now: f64, reviews: bool, mut held: notes.Held) -> Vec<notes.Shown> {
-    if now < held.last - 0.05 || !reviews { held.spans = Map.new() }
-    held.last = now
+/// Of the open notes that `takes` lets through, those to show at `now`, in the order of the film.
+pub fn on_stage(all: Vec<notes.Note>, takes: |notes.Note| -> bool, sides: ink.Sides, now: f64) -> Vec<notes.Shown> {
     let out: Vec<(f64, notes.Shown)> = []
     for n in all {
-        let review = n.state == .Check && !n.fixes.is_empty()
-        if n.state != .Open && !(review && reviews) { continue }
-        if n.free_camera && !review || !takes(n) { continue }
-        let fade = if review {
-            let since = held.time(n.id, now) - n.t
-            if since < -0.05 { 0.0 } else { std.num.clamp((REVIEW_STAYS - since) / REVIEW_GOES, 0.0, 1.0) }
-        } else { ink.fade(n.t, now) }
+        if n.state != .Open || n.free_camera || !takes(n) { continue }
+        let fade = ink.fade(n.t, now)
         if fade <= 0.0 { continue }
         let fits = n.fits(sides)
         let pin: Option<ink.Point> = if n.pin is .Some(p) && fits { .Some(p.at) } else { .None }
         // Marks carry the words themselves.
-        if pin.is_none() && !review && (fits && !n.marks.is_empty() || n.text.trim().is_empty()) { continue }
-        out.push((n.t, Shown { id: n.id.clone(), text: if review { scores(n) } else { n.text.clone() }, fade, pin, review }))
+        if pin.is_none() && (fits && !n.marks.is_empty() || n.text.trim().is_empty()) { continue }
+        out.push((n.t, Shown { id: n.id.clone(), text: n.text.clone(), fade, pin }))
     }
     out.sort_by { (a: (f64, notes.Shown), b: (f64, notes.Shown)) -> std.Ordering => a.0.cmp(b.0) }
     [pair.1.clone() for pair in out]

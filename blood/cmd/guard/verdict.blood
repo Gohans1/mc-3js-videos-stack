@@ -1,7 +1,7 @@
 /// Film commands print faults, written files and what to do next anywhere in their output: cutting it loses them.
 namespace guard
 
-const NAMES: str = "find|gap|at|check|render|framecheck|qc|notes|note|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues"
+const NAMES: str = "find|gap|at|check|render|framecheck|qc|notes|note|options|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues"
 const FILES: str = r"\S*(?:live-studio[/\\](?:check|render|framecheck|qc|notes|note)\.mjs|scripts[/\\](?:find|at)\.ts|scripts[/\\]review[/\\]qc\.ts|scripts[/\\]voice[/\\](?:assemble|cues)\.ts)"
 const LEAD: str = r"^[({]?\s*(?:(?:do|then|else|elif|if|while|until|!|time|nohup|timeout\s+(?:-\S+\s+)*\S+|(?:export\s+)?\w+=\S*)\s+)*"
 const BUN_FLAGS: str = r"(?:(?:--(?:cwd|filter|config|env-file|preload|conditions|tsconfig-override)|-[cr])\s+\S+\s+|-\S+\s+)*"

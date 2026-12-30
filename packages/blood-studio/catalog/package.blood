@@ -4,6 +4,7 @@ Package {
         Dep { name: "protocol", source: .Path { path: "../protocol" } },
         Dep { name: "alive_server", source: .Path { path: "../../../blood/lib/alive_server" } },
         Dep { name: "entries", source: .Path { path: "../../../blood/lib/entries" }, allow_ffi: true },
+        Dep { name: "notes", source: .Path { path: "../../../blood/lib/notes" } },
         Dep { name: "vault", source: .Path { path: "../../../blood/lib/vault" } },
     ]
 }

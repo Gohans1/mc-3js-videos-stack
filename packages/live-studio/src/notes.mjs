@@ -235,19 +235,39 @@ export const createNotes = (project) => {
   };
   const savePicture = (name, dataUrl) =>
     writeFileSync(join(img, `${name}.jpg`), Buffer.from(dataUrl.split(",")[1], "base64"));
-  const SAFE_IMG_FILE = /^[a-z0-9]+(?:_crop|_strip|_f\d+|_r\d+|_fix\d+)?\.(jpg|jpeg|png|webp)$/;
-  const saveAfterDataUrl = (id, idx, dataUrl) => {
+  const SAFE_IMG_FILE = /^[a-z0-9]+(?:_crop|_strip|_f\d+|_r\d+|_fix\d+|_o\d+_\d+)?\.(jpg|jpeg|png|webp)$/;
+  const readDataUrl = (dataUrl) => {
     const m = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(
       String(dataUrl ?? ""),
     );
-    if (!m) return { ok: false, why: "afterData must be a PNG, JPEG, or WebP base64 image URL" };
-    const ext = m[1] === "jpeg" ? "jpg" : m[1];
+    return m && { ext: m[1] === "jpeg" ? "jpg" : m[1], bytes: Buffer.from(m[2], "base64") };
+  };
+  const saveAfterDataUrl = (id, idx, dataUrl) => {
+    const picture = readDataUrl(dataUrl);
+    if (!picture)
+      return { ok: false, why: "afterData must be a PNG, JPEG, or WebP base64 image URL" };
+    const { ext, bytes } = picture;
     const rel = `notes/img/${id}_fix${idx}.${ext}`;
     const target = join(img, `${id}_fix${idx}.${ext}`);
-    const bytes = Buffer.from(m[2], "base64");
     if (!bytes.length) return { ok: false, why: "after image data is empty" };
     writeFileSync(target, bytes, { flush: true });
     return { ok: true, rel };
+  };
+
+  const withOptionFiles = (n, c) => {
+    if (!c.options) return { ok: true, change: c, files: [] };
+    const files = [];
+    const options = [];
+    for (const { data, ...option } of c.options.options ?? []) {
+      const picture = readDataUrl(data);
+      const number = options.length + 1;
+      if (!picture?.bytes.length)
+        return { ok: false, why: `option ${number} needs a PNG, JPEG, or WebP picture` };
+      const name = `${n.id}_o${n.rounds?.length ?? 0}_${number}.${picture.ext}`;
+      options.push({ ...option, picture: `notes/img/${name}` });
+      files.push({ name, bytes: picture.bytes });
+    }
+    return { ok: true, change: { options: { options } }, files };
   };
 
   const addUnlocked = ({ note, img: picture, crop, strip, frames, refs }, stamp) => {
@@ -272,6 +292,7 @@ export const createNotes = (project) => {
       "approved",
       "remember",
       "learned",
+      "rounds",
     ])
       delete note[k];
     if (note.staleBuild === true) note.staleBuild = true;
@@ -347,8 +368,11 @@ export const createNotes = (project) => {
         noteNumbersCache.delete(project);
       }
     } else if (n) {
-      const result = applyChange(n, c);
+      const named = withOptionFiles(n, c);
+      if (!named.ok) return named;
+      const result = applyChange(n, named.change);
       if (!result.ok) return result;
+      for (const file of named.files) writeFileSync(join(img, file.name), file.bytes, { flush: true });
       if (c.fix?.afterData !== undefined) {
         const index = n.fixes.length - 1;
         const saved = saveAfterDataUrl(n.id, index, c.fix.afterData);

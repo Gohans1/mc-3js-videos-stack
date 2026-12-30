@@ -1,6 +1,6 @@
 # Names that are gone
 
-On a computer with films made before the move to Blood, `dist/bin/mc.exe films:commands` shows which lines of their `package.json` change and `--write` changes them; the old text stays in `package.before-mc.json`. Its table is `blood/cmd/films_commands/moved.blood`: a removed program that films name gets a row there and here.
+On a computer with films made before the move to Blood, `dist/bin/mc.exe films:commands` shows which lines of their `package.json` change and `--write` changes them; the old text stays in `package.before-mc.json`. It also adds the line of `bun run options` to a film that answers notes and lacks it. Its table is `blood/cmd/films_commands/moved.blood`: a removed program that films name gets a row there and here.
 
 Files outside the page that a film's `package.json` or a script could name before the move to Blood, and what does their work now. Names that film code imports in the page did not change.
 

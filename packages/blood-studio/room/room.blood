@@ -20,10 +20,13 @@ pub struct Room {
     pub look: room.Look = .Nothing
     /// Parts of the view that are open, by their names.
     pub open: Set<str> = Set.new()
-    /// Words that wait in a card, by their place, and the scores beside them.
+    /// Words that wait in a card or with the options, by their place.
     pub words: Map<str, str> = Map.new()
-    pub judging: Map<str, room.Judging> = Map.new()
-    /// Where the place for words is now: `note`, `answer/<id>` or `details/<id>`.
+    /// The note whose options somebody asked for before the notes were read.
+    pub looks_for: str = ""
+    /// Slots of the last `Ready`.
+    ready: Vec<u32> = []
+    /// Where the place for words is now: `note`, `answer/<id>` or `picks/<id>`.
     pub focus: str = ""
     pub notices: Vec<room.Notice> = []
     /// Said for a moment.
@@ -37,9 +40,10 @@ pub struct Room {
     pub screen_w: f64 = 0.0
     pub screen_h: f64 = 0.0
     pub phone: bool = false
+    /// The videos lie on this computer, so nothing is saved by a light copy.
+    priv near: bool = false
     pub orders: Vec<room.Order> = []
     slots: Map<str, u32> = Map.new()
-    held: notes.Held = notes.Held.new()
     saving: str = ""
     saving_since: i64 = 0
     /// The film played before somebody dragged along its time line.
@@ -91,6 +95,8 @@ const FRAME: f64 = 1.0 / 60.0
 const PILL_MS: i64 = 2200
 const NOTICE_MS: i64 = 8000
 const MOST_NOTICES: u64 = 2
+/// A finger that drew an option this many points aside wants the next one.
+const SWIPE: f64 = 50.0
 /// A picture of the video that takes longer than this does not come; `web/video-stage.js` gives up before.
 const CAPTURE_MS: i64 = 30000
 const NOT_KEPT: str = "This device cannot keep what you write. Save it before you close."
@@ -200,11 +206,10 @@ pub fn Room.leave(mut r: room.Room) {
     r.pen = ink.Pen.new()
     r.list = List {}
     r.look = .Nothing
+    r.looks_for = ""
     r.open = Set.new()
     r.words = Map.new()
-    r.judging = Map.new()
     r.focus = ""
-    r.held = notes.Held.new()
     r.back = .None
     r.settle()
 }
@@ -217,6 +222,7 @@ pub fn Room.read(mut r: room.Room) {
 
 pub fn Room.renew(mut r: room.Room) {
     r.book.renew(r.id, r.post)
+    r.follow_options()
     r.name_pictures()
 }
 
@@ -335,8 +341,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .Tool { kind } => if kind is .Some(k) { r.draw(k) } else { r.writer.tool = .None }
         .UndoMark => { let _ = r.writer.undo() }
         .ClearMarks => if r.writer.mode == .New { r.writer.marks = [] }
-        .Feel { feedback } => if r.writer.mode == .New { r.writer.feedback = feedback.clone() }
-        .Key { key } => if r.writer.mode == .New { let _ = r.writer.feedback.press(key, r.sides().category) }
+        .WantOptions => if r.writer.mode == .New || r.writer.mode == .Edit { r.writer.toggle_options() }
         .Choose => if r.writer.mode == .New && r.can_write { r.orders.push(.Choose) }
         .DropPicture { at } => if r.writer.mode == .New && at < r.writer.refs.len() {
             let url = r.writer.refs[at].clone()
@@ -344,7 +349,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             r.offer("Reference picture removed", .Picture { at, url })
         }
         .Save => r.save()
-        .Close => if r.look != .Nothing { r.look = .Nothing } else if r.focus.starts_with("answer/") || r.focus.starts_with("details/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
+        .Close => if r.focus.starts_with("picks/") { r.focus = "" } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
         .Back => if !r.writer.undo() { let _ = r.go_back() }
 
         .Edit { id } => r.edit(id)
@@ -354,7 +359,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             if r.writer.mode == .Edit && r.writer.id == id { r.writer = Writer {} }
             r.offer("Note at $at deleted", .Deleted { id: id.clone() })
         }
-        .Done { id } => { let _ = r.change(id, step_of("done", .Bool(true)), "Note at ${r.moment_of(id)} marked ready to check") }
+        .Done { id } => { let _ = r.change(id, step_of("done", .Bool(true)), "Note at ${r.moment_of(id)} done") }
         .Reopen { id } => { let _ = r.change(id, step_of("done", .Bool(false)), "Note at ${r.moment_of(id)} moved back to To fix") }
         .Release { id } => { let _ = r.change(id, step_of("release", .Bool(true)), "Note at ${r.moment_of(id)} moved back to To fix") }
         .Remember { id, scope } => {
@@ -362,22 +367,44 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             let _ = r.change(id, step_of("remember", if scope.is_empty() { .Null } else { .Str(scope.clone()) }), said)
         }
         .Answer { id } => r.focus_on("answer/$id")
-        .Details { id } => r.focus_on("details/$id")
         .SendAnswer { id } => {
             let words = (r.words.lookup("answer/$id") ?? "").trim().clone()
             if words.is_empty() { return }
             if r.change(id, step_of("again", .Str(words)), "Sent back to AI: note at ${r.moment_of(id)}") { r.drop_words("answer/$id") }
         }
-        .Judge { id, judging } => { r.judging.insert(id.clone(), judging.clone()) }
-        .SendReview { id } => r.send_review(id)
+        .OpenOptions { id } => {
+            r.pause()
+            r.looks_for = if r.book.loaded { "" } else { id.clone() }
+            r.look = r.options_of(id)
+            r.name_pictures()
+        }
+        .LookAt { option } => r.change_options(|mut view| { view.at = option })
+        .LookClose { option } => { r.focus = ""; r.change_options(|mut view| { view.at = option; view.large = true }) }
+        .Enlarge { on } => { r.focus = ""; r.change_options(|mut view| { view.large = on }) }
+        .ShowBefore { on } => r.change_options(|mut view| { view.before = on })
+        .PickOption { option } => r.change_options(|mut view| { view.at = option; if view.picked.contains(option) { view.picked.retain { n => n != option } } else { view.picked.push(option); view.picked.sort() } })
+        .Swipe { hand, x } => r.change_options(|mut view| {
+            if hand == .Down { view.held_at = .Some(x); return }
+            let from = view.held_at ?? return
+            view.pulled = if view.before { 0.0 } else { x - from }
+            if hand == .Move { return }
+            if hand == .Up && view.pulled <= -SWIPE { view.at += 1 } else if hand == .Up && view.pulled >= SWIPE { view.at -= 1 }
+            view.held_at = .None
+            view.pulled = 0.0
+        })
+        .Comment { id } => r.focus_on("picks/$id")
+        .SendPicks { id } => {
+            let view = r.seen_of(id) ?? if r.options_of(id) is .Options { seen } { seen.clone() } else { return }
+            let answer = r.answer(view) ?? return
+            r.answer_options(view, answer.picked, if answer.keeps { "Kept 1: done" } else { "Sent to AI: ${std.text.join(["$n" for n in answer.picked], ", ")}" })
+        }
+        .TryAgain { id } => if r.seen_of(id) is .Some(view) { r.answer_options(view, [], "Sent to AI: others, please") }
 
         .Visit { id, t } => { r.look = .Nothing; r.visit(id, t) }
         .Next { forward } => r.next(forward)
-        .Hold { id, on } => { if on { r.held.hold(id, r.tape.t) } else { r.held.release(id, r.tape.t) } }
 
         .List { list } => { r.list = list.clone() }
         .ShowNotes { on } => { r.settings.show_notes = on; r.orders.push(.Settings { settings: r.settings }) }
-        .ShowReviews { on } => { r.settings.show_reviews = on; r.orders.push(.Settings { settings: r.settings }) }
         .NotesWidth { width } => { r.settings.notes_w = width; r.orders.push(.Settings { settings: r.settings }) }
         .Toggle { part } => if !r.open.remove(part) { let _ = r.open.insert(part.clone()) }
         .Look { look } => { r.look = if r.look == look { .Nothing } else { look.clone() }; r.name_pictures() }
@@ -403,23 +430,66 @@ priv fn Room.drop_words(mut r: room.Room, place: str) {
     if r.focus == place { r.focus = "" }
 }
 
-priv fn Room.send_review(mut r: room.Room, id: str) {
-    let judging = r.judging.lookup(id) ?? return
-    let i = r.book.find(id) ?? return
-    let fixes: view Vec<notes.Fix> = r.book.notes[i].fixes
-    if judging.rating == 0 || fixes.is_empty() { return }
-    let review = std.json.object()
-    review.push("rating", js.json.of(judging.rating))
-    review.push("fixAt", .Str(fixes[fixes.len() - 1].at.clone()))
-    if !judging.template.is_empty() { review.push("template", .Str(judging.template.clone())) }
-    let words = (r.words.lookup("details/$id") ?? "").trim().clone()
-    if !words.is_empty() { review.push("text", .Str(words)) }
-    let verdict = if judging.rating.to_f64() >= notes.PASS { "Approved" } else { "Sent back to AI" }
-    let said = "$verdict: ${judging.rating}/10 at ${r.moment_of(id)}"
-    if !r.change(id, step_of("review", review.finish()), said) { return }
-    r.drop_words("details/$id")
-    let _ = r.judging.remove(id)
-    if r.look is .Review { .. } { r.look = .Nothing }
+/// The view of the newest options of a note; `.Nothing` when it has none.
+pub fn Room.options_of(r: room.Room, id: str) -> room.Look {
+    let i = r.book.find(id) ?? return .Nothing
+    let round = r.book.notes[i].round() ?? return .Nothing
+    .Options { seen: OptionsView { id: id.clone(), round: round.at, picked: round.picked.clone() } }
+}
+
+/// The view of options, while it is that of the note `id`.
+priv fn Room.seen_of(r: room.Room, id: str) -> Option<room.OptionsView> {
+    if r.look is .Options { seen } && seen.id == id { .Some(seen.clone()) } else { .None }
+}
+
+/// What sending the choice in `view` says; with nothing chosen it is the first option, where the film holds that one.
+pub fn Room.answer(r: room.Room, view: room.OptionsView) -> Option<room.Answer> {
+    let round = r.book.notes[r.book.find(view.id) ?? return .None].round() ?? return .None
+    let built = round.is_built()
+    if view.picked.is_empty() && !built { return .None }
+    let picked: Vec<u64> = if view.picked.is_empty() { [1] } else { view.picked.clone() }
+    let keeps = built && picked == [1] && r.picks_words(view.id).is_empty()
+    .Some(Answer { picked, keeps })
+}
+
+priv fn Room.picks_words(r: room.Room, id: str) -> str { (r.words.lookup("picks/$id") ?? "").trim().clone() }
+
+/// What Escape and the way back lead to from what is laid over the room.
+priv fn Room.behind(r: room.Room) -> room.Look {
+    if r.look is .Options { seen: view } && view.large { .Options { seen: OptionsView { large: false, before: false, ..view.clone() } } } else { .Nothing }
+}
+
+priv fn Room.change_options(mut r: room.Room, change: |mut room.OptionsView|) {
+    let .Options { seen: view } = r.look else { return }
+    let next = view.clone()
+    let i = r.book.find(next.id) ?? return
+    let round = r.book.notes[i].round() ?? return
+    let before = next.at
+    change(mut next)
+    if next.at < 1 || next.at > round.options.len() { next.at = before }
+    next.picked.retain { n => n >= 1 && n <= round.options.len() }
+    r.look = .Options { seen: next }
+    r.name_pictures()
+}
+
+/// New options take the place of those that were looked at.
+priv fn Room.follow_options(mut r: room.Room) {
+    let .Options { seen: view } = r.look else { return }
+    let next = r.options_of(view.id)
+    if next is .Options { seen: new } && new.round == view.round { return }
+    r.look = next
+}
+
+priv fn Room.answer_options(mut r: room.Room, view: room.OptionsView, picked: Vec<u64>, said: str) {
+    let (id, place) = (view.id.clone(), "picks/${view.id}")
+    let pick = std.json.object()
+    pick.push("round", .Str(view.round.clone()))
+    pick.push("picked", js.json.of(picked))
+    let words = r.picks_words(id)
+    if !words.is_empty() { pick.push("text", .Str(words)) }
+    if !r.change(id, step_of("pick", pick.finish()), said) { return }
+    r.drop_words(place)
+    r.look = .Nothing
 }
 
 priv fn Room.take_back(mut r: room.Room, notice: u64) {
@@ -437,7 +507,13 @@ priv fn Room.take_back(mut r: room.Room, notice: u64) {
 /// Whether the screen has to change.
 pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
     match news {
-        .Entered { zone_ms, seed, phone } => { r.now -= zone_ms - r.zone_ms; r.zone_ms = zone_ms; r.post.seed = seed.clone(); r.phone = phone }
+        .Entered { zone_ms, seed, phone, near } => {
+            r.now -= zone_ms - r.zone_ms
+            r.zone_ms = zone_ms
+            r.post.seed = seed.clone()
+            r.phone = phone
+            r.near = near
+        }
         .Settings { settings } => { r.settings = settings }
         .Restored { id, draft } => {
             r.kept.insert(id.clone(), draft.clone())
@@ -461,6 +537,7 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
         .Notes { film, body } => {
             if film != r.id || !r.book.read(body) { return false }
             r.renew()
+            if !r.looks_for.is_empty() { r.act(.OpenOptions { id: r.looks_for.clone() }) }
         }
         .NotesChanged { film } => {
             if film == r.id { r.orders.push(.Read { film: film.clone(), videos: false }) }
@@ -505,10 +582,11 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
             r.name_pictures()
         }
         .Wrote { id, text } => {
-            if id == "note" { r.writer.words = text.clone() } else if text.is_empty() { let _ = r.words.remove(id) } else { r.words.insert(id.clone(), text.clone()) }
+            if id == "note" { r.writer.write(text) } else if text.is_empty() { let _ = r.words.remove(id) } else { r.words.insert(id.clone(), text.clone()) }
             if r.told.id == id { r.told.text = text.clone() }
         }
         .Pressed { id, key } => { r.pressed(id, key); return true }
+        .BeforeKey { on } => { if r.look is .Options { .. } { r.act(.ShowBefore { on }) }; return true }
         .NotKept { id } => {
             r.post.not_kept(id, mut r.orders)
             if !id.starts_with("post/") && !r.notices.any({ n => n.title == NOT_KEPT }) { r.warn(NOT_KEPT, "") }
@@ -519,7 +597,11 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
 }
 
 priv fn Room.pressed(mut r: room.Room, id: str, key: str) {
-    if key == "Escape" { r.act(.Close) } else if key != "Enter" { r.act(.Key { key: key.clone() }) } else if id == "note" { r.act(.Save) } else if id.starts_with("answer/") { r.act(.SendAnswer { id: id[7..].clone() }) } else if id.starts_with("details/") { r.act(.SendReview { id: id[8..].clone() }) }
+    if key == "Escape" { r.act(.Close) } else if id == "note" { r.act(.Save) } else if id.starts_with("answer/") { r.act(.SendAnswer { id: id[7..].clone() }) } else if id.starts_with("picks/") {
+        // An empty line sends only what was chosen: it never keeps the first option by itself.
+        let view = r.seen_of(id[6..]) ?? return
+        if !view.picked.is_empty() || !r.picks_words(view.id).is_empty() { r.act(.SendPicks { id: view.id.clone() }) }
+    }
 }
 
 /// Every second, and after the server was heard or lost. `wall` is the clock where the person is.
@@ -544,15 +626,15 @@ pub fn Room.tick(mut r: room.Room, wall: i64, can_write: bool) -> bool {
 pub fn Room.settle(mut r: room.Room) {
     if r.writer.mode != .Closed && r.focus.is_empty() { r.focus = "note" }
     if r.writer.mode == .Closed && r.focus == "note" { r.focus = "" }
+    r.ready_pictures()
     r.keep_drafts()
     let text = if r.focus == "note" { r.writer.words.clone() } else { r.words.lookup(r.focus) ?? "" }
-    let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("details/") { "What is still wrong?" } else if r.focus.is_empty() { "" } else { "What should change?" }
+    let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { "Anything to change? “3, but darker”" } else if r.focus.is_empty() { "" } else { "What should change? / asks for options" }
     let next = Told { id: r.focus.clone(), hint, text, open: r.can_write && !(r.focus == "note" && r.writer.mode == .Saving) }
     if next == r.told { return }
-    let keys = if r.focus == "note" && r.writer.mode == .New { "qwertasdfclg0123456789" } else { "" }
     r.orders.push(.Field {
         id: next.id.clone(), label: if next.id == "note" { "Note" } else { next.hint.clone() }, hint: next.hint.clone(), text: next.text.clone()
-        fresh: next.id != r.told.id || next.text != r.told.text, focus: next.id != r.told.id && !next.id.is_empty(), keys, open: next.open
+        fresh: next.id != r.told.id || next.text != r.told.text, focus: next.id != r.told.id && !next.id.is_empty(), open: next.open
     })
     r.told = next
 }

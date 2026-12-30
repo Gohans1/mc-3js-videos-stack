@@ -53,7 +53,7 @@ const drawSpan = (dir, name, color, evidence) => {
 };
 
 const done = (dir, ...args) =>
-  spawnSync("bun", [NOTE, "done", ...args, "--rating", "8"], { cwd: dir, encoding: "utf8" });
+  spawnSync("bun", [NOTE, "done", ...args], { cwd: dir, encoding: "utf8" });
 
 const saved = (dir) =>
   readFileSync(join(dir, "notes/notes.jsonl"), "utf8")

@@ -2201,7 +2201,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "enum",
         options: ["open", "fixing", "check", "done"],
         tier: "common",
-        hint: "To fix, fixing, waiting for the creator, or approved",
+        hint: "To fix, fixing, waiting for the creator (an answer or a choice), or done",
       },
       {
         key: "--grep",
@@ -2409,15 +2409,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         ],
         flags: [
           {
-            key: "--rating",
-            flag: "--rating",
-            label: "AI Self-score",
-            type: "number",
-            required: true,
-            placeholder: "9",
-            hint: "Informational whole number from 0 to 10. Creator review decides approval.",
-          },
-          {
             key: "--after",
             flag: "--after",
             label: "After Image",
@@ -2436,10 +2427,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           {
             key: "--amend",
             flag: "--amend",
-            label: "Amend Pending Fix",
+            label: "Amend Submitted Fix",
             type: "boolean",
             tier: "advanced",
-            hint: "Amend the latest pending fix while in check state (preserves work timer).",
+            hint: "Change the latest fix of a done note (keeps its work timer).",
           },
           {
             key: "--cam",
@@ -2465,7 +2456,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "edit",
         label: "edit",
         summary:
-          "Amend a pending fix while waiting for creator check (same as done --amend).",
+          "Change the fix you handed in, on a done note (same as done --amend).",
         args: [
           {
             key: "id",
@@ -2482,14 +2473,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           },
         ],
         flags: [
-          {
-            key: "--rating",
-            flag: "--rating",
-            label: "AI Self-score",
-            type: "number",
-            placeholder: "9",
-            hint: "Optional whole number from 0 to 10.",
-          },
           {
             key: "--after",
             flag: "--after",
@@ -6996,6 +6979,41 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       cancellable: true,
       helpMode: "flag",
       outputsHint: "Writes renders/sweep.json and a framecheck run",
+    },
+  },
+  {
+    id: "options",
+    label: "options",
+    category: "daily",
+    summary:
+      "Send the creator 2 to 20 pictures to choose from on a note; they choose in Blood Studio.",
+    runner: "bun-script",
+    target: "options",
+    cwdModes: ["film"],
+    args: [
+      {
+        key: "id",
+        label: "Note ID / #N",
+        type: "choice",
+        required: true,
+        choiceSource: "notes",
+      },
+      {
+        key: "list",
+        label: "List of Options (JSON)",
+        type: "string",
+        required: true,
+        placeholder: "renders/options/list.json",
+        hint: "An array of { picture, name, why?, make? }, first the one the AI would take and already built into the film, with did: what it changed. bun run options --help shows one.",
+      },
+    ],
+    meta: {
+      effect: "write",
+      cost: "free",
+      speed: "short",
+      cancellable: false,
+      helpMode: "flag",
+      outputsHint: "Copies the pictures to notes/img and prints the creator's link",
     },
   },
   {

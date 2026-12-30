@@ -121,13 +121,6 @@ priv fn loudness(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: 
 /// `1×`, `0.25×`
 priv fn rate_name(rate: f64) -> str { "${js.number(rate)}×" }
 
-/// Colours of the marks along the time line.
-priv fn mark_ink(s: app.Model, n: notes.Note) -> ui.Color {
-    // Somebody who looks for topics sees them apart.
-    if !s.room.list.filter.topics.is_empty() { for t in notes.topics() { if s.room.list.filter.topics.contains(t.key) && n.feedback.topics.contains(t.key) { return color_named(t.color) } } }
-    ink_of(s, app.tone_of(n.state))
-}
-
 /// Where the video stands, with the notes on it; a pointer drags it anywhere.
 priv fn time_line(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, w: f32, h: f32) {
     let (start, long) = (s.room.tape.start, s.room.tape.duration)
@@ -137,8 +130,8 @@ priv fn time_line(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
         let filter: view notes.Filter = s.room.list.filter
         for n in s.room.book.notes {
             if !n.is_on(s.room.tape.path) || !filter.takes(n) || n.t < start - 0.01 || n.t > start + long + 0.01 { continue }
-            if s.room.list.tab.state() is .Some(only) && only != n.state { continue }
-            marks.push((std.num.clamp((n.t - start) / long, 0.0, 1.0).to_f32() * w, mark_ink(s, n)))
+            if !s.room.list.tab.takes(n.state) { continue }
+            marks.push((std.num.clamp((n.t - start) / long, 0.0, 1.0).to_f32() * w, ink_of(s, app.tone_of(n.state))))
         }
     }
     v.stack("line", ui.Box { w: .Fixed(w), h: .Fixed(h) }, |mut v| {
@@ -216,8 +209,7 @@ priv fn more_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
     let roomy = frame.bar.w >= 720.0
     let h: f32 = if s.room.phone { 44.0 } else { 32.0 }
     menu_row(mut v, look, own, h, "show notes", .Eye, "Notes on the picture", s.room.settings.show_notes, .Film(.ShowNotes { on: !s.room.settings.show_notes }))
-    menu_row(mut v, look, own, h, "show reviews", .Eye, "Fixes to score on the picture", s.room.settings.show_reviews, .Film(.ShowReviews { on: !s.room.settings.show_reviews }))
-    if s.room.tape.has_light || !s.room.settings.light { menu_row(mut v, look, own, h, "light", .Down, "Data saver", s.room.tape.light, .Film(.Light { light: !s.room.tape.light })) }
+    if s.room.tape.has_light || !s.room.saves_data() { menu_row(mut v, look, own, h, "light", .Down, "Data saver", s.room.tape.light, .Film(.Light { light: !s.room.tape.light })) }
     if !roomy {
         menu_row(mut v, look, own, h, "before", .Before, "Note before this moment", false, .Film(.Next { forward: false }))
         menu_row(mut v, look, own, h, "after", .After, "Next note", false, .Film(.Next { forward: true }))
@@ -237,8 +229,8 @@ const MORE_MENU_W: f32 = 270.0
 
 priv fn more_menu_h(s: app.Model, frame: app.FilmFrame) -> f32 {
     let h: f32 = if s.room.phone { 44.0 } else { 32.0 }
-    let rows: f32 = 2.0
-    if s.room.tape.has_light || !s.room.settings.light { rows += 1.0 }
+    let rows: f32 = 1.0
+    if s.room.tape.has_light || !s.room.saves_data() { rows += 1.0 }
     if frame.bar.w < 720.0 { rows += 4.0 }
     if !s.room.phone { rows += 1.0 }
     let rates = if frame.scrub.w < 560.0 { h + choices_h(s, rate_choices(s), MORE_MENU_W - 20.0) + 12.0 } else { 0.0 }

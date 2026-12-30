@@ -44,20 +44,20 @@ impl catalog.Source for catalog.Films {
             }
         }
         let configs: Map<str, str> = Map.new()
-        let notes: Map<str, str> = Map.new()
+        let written: Map<str, str> = Map.new()
         for doc in files.docs {
             let parts = catalog.below(doc.path, base)
             if parts.is_empty() { continue }
             if doc.path.ends_with("package.json") {
                 configs.insert(parts[0].clone(), doc.text.clone())
             } else {
-                notes.insert(parts[0].clone(), doc.text.clone())
+                written.insert(parts[0].clone(), doc.text.clone())
             }
         }
         for i in 0..films.len() {
             let name = films[i].clone()
             let config = configs.lookup(name.clone()) ?? ""
-            let note_rows = notes.lookup(name.clone()) ?? ""
+            let note_rows = written.lookup(name.clone()) ?? ""
             catalog.film_record(
                 name,
                 config,
@@ -101,11 +101,10 @@ priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, po
     if !ratio.is_empty() { facts.push(catalog.fact("ratio", ratio)) }
     if !studio.is_empty() { facts.push(catalog.fact("studio", studio)) }
     let tags: Vec<str> = [std.text.lower(status)]
-    if counts.check > 0 {
-        facts.push(catalog.fact("notes to check", "${counts.check}"))
-        tags.push("to check")
+    if counts.waiting > 0 {
+        facts.push(catalog.fact("notes that need you", "${counts.waiting}"))
+        tags.push("needs you")
     }
-    if counts.asks > 0 { facts.push(catalog.fact("AI asks", "${counts.asks}")) }
     if counts.fixing > 0 { facts.push(catalog.fact("notes fixing", "${counts.fixing}")) }
     if counts.open > 0 {
         facts.push(catalog.fact("notes to fix", "${counts.open}"))
@@ -132,32 +131,20 @@ priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, po
 priv struct NoteCounts {
     open: u64 = 0
     fixing: u64 = 0
-    check: u64 = 0
     done: u64 = 0
-    asks: u64 = 0
+    /// They wait for a choice or an answer.
+    waiting: u64 = 0
 }
 
-/// Counted as `note-state.mjs` reads a row: `state`, else `done` for old rows.
 priv fn note_counts(rows: str) -> catalog.NoteCounts {
     let counts = NoteCounts {}
-    for line in rows.split("\n") {
-        if line.trim().is_empty() { continue }
-        let row: Option<std.json.Value> = try { .Some(std.json.Value.parse(line)?) } catch { std.json.Bad { .. } => .None }
-        let .Some(n) = row else { continue }
-        let state = catalog.text(n, "state")
-        if state == "fixing" {
-            counts.fixing += 1
-        } else if state == "check" {
-            counts.check += 1
-            if n.get_view("fixes") is .Some(fixes) && fixes.len() > 0 &&
-                fixes.at_view(fixes.len() - 1) is .Some(last) && catalog.flag(last, "ask")
-            {
-                counts.asks += 1
-            }
-        } else if state == "done" || state != "open" && catalog.flag(n, "done") {
-            counts.done += 1
-        } else {
-            counts.open += 1
+    for line in rows.lines() {
+        let row = std.json.Value.parse(line) ?? continue
+        match notes.state_of(row) {
+            .Open => counts.open += 1
+            .Fixing => counts.fixing += 1
+            .Choosing | .Asking => counts.waiting += 1
+            .Done => counts.done += 1
         }
     }
     counts

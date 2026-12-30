@@ -12,6 +12,9 @@ const CROP_PART = 0.34
 const videoOf = (film, path, version, light) =>
   `api/films/${encodeURIComponent(film)}/video?${new URLSearchParams({ path, v: version, ...(light ? { light: '1' } : {}) })}`
 
+const stillOf = ({ film, path, version, at }) =>
+  `api/films/${encodeURIComponent(film)}/still?${new URLSearchParams({ path, v: version, t: at.toFixed(3) })}`
+
 function standAt(video, at, within) {
   return new Promise(resolve => {
     const events = ['seeked', 'loadeddata', 'canplay', 'error']
@@ -124,6 +127,8 @@ export function createVideoStage(tell) {
   }
   for (const [name, handler] of Object.entries(on)) video.addEventListener(name, handler)
 
+  const standIn = order => { video.style.background = `#000 url("${stillOf(order)}") center / 100% 100% no-repeat` }
+
   const volume = value => {
     video.muted = value === 0
     if (value > 0) video.volume = value
@@ -168,6 +173,7 @@ export function createVideoStage(tell) {
 
   return {
     element: video,
+    standIn,
     perform: {
       Load(order) {
         cancelAnimationFrame(clock)
@@ -176,6 +182,7 @@ export function createVideoStage(tell) {
         shown = false
         wanted = order.at
         volume(order.volume)
+        standIn(order)
         video.src = videoOf(order.film, order.path, order.version, order.light)
         video.defaultPlaybackRate = video.playbackRate = order.rate
       },
@@ -183,6 +190,7 @@ export function createVideoStage(tell) {
         cancelAnimationFrame(clock)
         loaded = null
         shown = false
+        video.style.background = ''
         forget(video)
       },
       Play: () => video.play().catch(time),

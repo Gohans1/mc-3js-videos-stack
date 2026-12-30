@@ -3,7 +3,7 @@ namespace app
 
 /// What a state of a note is told with, besides its words.
 @derive(Copy, Eq)
-pub enum Tone { Plain, Check, Ask, Open, Fixing, Done, Bad }
+pub enum Tone { Plain, Choose, Ask, Open, Fixing, Done, Bad }
 
 @derive(Copy)
 priv struct Tint { ink: u32, ground: u32 }
@@ -12,7 +12,7 @@ priv fn tint(light: bool, tone: app.Tone) -> Tint {
     if light {
         return match tone {
             .Plain => Tint { ink: BASE_800, ground: BASE_100 }
-            .Check => Tint { ink: YELLOW_800, ground: YELLOW_50 }
+            .Choose => Tint { ink: YELLOW_800, ground: YELLOW_50 }
             .Ask => Tint { ink: PURPLE_800, ground: PURPLE_50 }
             .Open => Tint { ink: BLUE_800, ground: BLUE_50 }
             .Fixing => Tint { ink: CYAN_800, ground: CYAN_50 }
@@ -22,7 +22,7 @@ priv fn tint(light: bool, tone: app.Tone) -> Tint {
     }
     match tone {
         .Plain => Tint { ink: BASE_300, ground: BASE_850 }
-        .Check => Tint { ink: YELLOW_300, ground: YELLOW_950 }
+        .Choose => Tint { ink: YELLOW_300, ground: YELLOW_950 }
         .Ask => Tint { ink: PURPLE_300, ground: PURPLE_950 }
         .Open => Tint { ink: BLUE_300, ground: BLUE_950 }
         .Fixing => Tint { ink: CYAN_300, ground: CYAN_950 }
@@ -32,7 +32,7 @@ priv fn tint(light: bool, tone: app.Tone) -> Tint {
 }
 
 pub fn tone_of(state: notes.State) -> app.Tone {
-    match state { .Check => .Check, .Asking => .Ask, .Open => .Open, .Fixing => .Fixing, .Done => .Done }
+    match state { .Choosing => .Choose, .Asking => .Ask, .Open => .Open, .Fixing => .Fixing, .Done => .Done }
 }
 
 pub struct RoomLook {
@@ -63,8 +63,15 @@ pub struct RoomLook {
     pub clear: ui.StyleId
     pub center: ui.StyleId
     pub strong_center: ui.StyleId
-    /// The number that was chosen.
-    pub rated: ui.StyleId
+    pub on_video_strong: ui.StyleId
+    pub on_video_body: ui.StyleId
+    /// Around an option: the one that is looked at, and those that are chosen.
+    pub ring_looked: ui.StyleId
+    pub ring_picked: ui.StyleId
+    pub tick: ui.StyleId
+    /// The option the AI would take.
+    pub best: ui.StyleId
+    pub best_words: ui.StyleId
     pub on_accent_words: ui.StyleId
     pub link_small: ui.StyleId
     pub struck: ui.StyleId
@@ -100,7 +107,13 @@ pub fn room_look(s: app.Model, mut v: ui.View<app.Msg>) -> app.RoomLook {
         center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.BODY, c.ink) })
         strong_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.STRONG, c.ink) })
         on_accent_words: v.style(letters(app.STRONG, c.on_accent))
-        rated: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.STRONG, c.on_accent) })
+        on_video_strong: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.LABEL, PAPER) })
+        on_video_body: v.style(letters(app.BODY, PAPER))
+        ring_looked: v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: RADIUS, border_w: 3.0, border: .Some(rgb(PAPER)) })
+        ring_picked: v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: RADIUS, border_w: 3.0, border: .Some(rgb(BLUE_400)) })
+        tick: v.style(ui.Style { bg: .Some(rgb(c.accent)), radius: 12.0, border_w: 1.5, border: .Some(rgb(c.on_accent)) })
+        best: v.style(ui.Style { bg: .Some(rgb(YELLOW_300)), radius: 4.0 })
+        best_words: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.LABEL, BLACK) })
         link_small: v.style(letters(app.SMALL, c.accent_ink))
         struck: v.style(letters(app.BODY, c.faint))
         hole: v.style(ui.Style { vibrancy: true })

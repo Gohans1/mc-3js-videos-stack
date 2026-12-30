@@ -1,5 +1,6 @@
 import type { NoteFeedback } from "../../src/note-feedback";
 import type { NoteReview } from "../../src/note-review";
+import type { NoteRound } from "../../src/note-state.mjs";
 import type { NoteWork } from "../../src/note-work";
 import type { NoteCompareSource } from "../picture/compare-video-model";
 import { EMPTY_FEEDBACK } from "./feedback";
@@ -62,6 +63,8 @@ export interface Note extends NoteFeedback {
   approved?: string;
   remember?: Remember;
   learned?: { what: string; scope: Remember["scope"]; at: string };
+  wantsOptions?: number;
+  rounds?: NoteRound[];
   [key: string]: unknown;
 }
 export interface RefStroke {
@@ -226,7 +229,7 @@ export type ReviewTab = NoteState | "asking";
 export type NoteStatusFilter = "all" | NoteState | "asking";
 export type NoteScope = "all" | "shot";
 export type NoteFacet =
-  "needsWork" | "asking" | "readyFix" | "drawn" | "pinned" | "refs" | "freeCam" | "learned";
+  "needsWork" | "asking" | "choosing" | "drawn" | "pinned" | "refs" | "freeCam" | "learned";
 export type NoteSort = "film" | "activity" | "newest" | "oldest";
 
 export type NoteComposeState =

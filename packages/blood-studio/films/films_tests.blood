@@ -96,7 +96,7 @@ test "a note is added once with its pictures, worked on, deleted and brought bac
         assert std.sys.Fs.read("$dir/notes/img/a_r0.jpg")?.len() == 14
 
         change(dir, "a", json("{\"claim\":true}"), "")?
-        change(dir, "a", json("{\"fix\":{\"what\":\"lamp up\",\"rating\":9,\"afterData\":\"$JPEG\"}}"), "")?
+        change(dir, "a", json("{\"fix\":{\"what\":\"lamp up\",\"afterData\":\"$JPEG\"}}"), "")?
         assert js.json.text(js.json.list(js.json.get(rows(dir)?[0], "fixes"))[0], "after") == "notes/img/a_fix0.jpg"
         let operation = "0123456789abcdef0123456789abcdef"
         for _ in 0..2 { change(dir, "a", json("{\"again\":\"more\"}"), operation)? }
@@ -110,6 +110,24 @@ test "a note is added once with its pictures, worked on, deleted and brought bac
         assert rows(dir)?.len() == 2 && js.json.text(rows(dir)?[1], "text") == "darker" && std.sys.Fs.read("$dir/notes/deleted.jsonl")?.is_empty()
         let is_unknown = try { change(dir, "zz", json("{\"claim\":true}"), "")?; false } catch { Trouble.Refused { .. } => true, _ => ? }
         assert is_unknown
+    }
+}
+
+test "options are stored with their pictures under names of their own, and one without a picture stores nothing" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [])?
+        add(dir, arrived("a")?)?
+        let webp = "data:image/webp;base64,UklGRg=="
+        let refused = try { change(dir, "a", json("{\"options\":{\"options\":[{\"name\":\"Noon\",\"data\":\"$webp\"},{\"name\":\"Dusk\"}]}}"), "")?; false } catch { Trouble.Refused { why } => why.contains("option 2"), _ => ? }
+        assert refused && !std.sys.Fs.exists("$dir/notes/img/a_o0_1.webp")?
+        change(dir, "a", json("{\"options\":{\"options\":[{\"name\":\"Noon\",\"data\":\"$webp\",\"did\":\"sun up\"},{\"name\":\"Dusk\",\"data\":\"$JPEG\",\"why\":\"calmer\"}]}}"), "")?
+        let .Some(kept) = notes.Note.read(rows(dir)?[0]) else { assert false; return }
+        let .Some(round) = kept.round() else { assert false; return }
+        assert kept.state == .Choosing && [o.picture.clone() for o in round.options] == ["notes/img/a_o0_1.webp", "notes/img/a_o0_2.jpg"]
+        assert std.sys.Fs.read_text("$dir/notes/img/a_o0_1.webp")? == "RIFF" && !std.sys.Fs.read_text("$dir/notes/notes.jsonl")?.contains("base64")
     }
 }
 
@@ -136,8 +154,8 @@ test "notes that cannot be read now are not written over, and a broken line stay
 }
 
 test "a picture is asked for by a name notes give, and gets no larger" {
-    for good in ["m1.jpg", "m1_crop.jpg", "m1_strip.jpg", "m1_f0.jpg", "m1_r12.jpg", "m1_fix3.webp"] { assert is_picture(good) }
-    for bad in ["../m1.jpg", "m1", "m1.gif", "m1_f.jpg", "m1_x1.jpg", "m1_fix.jpg", "M1.jpg", "m1_f0_f1.jpg", "m1_12.jpg"] { assert !is_picture(bad) }
+    for good in ["m1.jpg", "m1_crop.jpg", "m1_strip.jpg", "m1_f0.jpg", "m1_r12.jpg", "m1_fix3.webp", "m1_o0_12.webp"] { assert is_picture(good) }
+    for bad in ["../m1.jpg", "m1", "m1.gif", "m1_f.jpg", "m1_x1.jpg", "m1_fix.jpg", "M1.jpg", "m1_f0_f1.jpg", "m1_12.jpg", "m1_o0.webp", "m1_o_1.webp", "m1_o0_1_2.webp", "m1_r0_1.webp"] { assert !is_picture(bad) }
 }
 
 test "the list of films starts with what changed last and counts the notes that wait" {
@@ -149,14 +167,38 @@ test "the list of films starts with what changed last and counts the notes that 
         film_with("$repo/films/new", [])?
         std.sys.Fs.make_dir_all("$repo/films/none")?
         std.sys.Fs.make_dir_all("$repo/films/new/notes")?
-        std.sys.write_text("$repo/films/new/notes/notes.jsonl", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"shot\":0,\"time\":\"0:01\"}\n{\"id\":\"b\",\"t\":2,\"text\":\"y\",\"shot\":0,\"time\":\"0:02\",\"state\":\"check\"}\n")?
+        std.sys.write_text("$repo/films/new/notes/notes.jsonl", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"shot\":0,\"time\":\"0:01\"}\n{\"id\":\"b\",\"t\":2,\"text\":\"y\",\"shot\":0,\"time\":\"0:02\",\"state\":\"check\",\"rounds\":[{\"at\":\"1\",\"options\":[]}]}\n{\"id\":\"c\",\"t\":3,\"text\":\"z\",\"shot\":0,\"time\":\"0:03\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"x\"}]}\n")?
         for part in ["old/renders", "old/renders/reference", "old/references", "new/renders", "new/renders/reference", "new/references"] {
             let time = std.sys.FileTime.At { value: std.time.Timestamp { ns: 1000000000 } }
             std.sys.Fs.set_times("$repo/films/$part", time, time)?
         }
         let found = list(repo, true).films
         assert [f.id.clone() for f in found] == ["new", "old"]
-        assert found[0].name == "portrait" && found[0].open == 1 && found[0].check == 1 && found[0].asking == 0 && found[0].place == "new"
+        assert found[0].name == "portrait" && found[0].open == 1 && found[0].waiting == 1 && found[0].place == "new"
         assert found[1].changed_ms == 1000 && found[1].open == 0
+    }
+}
+
+test "a large video gets a light copy that the film then names, and shows a picture of any second it has" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [])?
+        let _ = ffmpeg.run("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=1200x600:rate=10:duration=2", "-pix_fmt", "yuv420p", "$dir/renders/draft.mp4"], 60)?
+        let memory = std.sync.Shared.new_mutex<films.Memory>(films.Memory {})
+        defer std.sync.Shared.release_mutex(move memory)
+        let making = std.sync.Shared.new_mutex<films.Making>(films.Making {})
+        defer std.sync.Shared.release_mutex(move making)
+        let env = studio.environment() ?? []
+        assert !films.room("two", dir, memory, env).videos[0].has_light
+
+        assert light(dir, "renders/draft.mp4", version(dir, "renders/draft.mp4") ?? "", making)
+        let room = films.room("two", dir, memory, env)
+        assert room.videos.len() == 1 && room.videos[0].has_light
+
+        let picture = still(dir, "renders/draft.mp4", 1.0) ?? []
+        assert picture.len() > 2 && picture[0] == 0xff && picture[1] == 0xd8
+        assert still(dir, "renders/draft.mp4", 9.0) is .None
     }
 }

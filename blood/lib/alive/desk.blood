@@ -122,8 +122,8 @@ pub fn Desk.notice(d: alive.Desk) -> Option<alive.Notice> {
         .Checking => if l.now - l.since < SHORT_CHECK_MS { .None } else {
             .Some(alive.Notice { title: "Checking the connection", detail: "Writing opens as soon as the server answers." })
         }
-        .Lost => .Some(alive.Notice { title: "Not connected: nothing can be written now", detail: "$when Writing opens by itself as soon as the server answers." })
-        .Refusing => .Some(alive.Notice { title: "Nothing can be saved now: ${l.why}", detail: "$when Writing opens by itself as soon as saving works again." })
+        .Lost => .Some(alive.Notice { title: "Not connected: nothing can be written now", detail: "What you wrote is kept. $when Writing opens by itself as soon as the server answers." })
+        .Refusing => .Some(alive.Notice { title: "Nothing can be saved now: ${l.why}", detail: "What you wrote is kept. $when Writing opens by itself as soon as saving works again." })
         .Open => if !d.is_behind() { .None } else { .Some(alive.Notice { title: "Saving again", detail: "The server answers again and is taking what it could not take before." }) }
     }
 }

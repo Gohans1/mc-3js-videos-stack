@@ -1,5 +1,5 @@
 import type { Note, NoteState } from "../app/notes/slice";
-import type { NoteReview, NoteReviewInput } from "./note-review";
+import type { NoteReview } from "./note-review";
 import type { NoteWork } from "./note-work";
 
 export interface FixCam {
@@ -16,7 +16,6 @@ export type NoteChange =
   | {
       fix: {
         what?: string;
-        rating?: number;
         ask?: boolean;
         claimedAt?: string;
         checkpoint?: string;
@@ -28,12 +27,27 @@ export type NoteChange =
       };
     }
   | { done: boolean }
-  | { approve: true }
-  | { review: NoteReviewInput }
+  | { options: { options: (Omit<NoteOption, "picture"> & { data: string })[] } }
+  | { pick: { round: string; picked: number[]; text?: string } }
+  | { wantsOptions: number | null }
   | { again: string }
   | { text: string }
   | { remember: "film" | "all" | null }
   | { learned: { what: string } };
+export interface NoteOption {
+  name: string;
+  picture: string;
+  why?: string;
+  make?: string;
+  did?: string;
+}
+export interface NoteRound {
+  at: string;
+  options: NoteOption[];
+  picked?: number[];
+  answeredAt?: string;
+  words?: string;
+}
 export interface ThreadLine {
   by: "creator" | "ai";
   text: string;
@@ -51,7 +65,19 @@ export interface ThreadLine {
 }
 export const WORD_NEAR: number;
 export const STATES: NoteState[];
-export function noteState(n: Partial<Note>): NoteState;
+export interface NoteStanding {
+  state?: NoteState;
+  done?: boolean;
+  fixes?: readonly { ask?: boolean }[];
+  rounds?: readonly NoteRound[];
+}
+export function noteState(n: NoteStanding): NoteState;
+export function isChoosing(n: NoteStanding): boolean;
+export function isAsking(n: NoteStanding): boolean;
+export function lastRound(n: Partial<Note>): NoteRound | undefined;
+export function wantedOptions(n: Partial<Note>): number | undefined;
+export const FEWEST_OPTIONS: number;
+export const MOST_OPTIONS: number;
 export function wholeNote(n: unknown): boolean;
 export function fixIssue(
   n: Note,

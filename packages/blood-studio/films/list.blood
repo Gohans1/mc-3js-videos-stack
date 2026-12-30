@@ -16,6 +16,9 @@ priv fn changed(path: str) -> u64 needs { std.sys.Fs } {
 /// Where a person finds the film: below `films/`, else its whole path.
 priv fn shown(repo: str, dir: str) -> str { if dir.starts_with("$repo/films/") { dir["$repo/films/".len()..].clone() } else { dir.clone() } }
 
+/// When a video was last added to the film, in milliseconds.
+pub fn rendered_ms(dir: str) -> u64 needs { std.sys.Fs } { std.num.max(changed("$dir/renders"), changed("$dir/renders/reference")) }
+
 priv fn film_row(repo: str, place: films.Place) -> protocol.FilmRow needs { std.sys.Fs } {
     let dir = place.dir.clone()
     let name = (js.json.str(json_at("$dir/package.json"), "name") ?? "").trim().clone()
@@ -24,8 +27,7 @@ priv fn film_row(repo: str, place: films.Place) -> protocol.FilmRow needs { std.
     for row in (try rows(dir)).ok() ?? [] {
         if !notes.is_note(row) || js.json.text(row, "purpose") == "reference" { continue }
         match notes.state_of(row) {
-            .Check => out.check += 1
-            .Asking => out.asking += 1
+            .Choosing | .Asking => out.waiting += 1
             .Open | .Fixing => out.open += 1
             .Done => {}
         }

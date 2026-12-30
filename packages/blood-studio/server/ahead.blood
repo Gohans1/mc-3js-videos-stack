@@ -1,0 +1,31 @@
+/// Makes the light copy of a new render before somebody opens the film on a phone, where the wait for it is a black picture.
+namespace server
+
+const SECONDS_BETWEEN_LOOKS: u64 = 15
+/// Older renders get their copy when somebody opens them.
+const LATELY_MS: u64 = 86_400_000
+
+pub fn ahead_task(
+    repo: str,
+    memory: std.sync.Shared<std.sync.Mutex<films.Memory>>,
+    making: std.sync.Shared<std.sync.Mutex<films.Making>>,
+    env: Vec<str>,
+    stopping: std.sync.Shared<std.sync.Atomic<u64>>,
+) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let seen: Map<str, u64> = Map.new()
+    while !stopped(stopping) {
+        for place in films.places(repo) {
+            if stopped(stopping) { return }
+            let rendered = films.rendered_ms(place.dir)
+            let now = (std.sys.Clock.wall().ns / 1_000_000).to_u64()
+            if rendered + LATELY_MS < now || seen.lookup(place.dir) == .Some(rendered) { continue }
+            seen.insert(place.dir.clone(), rendered)
+            let first = films.room(place.id, place.dir, memory, env).first
+            if films.version(place.dir, first) is .Some(version) { let _ = films.light(place.dir, first, version, making) }
+        }
+        for _ in 0..SECONDS_BETWEEN_LOOKS {
+            if stopped(stopping) { break }
+            std.sys.Clock.sleep(std.time.Duration { ns: 1_000_000_000 })
+        }
+    }
+}

@@ -180,7 +180,7 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
 
     const multi = spawnSync(
       process.execPath,
-      [NOTE_BIN, "done", "1", "2", "--rating", "8", "--no-after", "Audio tweak", "Fixed both"],
+      [NOTE_BIN, "done", "1", "2", "--no-after", "Audio tweak", "Fixed both"],
       { cwd: dir, encoding: "utf8" },
     );
     expect(multi.status, multi.stderr).toBe(0);
@@ -190,15 +190,15 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
       .trim()
       .split("\n")
       .map((l) => JSON.parse(l));
-    expect(afterMulti[0].state).toBe("check");
-    expect(afterMulti[1].state).toBe("check");
+    expect(afterMulti[0].state).toBe("done");
+    expect(afterMulti[1].state).toBe("done");
     expect(afterMulti[0].fixes[0].what).toBe("Fixed both");
     expect(afterMulti[1].fixes[0].what).toBe("Fixed both");
     const origWork = afterMulti[0].fixes[0].work;
 
     const amended = spawnSync(
       process.execPath,
-      [NOTE_BIN, "edit", "1", "--rating", "9", "Clarified fix"],
+      [NOTE_BIN, "edit", "1", "Clarified fix"],
       { cwd: dir, encoding: "utf8" },
     );
     expect(amended.status, amended.stderr).toBe(0);
@@ -207,15 +207,15 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
       .split("\n")
       .map((l) => JSON.parse(l));
     const [before, latest] = afterAmend[0].fixes;
-    expect([before.what, before.rating, before.work]).toEqual(["Fixed both", 8, undefined]);
-    expect([latest.what, latest.rating, latest.work]).toEqual(["Clarified fix", 9, origWork]);
+    expect([before.what, before.work]).toEqual(["Fixed both", undefined]);
+    expect([latest.what, latest.work]).toEqual(["Clarified fix", origWork]);
     expect(latest.noAfterReason).toBe("Audio tweak");
   });
 
-  test("STEPS.done blocks duplicate unrated entries in check state while studioPort checks PID/project", () => {
+  test("STEPS.done leaves an open question alone while studioPort checks PID/project", () => {
     const n: Record<string, unknown> = { id: "a", text: "check guard" };
     expect(applyChange(n, { claim: true }, "2026-11-01T00:00:00.000Z").ok).toBe(true);
-    expect(applyChange(n, { fix: { rating: 8, what: "fixed" } }, "2026-11-01T00:01:00.000Z").ok).toBe(true);
+    expect(applyChange(n, { fix: { what: "which one?", ask: true } }, "2026-11-01T00:01:00.000Z").ok).toBe(true);
     expect(noteState(n)).toBe("check");
     const dup = applyChange(n, { done: true }, "2026-11-01T00:02:00.000Z");
     expect(dup.ok).toBe(false);

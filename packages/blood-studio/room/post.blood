@@ -38,8 +38,8 @@ priv fn Parcel.lighter(p: room.Parcel) -> Option<room.Parcel> {
 pub fn Parcel.words(p: room.Parcel) -> str {
     let value = p.value()
     let again = js.json.text(value, "again")
-    let review = js.json.text(js.json.get(value, "review"), "text")
-    if !again.is_empty() { again } else if !review.is_empty() { review } else { js.json.text(value, "text") }
+    let pick = js.json.text(js.json.get(value, "pick"), "text")
+    if !again.is_empty() { again } else if !pick.is_empty() { pick } else { js.json.text(value, "text") }
 }
 
 priv fn Parcel.body(p: room.Parcel) -> str {

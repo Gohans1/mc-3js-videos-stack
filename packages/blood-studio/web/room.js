@@ -28,10 +28,12 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   const stage = createVideoStage(tell)
   const pictures = new Map()
   const files = new Map()
+  let ready = new Set()
   let reading = { room: 0, notes: 0 }
   let preparing = new AbortController()
   let field = null
   let drawn = { rect: null, covers: [] }
+  let shown = { surfaces: [], controls: [] }
   const words = document.createElement('textarea')
   words.className = 'words'
   words.spellcheck = true
@@ -71,7 +73,8 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     }
   }
 
-  async function prepare({ film, path, version }) {
+  async function prepare({ film, path, version, at }) {
+    stage.standIn({ film, path, version, at })
     preparing.abort()
     preparing = new AbortController()
     const { signal } = preparing
@@ -110,10 +113,14 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     }
     if (event.key === 'Escape') return press('Escape')
     if (event.key === 'Enter' && !event.shiftKey) return press('Enter')
-    const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
-    if (plain && !field.touched && !words.value && field.keys.includes(event.key)) press(event.key)
   })
-  words.addEventListener('pointerdown', () => { if (field) field.touched = true })
+  const beforeKey = on => tell({ BeforeKey: { on } })
+  addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 'z' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target.matches?.('input, textarea')) return
+    beforeKey(true)
+  })
+  addEventListener('keyup', event => event.key.toLowerCase() === 'z' && beforeKey(false))
+  addEventListener('blur', () => beforeKey(false))
   addEventListener('paste', event => field?.id === 'note' && take(event.clipboardData.files))
   addEventListener('dragover', event => field?.id === 'note' && event.preventDefault())
   addEventListener('drop', event => {
@@ -136,7 +143,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       input.click()
     },
     Field(next) {
-      field = next.id ? { ...next, touched: field?.id === next.id && field.touched } : null
+      field = next.id ? next : null
       if (!field) return
       words.placeholder = next.hint
       words.setAttribute('aria-label', next.label)
@@ -147,6 +154,11 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     },
     Pictures({ first, files: addresses }) {
       addresses.forEach((address, i) => files.set(first + i, address))
+      sync(shown)
+    },
+    Ready({ slots }) {
+      ready = new Set(slots)
+      for (const slot of slots) picture(slot)
     },
   }
 
@@ -164,6 +176,46 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     return image
   }
 
+  function sync(frame) {
+    shown = frame
+    const seen = new Set()
+    let writing = false
+    let staged = false
+    for (const surface of frame.surfaces) {
+      const slot = surface.slotId
+      if (!surface.visible) continue
+      const layer = surface.overlay ? over : under
+      if (slot === STAGE_SLOT) {
+        staged = true
+        place(stage.element, surface)
+        drawn = { rect: surface.rect, covers: frame.controls.filter(control => control.overlay && control.name !== PICTURE_NAME).map(control => control.rect) }
+      } else if (slot === FIELD_SLOT) {
+        writing = true
+        place(words, surface)
+      } else if (slot >= PICTURES && slot < PICTURES_END && files.has(slot)) {
+        const image = picture(slot)
+        seen.add(slot)
+        if (image.parentNode !== layer) layer.append(image)
+        place(image, surface)
+      }
+    }
+    if (!staged) {
+      stage.element.style.display = 'none'
+      drawn = { rect: null, covers: [] }
+    }
+    if (!writing) words.style.display = 'none'
+    else takeKeyboard()
+    for (const [slot, image] of pictures) {
+      if (seen.has(slot)) continue
+      if (ready.has(slot)) {
+        image.style.display = 'none'
+        continue
+      }
+      pictures.delete(slot)
+      image.remove()
+    }
+  }
+
   return {
     isStage(x, y) {
       const { rect, covers } = drawn
@@ -174,39 +226,6 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       if (typeof order === 'string') return perform[order]({})
       for (const [kind, value] of Object.entries(order)) perform[kind](value)
     },
-    sync(frame) {
-      const seen = new Set()
-      let writing = false
-      let staged = false
-      for (const surface of frame.surfaces) {
-        const slot = surface.slotId
-        if (!surface.visible) continue
-        const layer = surface.overlay ? over : under
-        if (slot === STAGE_SLOT) {
-          staged = true
-          place(stage.element, surface)
-          drawn = { rect: surface.rect, covers: frame.controls.filter(control => control.overlay && control.name !== PICTURE_NAME).map(control => control.rect) }
-        } else if (slot === FIELD_SLOT) {
-          writing = true
-          place(words, surface)
-        } else if (slot >= PICTURES && slot < PICTURES_END && files.has(slot)) {
-          const image = picture(slot)
-          seen.add(slot)
-          if (image.parentNode !== layer) layer.append(image)
-          place(image, surface)
-        }
-      }
-      if (!staged) {
-        stage.element.style.display = 'none'
-        drawn = { rect: null, covers: [] }
-      }
-      if (!writing) words.style.display = 'none'
-      else takeKeyboard()
-      for (const [slot, image] of pictures) {
-        if (seen.has(slot)) continue
-        pictures.delete(slot)
-        image.remove()
-      }
-    },
+    sync,
   }
 }

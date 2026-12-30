@@ -57,7 +57,7 @@ import {
 import { S } from "../core/state";
 import { set, setPref, useStudio } from "../core/store";
 import { FPS, rangeText } from "../core/time";
-import { copyAll, drawPins } from "../notes/notes";
+import { copyAll } from "../notes/notes";
 import { choose, pinPick, setGain, whereNext } from "../options/options";
 import { setCompareVideoMode } from "../picture/compare-video";
 import { GUIDE_MODES, type GuideMode } from "../picture/director-eye";
@@ -1033,7 +1033,6 @@ export function Settings() {
       previewResolution: x.previewResolution,
       aiActivity: x.aiActivity,
       noteNotify: x.noteNotify,
-      showReviewPins: x.showReviewPins,
       activityChime: x.activityChime,
       manualConfirm: x.manualConfirm,
       audioAutoSave: x.audioAutoSave,
@@ -1323,15 +1322,6 @@ export function Settings() {
               </SettingCard>
 
               <SettingCard title="Overlays & Scopes" icon={Layers} accent="primary" rows>
-                <SwitchRow
-                  id="showReviewPins"
-                  label="Review dots on video"
-                  checked={s.showReviewPins}
-                  onChange={(on) => {
-                    setPref("showReviewPins", on);
-                    drawPins();
-                  }}
-                />
                 <SwitchRow
                   id="captions"
                   label="Captions"

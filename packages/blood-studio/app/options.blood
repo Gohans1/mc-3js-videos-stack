@@ -1,0 +1,390 @@
+/// The options of a note over the whole window: somebody compares them with the film as it was, and chooses.
+namespace app
+
+const OPTIONS_PAD: f32 = 24.0
+const OPTIONS_HEAD: f32 = 56.0
+const OPTIONS_FOOT: f32 = 64.0
+/// Between two large pictures, and between two of the others.
+const LARGE_GAP: f32 = 16.0
+const TILE_GAP: f32 = 12.0
+/// Under a large picture: its name, and two lines on why the AI would take it.
+const CAPTION_H: f32 = 66.0
+/// Under the film as it was, where an option stands below it.
+const BEFORE_NAME_H: f32 = 26.0
+/// The same on a phone, where every place to press is 44 points high.
+const TOUCH: f32 = 44.0
+const PHONE_PAD: f32 = 12.0
+const PHONE_GAP: f32 = 8.0
+
+/// Where the pictures stand, each `ratio` times as wide as high.
+pub struct OptionsFrame {
+    /// Everything beside each other; else all options scroll, and one of them can fill the screen.
+    pub wide: bool
+    /// The film as it was, and the option that is looked at. Empty where they have no place.
+    pub before: ui.Rect
+    pub large: ui.Rect
+    /// Every option is as large as the film, with its name and reason under it.
+    pub in_row: bool
+    /// In the window; without `wide` from the upper edge of what scrolls.
+    pub tiles: Vec<ui.Rect>
+    pub cols: u64
+}
+
+/// The columns that make `n` pictures largest in `w` by `h` points, and the width of one.
+priv fn largest_grid(n: u64, w: f32, h: f32, ratio: f32) -> (u64, f32) {
+    let best = (1u64, 0.0f32)
+    for cols in 1..=n {
+        let rows = (n + cols - 1) / cols
+        let across = (w - TILE_GAP * (cols - 1).to_f32()) / cols.to_f32()
+        let high = (h - TILE_GAP * (rows - 1).to_f32()) / rows.to_f32() * ratio
+        let each = std.f32.floor(std.num.min(across, high))
+        if each > best.1 { best = (cols, each) }
+    }
+    best
+}
+
+priv fn tiles_at(x: f32, y: f32, n: u64, cols: u64, w: f32, h: f32, gap: f32) -> Vec<ui.Rect> {
+    [rect(x + (i % cols).to_f32() * (w + gap), y + (i / cols).to_f32() * (h + gap), w, h) for i in 0..n]
+}
+
+/// The places of `n` options in `area`; `has_before` when there is a picture of the film as it was.
+pub fn options_frame(area: ui.Rect, n: u64, ratio: f32, has_before: bool) -> app.OptionsFrame {
+    let none = rect(0.0, 0.0, 0.0, 0.0)
+    let lies = ratio > 1.2
+    if area.w < WIDE_W {
+        let cols: u64 = if lies { if n <= 4 { 1 } else { 2 } } else if n <= 6 { 2 } else { 3 }
+        let w = std.f32.floor((area.w - PHONE_PAD * 2.0 - PHONE_GAP * (cols - 1).to_f32()) / cols.to_f32())
+        return app.OptionsFrame { wide: false, before: none, large: none, in_row: false, tiles: tiles_at(PHONE_PAD, 4.0, n, cols, w, std.f32.round(w / ratio), PHONE_GAP), cols }
+    }
+    let (x, y) = (area.x + OPTIONS_PAD, area.y + OPTIONS_HEAD)
+    let room_w = area.w - OPTIONS_PAD * 2.0
+    let room_h = std.num.max(area.h - OPTIONS_HEAD - OPTIONS_FOOT - OPTIONS_PAD, 200.0)
+    if n <= 3 && !lies {
+        let count = (if has_before { n + 1 } else { n }).to_f32()
+        let w = std.f32.floor(std.num.min((room_h - CAPTION_H) * ratio, (room_w - LARGE_GAP * (count - 1.0)) / count))
+        let h = std.f32.round(w / ratio)
+        let from = if has_before { x + w + LARGE_GAP } else { x }
+        return app.OptionsFrame { wide: true, before: if has_before { rect(x, y, w, h) } else { none }, large: none, in_row: true, tiles: tiles_at(from, y, n, n, w, h, LARGE_GAP), cols: n }
+    }
+    // Two tall pictures stand beside each other, two that lie one over the other.
+    let both = has_before && !lies
+    let high = if lies && has_before { (room_h - CAPTION_H - BEFORE_NAME_H) / 2.0 } else { room_h - CAPTION_H }
+    let w = std.f32.floor(std.num.min(high * ratio, room_w * (if both { 0.28 } else { 0.5 })))
+    let h = std.f32.round(w / ratio)
+    let before = if has_before { rect(x, y, w, h) } else { none }
+    let large = if both { rect(x + w + LARGE_GAP, y, w, h) } else if has_before { rect(x, y + h + BEFORE_NAME_H, w, h) } else { rect(x, y, w, h) }
+    let from = large.x + w + LARGE_GAP * 2.0
+    let (cols, each) = largest_grid(n, area.x + area.w - OPTIONS_PAD - from, room_h, ratio)
+    app.OptionsFrame { wide: true, before, large, in_row: false, tiles: tiles_at(from, y, n, cols, each, std.f32.round(each / ratio), TILE_GAP), cols }
+}
+
+/// What the views of the options have in common.
+priv struct Choosing {
+    seen: room.OptionsView
+    round: notes.Round
+    /// The addresses of the options, and of the film as it was.
+    pictures: Vec<str>
+    before: str
+    area: ui.Rect
+    frame: app.OptionsFrame
+    ratio: f32
+    title: str
+}
+
+priv fn choosing(s: app.Model, width: f32, height: f32) -> Option<Choosing> {
+    let .Options { seen } = s.room.look else { return .None }
+    let i = s.room.book.find(seen.id) ?? return .None
+    let n: view notes.Note = s.room.book.notes[i]
+    let round = n.round() ?? return .None
+    let top = app.banner_h(s, width)
+    let area = rect(0.0, top, width, height - top)
+    let before = s.room.media(n).before
+    let ratio = picture_ratio(s, n)
+    let number = if s.room.book.numbers.lookup(n.id) is .Some(k) { "#$k" } else { "" }
+    let frame = app.options_frame(area, round.options.len(), ratio, !before.is_empty())
+    .Some(Choosing { seen: seen.clone(), pictures: s.room.option_pictures(round), round: round.clone(), before, area, frame, ratio, title: joined([number, one_line(n.text)]) })
+}
+
+/// The options lie over the room and hide all of it.
+pub fn is_choosing(s: app.Model) -> bool { s.room.look is .Options { .. } }
+
+/// How far an arrow key goes from the option that is looked at.
+priv fn options_keys(mut v: ui.View<app.Msg>, c: Choosing) {
+    let (at, last) = (c.seen.at, c.pictures.len())
+    let cols = if c.seen.large { 1 } else { c.frame.cols }
+    v.key(.Escape, ui.Mods {}, .Dismiss)
+    v.key(.Enter, ui.Mods {}, .Film(.PickOption { option: at }))
+    if at > 1 { v.key(.Left, ui.Mods {}, .GoOption(at - 1)) }
+    if at < last { v.key(.Right, ui.Mods {}, .GoOption(at + 1)) }
+    if at > cols { v.key(.Up, ui.Mods {}, .GoOption(at - cols)) }
+    if at + cols <= last { v.key(.Down, ui.Mods {}, .GoOption(at + cols)) }
+}
+
+/// The place of the option that is looked at among the others, for the keyboard.
+pub fn option_id(s: app.Model) -> ui.Id {
+    let at = if s.room.look is .Options { seen } { seen.at } else { 1 }
+    ui.key("root").child("film").child("options").child("tiles").index(at).child("tile")
+}
+
+/// A picture with what lies on it: its number, the AI's pick, and whether it is chosen or looked at.
+priv fn option_tile(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, at: u64, r: ui.Rect, address: str, act: app.Msg, follows: bool) {
+    let (picked, looked) = (c.seen.picked.contains(at), c.seen.at == at)
+    let small = r.w < 70.0
+    v.col_ix(at, ui.Box { w: .Fill, h: .Fill, pad: insets(r.x, r.y, 0.0, 0.0) }, |mut v| {
+        v.stack("tile", ui.Box { w: .Fixed(r.w), h: .Fixed(r.h), style: own.clear }, |mut v| {
+            v.on_click(act.clone())
+            v.describe(ui.SELECTABLE | if picked { ui.SELECTED } else { 0u8 }, joined(["Option $at", c.round.options[at - 1].name.clone(), if at == 1 { BEST } else { "" }]))
+            note_picture(s, mut v, look, address)
+            v.stack("on it", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+                if looked || picked { v.rect("ring", ui.Box { w: .Fill, h: .Fill, style: if looked { own.ring_looked } else { own.ring_picked } }) }
+                let number = "$at"
+                let w = s.fonts.width(number, app.LABEL) + 12.0
+                put_at(mut v, "number", rect(4.0, r.h - 24.0, w, 20.0), own.video_ground, |mut v| { v.col("in", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.text_box("n", number, .Fill, .Fixed(16.0), own.on_video_strong) }) })
+                if at == 1 && !small { best_mark(s, mut v, own, 4.0, 4.0) }
+                if picked { tick(mut v, own, r.w - 28.0, 4.0) }
+            })
+        })
+        if follows && !looked { v.on_input(|move ev| match ev.kind { .Move => .Send(.Film(.LookAt { option: at })), _ => .Pass }) }
+    })
+}
+
+const BEST: str = "AI’s pick"
+
+priv fn best_mark(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, x: f32, y: f32) {
+    put_at(mut v, "best", rect(x, y, s.fonts.width(BEST, app.LABEL) + 14.0, 20.0), own.best, |mut v| { v.col("in", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.text_box("text", BEST, .Fill, .Fixed(16.0), own.best_words) }) })
+}
+
+priv fn tick(mut v: ui.View<app.Msg>, own: app.RoomLook, x: f32, y: f32) {
+    put_at(mut v, "picked", rect(x, y, 24.0, 24.0), own.tick, |mut v| { v.col("in", ui.Box { h: .Fill, align: .Center, justify: .Center }, |mut v| { sign_view(mut v, "sign", .Check, 16.0, own.on_accent) }) })
+}
+
+/// Why the AI would take an option, and whether the film holds it already.
+priv fn reason(c: Choosing, at: u64) -> str { joined([if at == 1 && c.round.is_built() { "In the film now" } else { "" }, c.round.options[at - 1].why.clone()]) }
+
+/// The name of an option and why the AI would take it.
+priv fn caption(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, key: str, c: Choosing, at: u64, r: ui.Rect, w: f32) {
+    let option: view notes.Choice = c.round.options[at - 1]
+    put_at(mut v, key, rect(r.x, r.y + r.h + 6.0, w, CAPTION_H - 6.0), own.clear, |mut v| {
+        v.col("lines", ui.Box {}, |mut v| {
+            v.row("name", ui.Box { h: .Fixed(19.0) }, |mut v| { v.text_box("text", s.fonts.fitted(joined(["$at", option.name.clone()]), w, app.STRONG), .Fill, .Fixed(18.0), look.strong) })
+            text_lines(mut v, "why", s.fonts.wrapped(reason(c, at), w, app.BODY, 2), look.soft)
+        })
+    })
+}
+
+priv fn name_under(mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, name: str, r: ui.Rect) {
+    put_at(mut v, "name of $name", rect(r.x, r.y + r.h + 6.0, r.w, 18.0), own.clear, |mut v| { v.text_box("text", name, .Fill, .Fixed(18.0), look.strong) })
+}
+
+priv fn picture_at(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, key: str, name: str, address: str, r: ui.Rect) {
+    put_at(mut v, key, r, own.clear, |mut v| {
+        v.describe(0u8, name)
+        note_picture(s, mut v, look, address)
+    })
+}
+
+/// Says on a picture that it is the film as it was.
+priv fn says_before(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, r: ui.Rect) {
+    v.stack("says before", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+        put_at(mut v, "text", rect(r.x + 8.0, r.y + 8.0, s.fonts.width("Before", app.LABEL) + 14.0, 22.0), own.video_ground, |mut v| { v.col("in", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.text_box("before", "Before", .Fill, .Fixed(16.0), own.on_video_strong) }) })
+    })
+}
+
+/// Everything beside each other.
+priv fn options_beside(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing) {
+    let f: view app.OptionsFrame = c.frame
+    let swaps = c.seen.before && !c.before.is_empty()
+    if f.before.w > 0.0 {
+        // One picture is in one place: while the film shows large, its small copy stands here.
+        picture_at(s, mut v, look, own, "before", "The film before", if swaps { room.small(c.before) } else { c.before.clone() }, f.before)
+        name_under(mut v, look, own, "Before", f.before)
+    }
+    let at = c.seen.at
+    if f.large.w > 0.0 {
+        picture_at(s, mut v, look, own, "large", if swaps { "The film before" } else { "Option $at" }, if swaps { c.before.clone() } else { c.pictures[at - 1].clone() }, f.large)
+        if swaps { says_before(s, mut v, own, f.large) }
+        let picked = c.seen.picked.contains(at)
+        let label = if picked { "Picked $at" } else { "Pick $at" }
+        let w = s.fonts.width("Picked 20", app.STRONG) + 26.0
+        caption(s, mut v, look, own, "caption", c, at, f.large, f.large.w - w - 12.0)
+        put_at(mut v, "pick", rect(f.large.x + f.large.w - w, f.large.y + f.large.h + 10.0, w, 32.0), own.clear, |mut v| { v.button_box("button", label, .Fill, .Fill, if picked { look.row_on } else { look.button }, .Film(.PickOption { option: at })) })
+    }
+    v.stack("tiles", ui.Box { w: .Fill, h: .Fill }, |mut v| {
+        for i in 0..f.tiles.len() {
+            let address = if f.in_row { if swaps && at == i + 1 { c.before.clone() } else { c.pictures[i].clone() } } else { room.tile(c.pictures[i]) }
+            option_tile(s, mut v, look, own, c, i + 1, f.tiles[i], address, .Film(.PickOption { option: i + 1 }), true)
+        }
+    })
+    if f.in_row { for i in 0..f.tiles.len() { caption(s, mut v, look, own, "caption ${i + 1}", c, i + 1, f.tiles[i], f.tiles[i].w) } }
+}
+
+priv fn numbers_of(picked: Vec<u64>) -> str { if picked.len() > 4 { "${picked.len()} picks" } else { std.text.join(["$n" for n in picked], ", ") } }
+
+priv fn send_label(answer: Option<room.Answer>) -> str {
+    let .Some(a) = answer else { return "Send" }
+    if a.keeps { KEEP } else { "Send ${numbers_of(a.picked)}" }
+}
+
+/// Ends the note: the film holds the first option already.
+pub const KEEP: str = "Keep 1"
+
+const NONE_OF_THESE: str = "None of these, try again"
+
+priv fn foot_words(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, id: str, w: f32, h: f32) {
+    let place = "picks/$id"
+    words_field(s, mut v, look, own, place, "Anything to change? “3, but darker”", s.room.words.lookup(place) ?? "", w, h, .Comment { id: id.clone() })
+}
+
+/// `room` points for both; the first takes what the second leaves on a phone.
+priv fn foot_buttons(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, c: Choosing, room: f32, h: f32) {
+    let answer = s.room.answer(c.seen)
+    let send = send_label(answer)
+    let send_w = s.fonts.width(send, app.STRONG) + 32.0
+    let none_w = s.fonts.width(NONE_OF_THESE, app.BODY) + 28.0
+    maybe_button(mut v, look, "send", send, if c.frame.wide { send_w } else { std.num.max(send_w, room - none_w - PHONE_GAP) }, h, s.room.can_write && answer.is_some(), .Film(.SendPicks { id: c.seen.id.clone() }))
+    v.button_box("none", NONE_OF_THESE, .Fixed(none_w), .Fixed(h), look.button, .Film(.TryAgain { id: c.seen.id.clone() }))
+}
+
+/// Words for the AI, and what sends them.
+priv fn options_foot(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, r: ui.Rect) {
+    put_at(mut v, "foot", r, own.clear, |mut v| {
+        if c.frame.wide {
+            v.row("line", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
+                foot_words(s, mut v, look, own, c.seen.id, std.num.min(640.0, r.w * 0.4), 36.0)
+                foot_buttons(s, mut v, look, c, r.w, 36.0)
+            })
+            return
+        }
+        v.col("lines", ui.Box { gap: PHONE_GAP }, |mut v| {
+            v.row("words", ui.Box { h: .Fixed(TOUCH) }, |mut v| { foot_words(s, mut v, look, own, c.seen.id, r.w, TOUCH) })
+            v.row("buttons", ui.Box { h: .Fixed(TOUCH), gap: PHONE_GAP }, |mut v| { foot_buttons(s, mut v, look, c, r.w, TOUCH) })
+        })
+    })
+}
+
+/// Over the pictures: the note, or on a phone the one option and the way back to all.
+priv fn options_head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing) {
+    let (at, all) = (c.seen.at, c.pictures.len())
+    let one = c.seen.large && !c.frame.wide
+    let pad = if c.frame.wide { OPTIONS_PAD } else { PHONE_PAD }
+    let size: f32 = if c.frame.wide { 32.0 } else { TOUCH }
+    let back = "All $all"
+    let back_w = if one { s.fonts.width(back, app.BODY) + 40.0 } else { 0.0 }
+    let hint = if !c.frame.wide { "" } else if s.native { "Arrows look · Enter picks · Esc closes" } else { "Arrows look · Enter picks · hold Z for Before · Esc closes" }
+    let hint_w = s.fonts.width(hint, app.SMALL) + 4.0
+    let best_w = if one && at == 1 { s.fonts.width(BEST, app.LABEL) + 14.0 } else { 0.0 }
+    let title = if one { joined(["$at of $all", c.round.options[at - 1].name.clone()]) } else { c.title.clone() }
+    let room = c.area.w - pad * 2.0 - size - back_w - best_w - (if hint.is_empty() { 0.0 } else { hint_w }) - 40.0
+    put_at(mut v, "head", rect(pad, c.area.y, c.area.w - pad - 4.0, OPTIONS_HEAD), own.clear, |mut v| {
+        v.row("line", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
+            if one { word_button(mut v, "back", .Back, back, back_w, size, look.quiet, look.body, own.ink, .Film(.Enlarge { on: false })) }
+            v.text_box("title", s.fonts.fitted(title, room, app.STRONG), .Fill, .Fixed(18.0), look.strong)
+            if best_w > 0.0 { v.col("best", ui.Box { w: .Fixed(best_w), h: .Fixed(20.0), justify: .Center, style: own.best }, |mut v| { v.text_box("text", BEST, .Fill, .Fixed(16.0), own.best_words) }) }
+            if !hint.is_empty() { v.text_box("hint", hint, .Fixed(hint_w), .Fixed(16.0), look.small) }
+            sign_button(mut v, "close", .Close, "Close the options", size, look.quiet, own.soft, .Film(.Look { look: .Nothing }))
+        })
+    })
+}
+
+/// All options on a phone.
+priv fn options_scroll(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing) {
+    let foot_h = TOUCH * 2.0 + PHONE_GAP * 3.0
+    let y = c.area.y + OPTIONS_HEAD
+    let last = c.frame.tiles[c.frame.tiles.len() - 1]
+    put_at(mut v, "all", rect(0.0, y, c.area.w, c.area.h - OPTIONS_HEAD - foot_h), own.clip, |mut v| {
+        v.scroll("scroll", ui.Box { h: .Fill }, |mut v| {
+            v.stack("tiles", ui.Box { h: .Fixed(last.y + last.h + 12.0) }, |mut v| {
+                for i in 0..c.frame.tiles.len() { option_tile(s, mut v, look, own, c, i + 1, c.frame.tiles[i], room.tile(c.pictures[i]), .Film(.LookClose { option: i + 1 }), false) }
+            })
+        })
+    })
+    options_foot(s, mut v, look, own, c, rect(PHONE_PAD, c.area.y + c.area.h - foot_h + PHONE_GAP, c.area.w - PHONE_PAD * 2.0, foot_h - PHONE_GAP))
+}
+
+/// Of a row of `all` places, `count` of them in sight: the first, so that `at` stands in the middle where it can.
+priv fn first_in_strip(at: u64, all: u64, count: u64) -> u64 {
+    if all <= count { return 1 }
+    let half = count / 2
+    std.num.min(if at > half { at - half } else { 1 }, all - count + 1)
+}
+
+/// One option over the whole phone; a finger draws the next one in.
+priv fn option_alone(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing) {
+    let (at, all) = (c.seen.at, c.pictures.len())
+    let w = c.area.w
+    let strip_w = std.num.clamp(64.0 * c.ratio, 40.0, 84.0)
+    let strip_h = std.f32.round(strip_w / c.ratio)
+    let acts_y = c.area.y + c.area.h - TOUCH - 12.0
+    let strip_y = acts_y - strip_h - 12.0
+    let stage = rect(0.0, c.area.y + OPTIONS_HEAD, w, strip_y - 10.0 - c.area.y - OPTIONS_HEAD)
+    let swaps = c.seen.before && !c.before.is_empty()
+    put_at(mut v, "stage", stage, own.clip, |mut v| {
+        for k in std.num.max(at, 2) - 1..=std.num.min(at + 1, all) {
+            let x = (k.to_f32() - at.to_f32()) * w + c.seen.pulled.to_f32()
+            let place = fitted_in(rect(x, 0.0, w, stage.h), c.ratio.to_f64(), 1.0)
+            if k == at && swaps { picture_at(s, mut v, look, own, "before", "The film before", c.before, place) } else { picture_at(s, mut v, look, own, "picture $k", "Option $k", c.pictures[k - 1], place) }
+        }
+        v.rect("hand", ui.Box { w: .Fill, h: .Fill, style: own.clear })
+        let holds = c.seen.held_at.is_some()
+        v.on_input(|move ev| match ev.kind {
+            .Down { .. } => .Send(.Film(.Swipe { hand: .Down, x: ev.x.to_f64() }))
+            .Move if holds => .Send(.Film(.Swipe { hand: .Move, x: ev.x.to_f64() }))
+            .Up { .. } => .Send(.Film(.Swipe { hand: .Up, x: ev.x.to_f64() }))
+            .Cancel => .Send(.Film(.Swipe { hand: .Cancel, x: ev.x.to_f64() }))
+            _ => .Pass
+        })
+        if swaps { says_before(s, mut v, own, rect(0.0, 0.0, w, stage.h)); return }
+        let why = s.fonts.wrapped(reason(c, at), w - 64.0, app.BODY, 3)
+        if why.is_empty() { return }
+        let wide: f32 = 0.0
+        for line in why { wide = std.num.max(wide, s.fonts.width(line, app.BODY)) }
+        let high = why.len().to_f32() * 19.0 + 14.0
+        v.stack("why place", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+            put_at(mut v, "why", rect((w - wide - 20.0) / 2.0, stage.h - high - 12.0, wide + 20.0, high), own.video_ground, |mut v| {
+                v.col("in", ui.Box { pad: ui.Insets.xy(10.0, 7.0) }, |mut v| { text_lines(mut v, "lines", why, own.on_video_body) })
+            })
+        })
+    })
+    let count = ((w - PHONE_PAD * 2.0 + 6.0) / (strip_w + 6.0)).to_u64()
+    let first = first_in_strip(at, all, count)
+    let shown = std.num.min(all, count)
+    let from = (w - shown.to_f32() * (strip_w + 6.0) + 6.0) / 2.0
+    v.stack("tiles", ui.Box { w: .Fill, h: .Fill }, |mut v| {
+        for k in 0..shown { option_tile(s, mut v, look, own, c, first + k, rect(from + k.to_f32() * (strip_w + 6.0), strip_y, strip_w, strip_h), room.tile(c.pictures[first + k - 1]), .Film(.LookAt { option: first + k }), false) }
+    })
+    put_at(mut v, "acts", rect(PHONE_PAD, acts_y, w - PHONE_PAD * 2.0, TOUCH), own.clear, |mut v| {
+        v.row("line", ui.Box { h: .Fill, gap: PHONE_GAP }, |mut v| {
+            if !c.before.is_empty() {
+                v.col("hold", ui.Box { w: .Fill, h: .Fill, justify: .Center, style: if swaps { look.row_on } else { look.button } }, |mut v| {
+                    v.describe(0u8, "Hold to see the film before")
+                    v.text_box("label", "Hold: Before", .Fill, .Fixed(18.0), own.center)
+                })
+                v.on_input(|move ev| match ev.kind {
+                    .Down { .. } => .Send(.Film(.ShowBefore { on: true }))
+                    .Up { .. } | .Cancel => .Send(.Film(.ShowBefore { on: false }))
+                    _ => .Pass
+                })
+            }
+            let picked = c.seen.picked.contains(at)
+            v.button_box("pick", if picked { "Picked $at" } else { "Pick $at" }, .Fill, .Fill, if picked { look.row_on } else { look.accent }, .Film(.PickOption { option: at }))
+            let answer = s.room.answer(c.seen)
+            if !c.seen.picked.is_empty() || at == 1 && answer.is_some() {
+                let send = send_label(answer)
+                maybe_button(mut v, look, "send", send, s.fonts.width(send, app.STRONG) + 28.0, TOUCH, s.room.can_write, .Film(.SendPicks { id: c.seen.id.clone() }))
+            }
+        })
+    })
+}
+
+pub fn options_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
+    let .Some(c) = choosing(s, width, height) else { return }
+    options_keys(mut v, c)
+    v.stack("options", ui.Box { w: .Fill, h: .Fill, style: look.screen }, |mut v| {
+        v.describe_dialog()
+        options_head(s, mut v, look, own, c)
+        if c.frame.wide {
+            options_beside(s, mut v, look, own, c)
+            options_foot(s, mut v, look, own, c, rect(OPTIONS_PAD, c.area.y + c.area.h - OPTIONS_FOOT, c.area.w - OPTIONS_PAD * 2.0, OPTIONS_FOOT))
+        } else if c.seen.large { option_alone(s, mut v, look, own, c) } else { options_scroll(s, mut v, look, own, c) }
+    })
+}

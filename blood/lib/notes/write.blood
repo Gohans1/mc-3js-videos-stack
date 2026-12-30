@@ -35,7 +35,8 @@ pub struct Draft {
     pub at: str
     pub t: f64
     pub text: str
-    pub feedback: notes.Feedback
+    /// How many options the creator wants, as `Note.wants` says it.
+    pub wants: Option<u64>
     pub pin: Option<notes.Pin>
     pub source: Option<notes.Source>
     pub marks: Vec<ink.Mark>
@@ -106,8 +107,9 @@ pub fn Draft.json(d: notes.Draft, shots: Vec<notes.Shot>, duration: f64) -> std.
     context.push("beats", js.json.array([]))
     context.push("view", view_of.finish())
     out.push("context", context.finish())
-    out.push("text", .Str(d.text.trim()))
-    for member in d.feedback.members(if d.source is .Some(s) { s.sides.category.clone() } else { "" }) { out.push(member.0, member.1) }
+    let text = d.text.trim()
+    out.push("text", .Str(if text.is_empty() && d.wants.is_some() { ONLY_OPTIONS } else { text }))
+    if d.wants is .Some(n) { out.push("wantsOptions", js.json.of(n)) }
     out.push("done", .Bool(false))
     if !d.marks.is_empty() { out.push("marks", js.json.array([m.json() for m in d.marks])) }
     if ink.span(d.marks) is .Some(r) && r.1 - r.0 > 1.0 / ink.FPS { out.push("range", two((js.rounded(r.0, 3), js.rounded(r.1, 3)))) }
@@ -148,15 +150,8 @@ priv fn check_note(note: std.json.Value) fails { notes.Refused } {
     if !is_id(js.json.str(note, "id") ?? "") { fail Refused { why: "a note needs an id of small letters and digits" } }
     if js.json.number(note, "t").is_none() { fail Refused { why: "a note needs its time" } }
     if js.json.has(note, "text") && js.json.str(note, "text").is_none() { fail Refused { why: "the words of a note are text" } }
-    let feedback = Feedback.read(note)
     let known: Vec<(str, bool)> = [
-        ("purpose", js.json.text(note, "purpose") == "reference")
-        ("refTemplate", !feedback.template.is_empty() && feedback.purpose == "reference")
-        ("type", js.json.text(note, "type") == "normal" || !topics_of(js.json.without(note, ["types"])).is_empty())
-        ("types", js.json.get(note, "types") is .List { items } && items.len() == feedback.topics.len())
-        ("rating", feedback.rating > 0)
-        ("refDirection", !feedback.direction.is_empty() && feedback.purpose != "reference")
-        ("keyAction", js.json.get(note, "keyAction") is .Bool(_))
+        ("wantsOptions", wanted(note) is .Some(n) && (n == 0 || n >= FEWEST_OPTIONS && n <= MOST_OPTIONS))
         ("staleBuild", js.json.get(note, "staleBuild") is .Bool(_))
     ]
     for pair in known { if js.json.has(note, pair.0) && !pair.1 { fail Refused { why: "${pair.0} is not what a note takes" } } }
@@ -167,15 +162,17 @@ priv fn check_note(note: std.json.Value) fails { notes.Refused } {
     }
 }
 
-/// `POST /notes`: a note without words gets those of its choices.
+/// The words of a note that is nothing but the wish for options.
+const ONLY_OPTIONS: str = "Show me options"
+
+/// `POST /notes`: the wish for options needs no words.
 pub fn Arrived.read(body: std.json.Value) -> notes.Arrived fails { notes.Refused } {
     let note = js.json.get(body, "note")
     check_note(note)?
     let text = js.json.text(note, "text").trim()
     if text.is_empty() {
-        let feedback = Feedback.read(note)
-        if feedback.is_empty() { fail Refused { why: "Write a note or select a field" } }
-        text = feedback.summary()
+        if wanted(note).is_none() { fail Refused { why: "Write a note first" } }
+        text = ONLY_OPTIONS
     }
     let frames: Vec<(f64, str)> = []
     for item in js.json.list(js.json.get(body, "frames")) {

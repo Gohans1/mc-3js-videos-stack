@@ -103,6 +103,7 @@
     "notes": "bun packages/live-studio/wrong-place.mjs notes",
     "at": "bun packages/live-studio/wrong-place.mjs at",
     "note": "bun packages/live-studio/wrong-place.mjs note",
+    "options": "bun packages/live-studio/wrong-place.mjs options",
     "voice:gen": "bun packages/live-studio/wrong-place.mjs voice:gen",
     "voice:playground": "bun scripts/voice/playground.mjs",
     "voice:genvoice": "dist/bin/mc.exe voice:genvoice",

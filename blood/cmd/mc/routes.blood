@@ -40,6 +40,7 @@ pub fn routes() -> Vec<Route> {
         Route { name: "media", program: "media" },
         Route { name: "mix", program: "sound", lead: ["mix"] },
         Route { name: "new-film", program: "new_film" },
+        Route { name: "options", program: "options" },
         Route { name: "pace", program: "pace" },
         Route { name: "pack:vault", program: "setup", lead: ["pack"] },
         Route { name: "real-asset", program: "real_asset", stays: true },

@@ -103,7 +103,7 @@ describe("ports parsers", () => {
     expect(
       countNotes([
         { id: "n1", state: "open" },
-        { id: "n2", state: "check", fixes: [{}] },
+        { id: "n2", state: "check", fixes: [{ ask: true }] },
         { id: "n3", done: true },
         { id: "n4", removed: true },
       ]),

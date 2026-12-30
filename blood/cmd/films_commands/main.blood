@@ -3,7 +3,8 @@ namespace films_commands
 
 const HELP: str = """
     Point the command lines of existing films at the programs that took over: in films/<name>/package.json, a script
-    that ran a file which is gone (bun ../../scripts/asset-search.ts) runs its command (../../dist/bin/mc.exe assets:semantic).
+    that ran a file which is gone (bun ../../scripts/asset-search.ts) runs its command (../../dist/bin/mc.exe assets:semantic),
+    and a film that answers notes gets the command to send options with, bun run options, when it has none.
       dist/bin/mc.exe films:commands [FILMS] [--write]
       FILMS      the folder that holds the films (default: films/ of this repository)
       --write    change the files; without it nothing is written, only shown
@@ -14,8 +15,16 @@ const HELP: str = """
 
 const KEPT: str = "package.before-mc.json"
 
-/// One script line of a film.
-priv struct Change { script: str, from: str, to: str }
+/// One script line of a film: `from` becomes `to`, or `to` is a new line behind the one of `behind`, which stays `from`.
+priv struct Change { script: str, from: str, to: str, behind: Option<str> }
+
+/// The line of `one` in JSON, as it was and as it becomes: `colon` and `next` as the text spaces them.
+priv fn lines_of(one: Change, colon: str, next: str) -> (str, str) {
+    let (from, to) = (std.json.encode(one.from), std.json.encode(one.to))
+    let .Some(behind) = one.behind else { return (from, to) }
+    let was = "\"$behind\"$colon$from"
+    ("$was", "$was,$next\"${one.script}\"$colon$to")
+}
 
 /// The scripts of `doc` whose line changes.
 priv fn changes(doc: std.json.Value, table: Vec<Moved>) -> Vec<Change> {
@@ -24,8 +33,12 @@ priv fn changes(doc: std.json.Value, table: Vec<Moved>) -> Vec<Change> {
         for i in 0..keys.len() {
             if values.get(i) is .Str(line) {
                 let to = moved_line(line, table)
-                if to != line { out.push(Change { script: keys.get(i).clone(), from: line.clone(), to }) }
+                if to != line { out.push(Change { script: keys.get(i).clone(), from: line.clone(), to, behind: .None }) }
             }
+        }
+        if js.json.text(js.json.get(doc, "scripts"), "options").is_empty() {
+            let note = js.json.text(js.json.get(doc, "scripts"), "note")
+            if !note.is_empty() { out.push(Change { script: "options", from: note, to: "../../dist/bin/mc.exe options", behind: .Some("note") }) }
         }
     }
     out
@@ -35,9 +48,12 @@ priv fn changes(doc: std.json.Value, table: Vec<Moved>) -> Vec<Change> {
 priv fn rewritten(text: str, doc: std.json.Value, all: Vec<Change>) -> Option<str> {
     let out = text.clone()
     let left = std.json.encode(doc)
+    let next = if text.contains("\r\n") { "\r\n    " } else { "\n    " }
     for one in all {
-        out = out.replace(std.json.encode(one.from), std.json.encode(one.to))
-        left = left.replace(std.json.encode(one.from), std.json.encode(one.to))
+        let (from, to) = lines_of(one, ": ", next)
+        out = out.replace(from, to)
+        let (was, is_now) = lines_of(one, ":", "")
+        left = left.replace(was, is_now)
     }
     let read = std.json.Value.parse(out) ?? return .None
     if std.json.encode(read) != left || !changes(read, moved()).is_empty() { return .None }
@@ -78,7 +94,10 @@ priv fn walk(home: str, write: bool) -> Report
                 }
                 r.lines += found.len()
                 r.text.push("$name\n")
-                for one in found { r.text.push("  ${one.script}\n    - ${one.from}\n    + ${one.to}\n") }
+                for one in found {
+                    let gone = if one.behind.is_some() { "" } else { "    - ${one.from}\n" }
+                    r.text.push("  ${one.script}\n$gone    + ${one.to}\n")
+                }
             } else {
                 r.trouble += 1
                 r.text.push("$name: the lines ${std.text.join([one.script.clone() for one in found], ", ")} cannot be changed alone; change them by hand\n")

@@ -4,12 +4,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { cliArgs, needFilm, numberArg } from "./src/cli.mjs";
+import { cliArgs, needFilm } from "./src/cli.mjs";
 import { draftFrame, soundOnlyChange } from "./src/draft-after.mjs";
 import { markDone, resolveNote, sendChange } from "./src/note-cli.mjs";
 import { formattedNoteWork, noteFeedbackTags } from "./src/note-feedback-format.mjs";
-import { REVIEW_PASS_SCORE } from "./src/note-review.ts";
-import { fixIssue, noteState } from "./src/note-state.mjs";
+import { fixIssue, noteState, wantedOptions } from "./src/note-state.mjs";
 import { createNotes, noteNumbers, readDeletedNotes, readNoteRows } from "./src/notes.mjs";
 import { tell } from "./src/tell.mjs";
 
@@ -19,41 +18,39 @@ const HELP = `Work on a creator's note inside the film. ID: the id or number lis
   bun run note list [args...]               alias for bun run notes (list/filter notes)
   bun run note claim ID [ID ...]            claim before working; starts the fixing timer (supports multiple IDs)
   bun run note release ID [ID ...]          return unfinished fixes to open (supports multiple IDs)
-  bun run note done ID [ID ...] --rating <0–10>
-                                            self-score the fix. The After picture is the frame of renders/draft_video.mp4,
+  bun run note done ID [ID ...]             hand in the fix, which closes the note: check your own work first, for nobody
+                                            scores it. The After picture is the frame of renders/draft_video.mp4,
                                             or of the newest current renders/span_*.mp4 when the draft cannot give it,
                                             at the note's heard second (bun run at '#N'): open the printed file to check
                                             the fix. Refused, with the span to render, when neither shows your latest
                                             edits, and when only sound changed since the claim (pass --no-after).
                                             Supports multiple IDs (space- or comma-separated).
-  bun run note done ID [ID ...] --rating <0–10> --after <image>
+  bun run note done ID [ID ...] --after <image>
                                             your own After picture (.png, .jpg, .webp): for a free-camera note or when
                                             the target moved. If the note's original angle no longer shows it,
                                             capture from a custom pose (bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s>)
                                             and pass --cam px,py,pz,lx,ly,lz[,fov] --t <s> so clicking After flies straight there.
-  bun run note done ID [ID ...] --rating <0–10> --no-after "<reason>"
+  bun run note done ID [ID ...] --no-after "<reason>"
                                             fixed without an After image (e.g. sound-only or non-visual change): must state why.
                                             done stops the timer; never pass both --after and --no-after.
                                             An optional description follows ID.
-                                            On a note whose fix still waits for the check, done replaces that fix
-                                            (new score, text and picture); the earlier one stays in the history.
-  bun run note edit ID [options] [text]     change a pending fix while it waits for the check (same as done --amend):
-                                            what you do not name carries over; the earlier one stays in the history
-                                            and the creator can no longer score it
-  bun run note ask ID "your question"       not sure what they want: the question waits for their answer the same way
+                                            Refused while the creator wants pictures to choose from: send those first
+                                            (bun run options ID <list.json>), then fix it the way they picked.
+  bun run note edit ID [options] [text]     change the fix you handed in (same as done --amend): what you do not name
+                                            carries over; the earlier one stays in the history
+  bun run note ask ID "your question"       not sure what they want: the question waits for their answer
   bun run note learned ID "the rule, where" for a note they asked you to remember (bun run notes lists those): the
                                             lasting rule you drew and where you kept it (this film: src or lessons/,
                                             every film: ../../lessons/, nested .md ok), shown on their note
   bun run note restore NOTE_ID              recover a deleted note using its stable ID from bun run notes --deleted
 Options for done / edit (ask also accepts --after, --cam, --t):
-  --rating <0–10>                           required for done (optional for edit/--amend): AI self-score (whole number)
   --after <path>                            After proof picture copied into notes/img/ alongside the note's Before shot
                                             (done without it takes the draft's or a span's frame)
   --no-after "<reason>"                     done/edit: explain why no visual After image fits
-  --amend                                   done only: amend the latest pending fix while in check state
+  --amend                                   done only: change the fix you handed in last
   --cam px,py,pz,lx,ly,lz[,fov[,roll]]      Custom FreeCam pose for clicking After when the fixed view shifted
   --t <seconds|mm:ss>                       Custom playback second for After when timing/position shifted
-The creator's review score of ${REVIEW_PASS_SCORE}–10 approves a fix. A score of 1–${REVIEW_PASS_SCORE - 1} reopens it.
+The creator reopens a note whose fix they do not like: it is back in bun run notes with their words.
 Read creator notes with bun run notes (one in detail: bun run notes ID; lesson matches return file names and headings by line).`;
 const rawArgs = cliArgs(HELP, null);
 const project = needFilm(process.env.LIVE_PROJECT || process.cwd());
@@ -68,7 +65,7 @@ if (rawArgs[0] === "list" || rawArgs[0] === "ls") {
   process.exit(res.status ?? (res.error ? 1 : 0));
 }
 
-const VALUE_OPTS = new Set(["--rating", "--after", "--no-after", "--cam", "--t"]);
+const VALUE_OPTS = new Set(["--after", "--no-after", "--cam", "--t"]);
 const BOOL_OPTS = new Set(["--amend"]);
 const opts = {};
 const positional = [];
@@ -86,6 +83,10 @@ for (let i = 0; i < rawArgs.length; i++) {
       }
       opts[a] = true;
       continue;
+    }
+    if (a === "--rating") {
+      console.error("fixes take no score any more: leave --rating out, done closes the note");
+      process.exit(2);
     }
     if (!VALUE_OPTS.has(a)) {
       console.error(
@@ -152,8 +153,13 @@ if (cmd === "claim" || cmd === "release") {
       const id = resolveNote(project, rawKey);
       await sendChange(project, id, { [cmd]: true });
       const number = noteNumbers(project).get(id)?.n;
+      const wanted = wantedOptions(readNoteRows(project).find((note) => note?.id === id));
       const action = cmd === "claim" ? "fixing (timer started)" : "released to open";
       console.log(`${number == null ? "" : `#${number} `}${id}: ${action}`);
+      if (cmd === "claim" && wanted !== undefined)
+        console.log(
+          `  the creator wants ${wanted || "several"} pictures to choose from: build the one you would take into the film, then bun run options ${id} <list.json> (bun run options --help)`,
+        );
     } catch (e) {
       console.error(`${keys.length > 1 ? `${rawKey}: ` : ""}${e.message}`);
       failed = true;
@@ -165,18 +171,11 @@ if (cmd === "learned" && Object.keys(opts).length) {
   console.error("learned takes no options");
   process.exit(2);
 }
-if (
-  cmd === "ask" &&
-  (opts["--no-after"] !== undefined || opts["--rating"] !== undefined || opts["--amend"])
-) {
+if (cmd === "ask" && (opts["--no-after"] !== undefined || opts["--amend"])) {
   console.error("ask takes only --after, --cam and --t options");
   process.exit(2);
 }
 const isAmend = cmd === "edit" || (cmd === "done" && Boolean(opts["--amend"]));
-const rating =
-  (cmd === "done" || cmd === "edit") && opts["--rating"] !== undefined
-    ? numberArg("--rating", opts["--rating"], { min: 0, max: 10, int: true })
-    : undefined;
 
 const looksLikeKeyToken = (token, numbers) => {
   const parts = token.split(",").map((s) => s.trim()).filter(Boolean);
@@ -237,13 +236,7 @@ if (cmd === "done" || cmd === "edit") {
   const { keys, text } = parseDoneTargets();
   if (!keys.length) {
     console.error(
-      `which note? its id or number: bun run note ${cmd} ID ${isAmend ? "[--rating <0–10>]" : '--rating <0–10> [--after <image> | --no-after "<reason>"]'} (--help for all)`,
-    );
-    process.exit(2);
-  }
-  if (!isAmend && rating === undefined) {
-    console.error(
-      'enter an AI self-score from 0 to 10 with --rating: bun run note done ID --rating <0–10> [--after <image> | --no-after "<reason>"] (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)',
+      `which note? its id or number: bun run note ${cmd} ID [--after <image> | --no-after "<reason>"] (--help for all)`,
     );
     process.exit(2);
   }
@@ -267,22 +260,20 @@ if (cmd === "done" || cmd === "edit") {
     }
     const { num, label } = formatLabel(id);
     const row = readNoteRows(project).find((note) => note?.id === id);
-    const replaces = !isAmend && noteState(row) === "check";
     try {
-      const refusal = !isAmend && fixIssue(row, { rating });
+      const refusal = !isAmend && fixIssue(row, {});
       if (refusal) throw new Error(refusal);
       const taken = shots ? await takeAfter(id, join(shots, `${id}.jpg`)) : null;
       const after = taken ? taken.out : opts["--after"];
       const via = await markDone(project, id, text, {
         amend: isAmend,
-        rating,
         after,
         noAfterReason: opts["--no-after"],
         cam: opts["--cam"],
         t: opts["--t"],
       });
       if (isAmend) {
-        console.log(`${label}: amended pending fix (${HOW[via]})`);
+        console.log(`${label}: changed the fix (${HOW[via]})`);
       } else {
         const fix = readNoteRows(project)
           .find((note) => note?.id === id)
@@ -294,7 +285,7 @@ if (cmd === "done" || cmd === "edit") {
         const custom = opts["--cam"] || opts["--t"] ? "; custom after view saved" : "";
         const work = formattedNoteWork(fix?.work);
         console.log(
-          `${label}: ${replaces ? "replaced the pending fix (the earlier one stays in the history); " : ""}self-score ${rating}/10, waits for the creator's check (${HOW[via]}; ${proof}${custom}${work ? `; work ${work}` : ""}): creator review ${REVIEW_PASS_SCORE}–10 approves, 1–${REVIEW_PASS_SCORE - 1} reopens`,
+          `${label}: done (${HOW[via]}; ${proof}${custom}${work ? `; work ${work}` : ""})`,
         );
         if (taken && fix?.after)
           console.log(
@@ -302,7 +293,7 @@ if (cmd === "done" || cmd === "edit") {
           );
       }
       await tell(project, {
-        say: `${isAmend ? "Amended" : "Fixed"} note #${num}: ${rating === undefined ? text || "updated fix" : `AI self-score ${rating}/10`}`,
+        say: `${isAmend ? "Changed the fix of" : "Fixed"} note #${num}${text ? `: ${text}` : ""}`,
         notes: [id],
       });
       succeeded += 1;
@@ -366,7 +357,7 @@ if (DO[cmd] && key && what) {
     : !key
       ? "which note? its id or number"
       : `${ARG[cmd]}? a few words after the id, not empty`;
-  const answer = !DO[cmd] ? '--rating <0–10> [--after <image> | --no-after "<reason>"]' : `"${ARG[cmd]}"`;
+  const answer = !DO[cmd] ? '[--after <image> | --no-after "<reason>"]' : `"${ARG[cmd]}"`;
   console.error(
     `${why}: bun run note ${DO[cmd] ? cmd : "done"} ID ${answer} (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)`,
   );

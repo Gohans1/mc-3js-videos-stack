@@ -76,10 +76,15 @@ pub fn Room.loudness(r: room.Room) -> f64 { if r.settings.muted { 0.0 } else { r
 pub fn Room.take_video(mut r: room.Room, i: u64, t: Option<f64>) {
     let v = r.videos[i].clone()
     r.tape = Tape { path: v.path.clone(), version: v.version(), start: v.start, t: t ?? v.start, turn: r.tape.turn, rate: r.tape.rate, failed_at: r.tape.failed_at, resume: r.tape.resume }
+    r.tape.has_light = v.has_light
+    if v.has_light || !r.saves_data() { return r.load(v.has_light && r.saves_data()) }
     r.tape.show = .Preparing
-    r.orders.push(.Prepare { film: r.id.clone(), path: v.path.clone(), version: r.tape.version.clone() })
-    if !r.settings.light { r.load(false) }
+    let (at, _) = room.in_video(r.tape.t, r.tape.start, 0.0)
+    r.orders.push(.Prepare { film: r.id.clone(), path: v.path.clone(), version: r.tape.version.clone(), at })
 }
+
+/// Whether the light copy of a video is wanted.
+pub fn Room.saves_data(r: room.Room) -> bool { r.settings.light ?? !r.near }
 
 /// The answer to `Prepare`.
 pub fn Room.prepared(mut r: room.Room, path: str, version: str, ready: bool) {
@@ -90,11 +95,16 @@ pub fn Room.prepared(mut r: room.Room, path: str, version: str, ready: bool) {
 
 /// The whole video in place of its light copy, or the other way round. The choice stays.
 pub fn Room.use_light(mut r: room.Room, light: bool) {
-    r.settings.light = light
+    r.settings.light = .Some(light)
     r.orders.push(.Settings { settings: r.settings })
     if r.tape.path.is_empty() || r.tape.show == .Broken { return }
-    if light && !r.tape.has_light { return }
     r.tape.failed_at = .None
+    if light && !r.tape.has_light {
+        r.tape.show = .Preparing
+        let (at, _) = room.in_video(r.tape.t, r.tape.start, r.tape.duration)
+        r.orders.push(.Prepare { film: r.id.clone(), path: r.tape.path.clone(), version: r.tape.version.clone(), at })
+        return
+    }
     r.load(light)
 }
 

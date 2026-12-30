@@ -9,8 +9,7 @@ import {
   identifyNoteOperation as identifyOp,
   NOTE_OPERATION_HEADER,
 } from "../../src/note-operation.ts";
-import type { NoteReviewInput } from "../../src/note-review";
-import { applyChange, type NoteChange, noteState, WORD_NEAR } from "../../src/note-state.mjs";
+import { applyChange, isAsking, isChoosing, lastRound, type NoteChange, noteState, WORD_NEAR } from "../../src/note-state.mjs";
 import { timingClock } from "../../src/timing-state.mjs";
 import { frameAt, visibleOutputAt } from "../../src/timing.mjs";
 import { activityNotice, lightNotes } from "../activity/activity";
@@ -76,7 +75,6 @@ import {
 import { signalNoteAction } from "./note-action-motion";
 import { noteFreeView, noteNumberMap, noteSecond, resolveNoteMedia } from "./note-card-meta";
 import {
-  awaitingNoteReview,
   matchesNoteMetadata,
   matchesOverlayStatus,
   noteMatchesOverlayVideo,
@@ -91,7 +89,6 @@ import {
   type ActivePinNote,
   activeStageNotes,
   resolvePinLayout,
-  StageReviewClock,
 } from "./pinfade";
 import { refHooks, restoreRefs, setRefs } from "./refs";
 import { stepReviewPickId } from "./review-nav";
@@ -112,7 +109,6 @@ import {
   type ReviewTab,
   type StageAnchor,
 } from "./slice";
-import { createNoteReviewDot, setStageNoteLabel } from "./stage-review";
 
 const noteShots = () =>
   SHOTS.map((s, i) => ({ t: frameAt(timingClock, s.t), name: S.comments[i] }));
@@ -176,7 +172,7 @@ const indexed = () => {
         to: span && span[1] - span[0] > 1 / FPS ? t + span[1] - span[0] : undefined,
         done: s === "done",
         check: s === "check",
-        asking: s === "check" && Boolean(n.fixes?.at(-1)?.ask),
+        asking: isAsking(n),
       };
     });
   return (index = {
@@ -298,9 +294,7 @@ const overlayNotes = () => {
     filtered,
     status,
     path,
-    staged: byTime.filter(
-      ({ n }) => noteState(n) !== "done" && (noteState(n) !== "check" || awaitingNoteReview(n)),
-    ),
+    staged: byTime.filter(({ n }) => noteState(n) === "open" || noteState(n) === "fixing"),
     drawn: byTime.filter(
       ({ n, span }) => (noteState(n) === "open" || noteState(n) === "fixing") && span && !n.freeCam,
     ),
@@ -310,7 +304,7 @@ const overlayNotes = () => {
       to: span && span[1] - span[0] > 1 / FPS ? t + span[1] - span[0] : undefined,
       done: noteState(n) === "done",
       check: noteState(n) === "check",
-      asking: Boolean(n.fixes?.at(-1)?.ask),
+      asking: isAsking(n),
       color: noteTimelineColor(n, filtered.metadata.topics),
     })),
   });
@@ -607,9 +601,7 @@ const sendQueuedEdit = async (id: string, queued: Op) => {
           ? op.again
           : "text" in op
             ? op.text
-            : "review" in op
-              ? op.review.text
-              : undefined;
+            : undefined;
       if (words) {
         toast.add({
           title: "Note update wasn’t sent. Copy your text before closing.",
@@ -728,7 +720,12 @@ const announceNoteChanges = (previous: Note[], notes: Note[]) => {
     const state = noteState(note),
       was = noteState(before);
     if (state === "done" && was !== "done")
-      return [{ note, status: note.approved ? "approved" : "marked done" }];
+      return [{ note, status: "is done" }];
+    if (isChoosing(note)) {
+      const round = lastRound(note);
+      if (round?.at === lastRound(before)?.at) return [];
+      return [{ note, status: `has ${round?.options.length} pictures to choose from` }];
+    }
     if (state !== "check") return [];
     const reply = note.fixes?.at(-1),
       prior = before.fixes?.at(-1);
@@ -736,11 +733,10 @@ const announceNoteChanges = (previous: Note[], notes: Note[]) => {
       was === state &&
       note.fixes?.length === before.fixes?.length &&
       reply?.at === prior?.at &&
-      reply?.what === prior?.what &&
-      reply?.ask === prior?.ask
+      reply?.what === prior?.what
     )
       return [];
-    return [{ note, status: reply?.ask ? "has a question" : "ready to check" }];
+    return [{ note, status: "has a question" }];
   });
   if (!updates.length) return;
   for (const { note } of updates) {
@@ -1568,8 +1564,6 @@ export const reopenNote = (n: Note) =>
   changeNote(n.id, { done: false }, `Note at ${stamp(noteAt(n))} moved back to To fix`);
 export const releaseNote = (n: Note) =>
   changeNote(n.id, { release: true }, `Note at ${stamp(noteAt(n))} moved back to To fix`);
-export const rateNoteFix = (n: Note, review: NoteReviewInput) =>
-  changeNote(n.id, { review }, `Rated ${review.rating}/10: note at ${stamp(noteAt(n))}`);
 export const setReplyDraft = (id: string, words: string) => {
   const replyDrafts = new Map(get().replyDrafts);
   if (words) replyDrafts.set(id, words);
@@ -1867,7 +1861,7 @@ export const focusReviewRow = (id: string | null) => {
 export const reviewList = (tab: ReviewTab) => {
   const state = tab === "asking" ? "check" : tab;
   const matchesTab = ({ n }: Placed) =>
-    state !== "check" || Boolean(n.fixes?.at(-1)?.ask) === (tab === "asking");
+    state !== "check" || isAsking(n) === (tab === "asking");
   const rows = shownNotes()[state];
   const group = state === "open" ? rows.filter(({ n }) => notePurpose(n) !== "reference") : rows;
   const visible = state === "check" ? group.filter(matchesTab) : group;
@@ -1982,7 +1976,7 @@ export const reviewNote = (n: Note, opener?: Element | null) => {
   set({
     reviewTarget: n.id,
     reviewPick: n.id,
-    reviewTab: st === "check" && n.fixes?.at(-1)?.ask ? "asking" : st,
+    reviewTab: isAsking(n) ? "asking" : st,
   });
   setReview(true, opener, n.id);
 };
@@ -2087,24 +2081,13 @@ const notesAtCompareSourceTime = (open: Placed[], path: string): Placed[] => {
   compareStageNotes = { open, path, placed };
   return placed;
 };
-const stageReviewClock = new StageReviewClock();
-let stageReviewPath: string | undefined;
 const stageNotesHere = () => {
   if (S.tools?.free.on) return EMPTY_STAGE_NOTES;
   const placed = overlayNotes().staged;
-  const { rate, compareVideoMode, showReviewPins } = get();
+  const { rate, compareVideoMode } = get();
   const source = compareVideoMode ? activeCompareNoteSource() : null;
-  if (stageReviewPath !== source?.path) {
-    stageReviewPath = source?.path;
-    stageReviewClock.reset();
-  }
-  return activeStageNotes(
-    placed,
-    S.t,
-    rate,
-    (note) => noteMatchesStageSpace(note, compareVideoMode, source),
-    stageReviewClock,
-    showReviewPins,
+  return activeStageNotes(placed, S.t, rate, (note) =>
+    noteMatchesStageSpace(note, compareVideoMode, source),
   );
 };
 
@@ -2118,39 +2101,6 @@ const frameEls = new Map<string, HTMLDivElement>();
 let frameStackEl: HTMLDivElement | null = null;
 let lastPinLayoutSig = "";
 export const pinWordsUp = (y: number) => y > 0.88;
-const stageReviewDot = (
-  layer: HTMLElement,
-  note: { id: string; text: string },
-  className: string,
-) => {
-  const find = () => get().notes.find((row) => row.id === note.id);
-  return createNoteReviewDot(
-    className,
-    note.text,
-    layer,
-    () => {
-      const current = find();
-      return current && noteMedia(current);
-    },
-    (button) => {
-      const revealInReviewRoom = () => {
-        set({ reviewTarget: note.id, reviewPick: note.id, reviewTab: "check" });
-        setReview(true, button, note.id, false);
-      };
-      if (get().review) revealInReviewRoom();
-      else {
-        set({ side: "notes", lib: "notes", noteView: "cards", notePanelTarget: { id: note.id } });
-        requestAnimationFrame(() => {
-          const shown = [...document.querySelectorAll<HTMLElement>('[aria-label="Notes"]')].some(
-            (panel) => panel.getClientRects().length > 0,
-          );
-          if (!shown) revealInReviewRoom();
-        });
-      }
-    },
-    { id: note.id, clock: stageReviewClock, now: () => S.t },
-  );
-};
 export const drawPins = () => {
   const box = S.el?.pins;
   if (!box) return;
@@ -2190,19 +2140,16 @@ export const drawPins = () => {
     }
     const nowFrame = new Set<string>();
     for (const f of frameNotes) {
-      const key = `${f.id}|${Boolean(f.review)}|${f.text}`;
+      const key = `${f.id}|${f.text}`;
       nowFrame.add(key);
       let el = frameEls.get(key);
       if (!el) {
         el = document.createElement("div");
         el.className = "pin-frame";
-        const dot = f.review
-          ? stageReviewDot(box, f, "pin-frame-dot note-review-frame-dot")
-          : document.createElement("span");
-        if (f.review) el.dataset.review = "";
-        else dot.className = "pin-frame-dot";
+        const dot = document.createElement("span");
+        dot.className = "pin-frame-dot";
         const span = document.createElement("span");
-        setStageNoteLabel(span, f);
+        span.textContent = f.text;
         el.append(dot, span);
         frameEls.set(key, el);
         frameStackEl.append(el);
@@ -2248,7 +2195,7 @@ export const drawPins = () => {
   for (const p of want) {
     const px = Number.isFinite(p.pin.x) ? Math.max(0.02, Math.min(0.98, p.pin.x)) : 0.04;
     const py = Number.isFinite(p.pin.y) ? Math.max(0.03, Math.min(0.97, p.pin.y)) : 0.06;
-    const key = `${p.id}|${px}|${py}|${Boolean(p.review)}|${p.text}`;
+    const key = `${p.id}|${px}|${py}|${p.text}`;
     now.add(key);
     let d = pinEls.get(key);
     if (!d) {
@@ -2258,13 +2205,9 @@ export const drawPins = () => {
       d.style.top = `${py * 100}%`;
       if (p.text) {
         const i = document.createElement("i");
-        setStageNoteLabel(i, p);
+        i.textContent = p.text;
         if (pinWordsUp(py)) i.className = "up";
         d.append(i);
-      }
-      if (p.review) {
-        d.dataset.review = "";
-        d.append(stageReviewDot(box, p, "note-review-dot"));
       }
       pinEls.set(key, d);
       box.append(d);

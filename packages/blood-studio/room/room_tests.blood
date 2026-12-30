@@ -7,7 +7,7 @@ priv fn film() -> protocol.Room { std.json.decode<protocol.Room>(FILM) catch { s
 test "a note carries the time in UTC, wherever the clock on the wall stands" {
     let r = Room {}
     let _ = r.tick(25_200_000, true)
-    let _ = r.hear(.Entered { zone_ms: 25_200_000, seed: "0123456789abcdef0123456789abcdef", phone: false })
+    let _ = r.hear(.Entered { zone_ms: 25_200_000, seed: "0123456789abcdef0123456789abcdef", phone: false, near: false })
     assert r.now_iso() == "1970-01-01T00:00:00.000Z"
     let _ = r.tick(25_201_000, true)
     assert r.now_iso() == "1970-01-01T00:00:01.000Z"
@@ -17,14 +17,14 @@ test "a note carries the time in UTC, wherever the clock on the wall stands" {
 /// The orders since the last look.
 priv fn taken(mut r: room.Room) -> Vec<room.Order> { std.mem.replace(mut r.orders, []) }
 
-/// A room whose video shows, with one note that is open and one whose fix waits.
+/// A room whose video shows, with one note that is open and one that is done.
 priv fn ready() -> room.Room {
     let r = Room {}
     let _ = r.tick(1000000, true)
-    let _ = r.hear(.Entered { zone_ms: 0, seed: "0123456789abcdef0123456789abcdef", phone: false })
+    let _ = r.hear(.Entered { zone_ms: 0, seed: "0123456789abcdef0123456789abcdef", phone: false, near: false })
     r.enter("cruise")
     let _ = r.hear(.Film { film: "cruise", room: film() })
-    let body = "{\"notes\":[{\"id\":\"a1\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"darker\",\"done\":false},{\"id\":\"b2\",\"at\":\"2026-12-27T00:00:01.000Z\",\"t\":9,\"shot\":0,\"time\":\"\",\"text\":\"slower\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"slowed\",\"at\":\"2026-12-27T00:01:00.000Z\",\"rating\":7}]}],\"numbers\":{\"a1\":4,\"b2\":5}}"
+    let body = "{\"notes\":[{\"id\":\"a1\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"darker\",\"done\":false},{\"id\":\"b2\",\"at\":\"2026-12-27T00:00:01.000Z\",\"t\":9,\"shot\":0,\"time\":\"\",\"text\":\"slower\",\"state\":\"done\",\"done\":true,\"fixes\":[{\"what\":\"slowed\",\"at\":\"2026-12-27T00:01:00.000Z\"}]}],\"numbers\":{\"a1\":4,\"b2\":5}}"
     let _ = r.hear(.Notes { film: "cruise", body })
     let _ = r.hear(.Prepared { path: "renders/a.mp4", version: "10-5", ready: true })
     let _ = r.hear(.Shows { turn: r.tape.turn, width: 1080.0, height: 1920.0, duration: 30.0 })
@@ -47,9 +47,23 @@ test "entering reads the film, prepares its first video and plays the light copy
     assert has(taken(mut r), .Read { film: "cruise", videos: true })
     let _ = r.hear(.Film { film: "cruise", room: film() })
     assert r.tape.show == .Preparing
-    assert has(taken(mut r), .Prepare { film: "cruise", path: "renders/a.mp4", version: "10-5" })
+    assert has(taken(mut r), .Prepare { film: "cruise", path: "renders/a.mp4", version: "10-5", at: 0.0 })
     let _ = r.hear(.Prepared { path: "renders/a.mp4", version: "10-5", ready: true })
     assert has(taken(mut r), .Load { turn: 1, film: "cruise", path: "renders/a.mp4", version: "10-5", light: true, at: 0.0, rate: 1.0, volume: 1.0 })
+}
+
+test "nothing is asked for when the light copy is there, and the computer with the videos plays the original" {
+    for near in [false, true] {
+        let r = Room {}
+        let _ = r.tick(1000, true)
+        let _ = r.hear(.Entered { zone_ms: 0, seed: "0123456789abcdef0123456789abcdef", phone: false, near })
+        r.enter("cruise")
+        let made = film()
+        for v in mut made.videos { v.has_light = true }
+        let _ = r.hear(.Film { film: "cruise", room: made })
+        assert r.tape.show == .Loading && r.tape.light == !near
+        assert !taken(mut r).any { order => order is .Prepare { .. } }
+    }
 }
 
 test "a video that fails gives way to the whole file, is tried once more, and then says so" {
@@ -187,9 +201,8 @@ test "a note is saved even when no picture of the video comes" {
 
 test "changes show at once, and a deleted note can come back" {
     let r = ready()
-    r.act(.Judge { id: "b2", judging: Judging { rating: 9 } })
-    r.act(.SendReview { id: "b2" })
-    assert r.book.notes[1].state == .Done && r.pill == "Approved: 9/10 at 00:09.000"
+    r.act(.Reopen { id: "b2" })
+    assert r.book.notes[1].state == .Open
     r.act(.Delete { id: "a1" })
     assert r.book.notes.len() == 1 && r.notices.len() == 1
     r.act(.TakeBack { notice: r.notices[0].id })
@@ -199,6 +212,7 @@ test "changes show at once, and a deleted note can come back" {
 
 test "a note is visited on its video, and there is a way back" {
     let r = ready()
+    r.act(.Reopen { id: "b2" })
     r.act(.SeekTo { t: 1.0 })
     r.act(.Next { forward: true })
     assert r.tape.t == 3.0
@@ -225,4 +239,109 @@ test "the video of a moment is the one the film means" {
     assert in_video(3.0, 4.0, 10.0) == (0.0, false)
     assert in_video(15.0, 4.0, 10.0) == (9.99, false)
     assert in_video(5.0, 4.0, 0.0) == (1.0, true)
+}
+
+/// The notes of the film as they are while the AI waits for a choice among `count` options, sent at `round`.
+priv fn with_options(round: str, count: u64) -> room.News {
+    options_sent(round, count, "")
+}
+
+/// The same with what the AI changed in the film for the first; empty where the film holds none of them.
+priv fn options_sent(round: str, count: u64, did: str) -> room.News {
+    let options = [ "{\"name\":\"Look $i\",\"picture\":\"notes/img/c3_o1_$i.webp\"${if i == 1 && !did.is_empty() { ",\"did\":\"$did\"" } else { "" }}}" for i in 1..=count ]
+    .Notes { film: "cruise", body: "{\"notes\":[{\"id\":\"c3\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"lighter\",\"state\":\"check\",\"done\":true,\"rounds\":[{\"at\":\"$round\",\"options\":[${std.text.join(options, ",")}]}]}],\"numbers\":{\"c3\":1}}" }
+}
+
+const ROUND: str = "2026-12-27T00:01:00.000Z"
+
+/// The options that are looked at.
+priv fn looked(r: room.Room) -> room.OptionsView {
+    if r.look is .Options { seen } { seen.clone() } else { OptionsView { id: "", round: "" } }
+}
+
+test "a choice goes out with its words, and the note is the AI's again" {
+    let r = ready()
+    let _ = r.hear(with_options(ROUND, 5))
+    r.act(.OpenOptions { id: "c3" })
+    for option in [4u64, 2, 5, 5] { r.act(.PickOption { option }) }
+    let _ = r.hear(.Wrote { id: "picks/c3", text: " 4, but darker " })
+    let _ = taken(mut r)
+    r.act(.SendPicks { id: "c3" })
+    let sent = js.json.get(std.json.Value.parse((went(taken(mut r)) ?? ("", "")).1) ?? .Null, "pick")
+    assert js.json.text(sent, "round") == ROUND && js.json.list(js.json.get(sent, "picked")) == [js.json.of(2u64), js.json.of(4u64)] && js.json.text(sent, "text") == "4, but darker"
+    assert r.look == .Nothing && r.book.notes[0].state == .Open && r.words.lookup("picks/c3").is_none()
+}
+
+test "without a choice only other options can be asked for" {
+    let r = ready()
+    let _ = r.hear(with_options(ROUND, 3))
+    r.act(.OpenOptions { id: "c3" })
+    r.act(.SendPicks { id: "c3" })
+    assert looked(r).id == "c3" && r.book.notes[0].state == .Choosing
+    r.act(.TryAgain { id: "c3" })
+    assert r.look == .Nothing && r.book.notes[0].state == .Open && r.book.notes[0].wants == .Some(0)
+}
+
+test "the first option is kept with one press where the film holds it, and an empty line keeps nothing" {
+    let r = ready()
+    let _ = r.hear(options_sent(ROUND, 3, "sun lower"))
+    r.act(.OpenOptions { id: "c3" })
+    let _ = r.hear(.Pressed { id: "picks/c3", key: "Enter" })
+    assert r.book.notes[0].state == .Choosing
+    let _ = r.hear(.Wrote { id: "picks/c3", text: "darker" })
+    assert r.answer(looked(r)) == .Some(Answer { picked: [1], keeps: false })
+    let _ = r.hear(.Wrote { id: "picks/c3", text: "" })
+    r.act(.Close)
+    r.act(.SendPicks { id: "c3" })
+    assert r.look == .Nothing && r.book.notes[0].state == .Done && r.book.notes[0].fixes[0].what == "sun lower"
+}
+
+test "a link to options opens them once the notes are there, and newer options take their place" {
+    let r = Room {}
+    let _ = r.tick(1000000, true)
+    r.enter("cruise")
+    let _ = r.hear(.Film { film: "cruise", room: film() })
+    r.act(.OpenOptions { id: "c3" })
+    let _ = r.hear(with_options(ROUND, 5))
+    r.act(.PickOption { option: 3 })
+    r.act(.LookAt { option: 3 })
+    let _ = r.hear(with_options(ROUND, 5))
+    assert looked(r).at == 3 && looked(r).picked == [3]
+    let _ = r.hear(with_options("2026-12-27T00:09:00.000Z", 2))
+    assert looked(r) == OptionsView { id: "c3", round: "2026-12-27T00:09:00.000Z" }
+}
+
+test "a finger brings the option beside the one it draws aside, and stops at the last" {
+    let r = ready()
+    let _ = r.hear(with_options(ROUND, 2))
+    r.act(.OpenOptions { id: "c3" })
+    r.act(.LookClose { option: 1 })
+    for (to, at) in [(170.0f64, 1u64), (100.0, 2), (100.0, 2), (290.0, 1)] {
+        r.act(.Swipe { hand: .Down, x: 200.0 })
+        r.act(.Swipe { hand: .Move, x: to })
+        assert looked(r).pulled == to - 200.0
+        r.act(.Swipe { hand: .Up, x: to })
+        assert looked(r).at == at && looked(r).pulled == 0.0
+    }
+    r.act(.Close)
+    assert looked(r).id == "c3" && !looked(r).large
+    r.act(.Close)
+    assert r.look == .Nothing
+}
+
+test "a phone gets the large pictures of the options a step away, a computer all of them" {
+    for (phone, large) in [(true, 3u64), (false, 6)] {
+        let r = ready()
+        let _ = r.hear(.Entered { zone_ms: 0, seed: "0123456789abcdef0123456789abcdef", phone, near: false })
+        let _ = r.hear(with_options(ROUND, 6))
+        r.act(.OpenOptions { id: "c3" })
+        r.act(.LookAt { option: 3 })
+        let slots: Vec<u32> = []
+        for order in taken(mut r) { if order is .Ready { slots: named } { slots = named.clone() } }
+        let round = r.book.notes[0].round() ?? notes.Round { at: "", options: [] }
+        let files = r.option_pictures(round)
+        let count: u64 = 0
+        for file in files { if r.slot(file) is .Some(slot) && slots.contains(slot) { count += 1 } }
+        assert count == large && r.slot(files[2]) == .Some(slots[0])
+    }
 }

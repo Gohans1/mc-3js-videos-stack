@@ -11,9 +11,11 @@ pub fn add_film_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
     b.add_with_plan(.Post, "/api/folders", FOLDERS, wait)?
     let upload = http.BodyPlan.Worker { max_bytes: .Some(MAX_UPLOAD) }
     b.add_with_plan(.Get, "/api/films", FILM_LIST, wait)?
+    b.add_with_plan(.Get, "/api/links", LINKS, wait)?
     b.add_with_plan(.Get, "/api/films/{film}", FILM_ROOM, wait)?
     b.add_with_plan(.Get, "/api/films/{film}/facts", FILM_FACTS, wait)?
     b.add_with_plan(.Get, "/api/films/{film}/preview", FILM_PREVIEW, wait)?
+    b.add_with_plan(.Get, "/api/films/{film}/still", FILM_STILL, wait)?
     b.add_with_plan(.Get, "/api/films/{film}/notes", FILM_NOTES, wait)?
     b.add_with_plan(.Post, "/api/films/{film}/notes", FILM_NOTE_ADD, upload)?
     b.add_with_plan(.Post, "/api/films/{film}/notes/{id}", FILM_NOTE_CHANGE, upload)?
@@ -84,7 +86,13 @@ priv fn small_picture(dir: str, req: http.Request) -> http.Response needs { std.
 }
 
 /// The picture of a fix may be made again under its name; the others never change.
-priv fn picture_cache(name: str) -> str { if name.contains("_fix") { "private, no-cache" } else { "private, max-age=31536000, immutable" } }
+priv fn picture_cache(name: str) -> str { if name.contains("_fix") { "private, no-cache" } else { KEPT } }
+
+/// `tailscale` is asked every time, for its addresses come and go while the server runs.
+priv fn links(port: u64) -> protocol.Links needs { std.sys.Process } {
+    let phone = (try tailnet.links(port)).ok() ?? []
+    protocol.Links { here: "http://127.0.0.1:$port", phone: phone.get_cloned(0) ?? "" }
+}
 
 priv fn at_home(gate: server.Gate, req: http.Request) -> bool { gate.at_home(req.header("host") ?? "", req.header("x-forwarded-for").is_some()) }
 
@@ -109,6 +117,7 @@ pub layer FilmRoom(repo: str, gate: server.Gate, memory: std.sync.Shared<std.syn
 {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         if meta.route_id == FILM_LIST { return reply(fresh(json_response(req, std.json.encode(films.list(repo, at_home(gate, req)))))) }
+        if meta.route_id == LINKS { return reply(fresh(json_response(req, std.json.encode(links(gate.port.to_u64()))))) }
         if meta.route_id == FOLDERS { return reply(folder_answer(repo, gate, req)) }
         let film = req.param(0) ?? ""
         let .Some(dir) = films.folder(repo, film) else { return reply(error_response(404, "no such film")) }
@@ -127,6 +136,7 @@ pub layer FilmRoom(repo: str, gate: server.Gate, memory: std.sync.Shared<std.syn
                     } else { video_changed() }
                 }
             }
+            FILM_STILL => still_answer(dir, req)
             FILM_NOTES => try { fresh(json_response(req, films.notes_json(dir)?)) } catch {
                 std.sys.IoError { kind, .. } => error_response(503, "the notes cannot be read now: $kind")
             }
@@ -137,6 +147,20 @@ pub layer FilmRoom(repo: str, gate: server.Gate, memory: std.sync.Shared<std.syn
         })
     }
 }
+
+/// `GET /api/films/{film}/still?path=&v=&t=`: what the video shows at a second, for the time until it plays.
+priv fn still_answer(dir: str, req: http.Request) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let path = asked(req, "path")
+    let now = films.version(dir, path) ?? return error_response(404, "no such video")
+    if now != asked(req, "v") { return video_changed() }
+    match films.still(dir, path, std.num.parse_f64(asked(req, "t")) ?? 0.0) {
+        .Some(bytes) => http.Response.bytes(200, bytes).with_content_type("image/jpeg").with_header("cache-control", KEPT)
+        .None => error_response(404, "the video has no picture there")
+    }
+}
+
+/// For what never changes under its address.
+const KEPT: str = "private, max-age=31536000, immutable"
 
 priv fn video_changed() -> http.Response { error_response(409, "the video changed; load the film again") }
 
@@ -149,7 +173,7 @@ priv fn video_answer(mut app: server.App, meta: http.RequestMeta, req: http.Requ
     let wanted = asked(req, "v")
     if !wanted.is_empty() && wanted != now { return reply(video_changed()) }
     let file = if asked(req, "light") == "1" { films.light_file(dir, path, now) } else { "$dir/$path" }
-    answer_file(mut app.sending, meta, req, .Ok(file), if wanted.is_empty() { "private, no-cache" } else { "private, max-age=31536000, immutable" })
+    answer_file(mut app.sending, meta, req, .Ok(file), if wanted.is_empty() { "private, no-cache" } else { KEPT })
 }
 
 priv fn picture_answer(mut app: server.App, meta: http.RequestMeta, req: http.Request) -> http.Outcome needs { std.sys.Fs } {

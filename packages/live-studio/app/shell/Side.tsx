@@ -26,7 +26,7 @@ import { Tabs } from "@/components/Tabs";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
-import { noteState } from "../../src/note-state.mjs";
+import { isAsking, noteState } from "../../src/note-state.mjs";
 import { useActivity } from "../activity/activity";
 import { stopCliHotkeyPropagation, stopCliTabHotkeyPropagation } from "../cli/hotkeys";
 import { Segmented } from "../components/inspector";
@@ -204,7 +204,7 @@ const countNotes = (notes: StudioState["notes"]) => {
     const st = noteState(n);
     if (st === "open" && n.purpose !== "reference") open++;
     else if (st === "check") {
-      if (n.fixes?.at(-1)?.ask) asking++;
+      if (isAsking(n)) asking++;
       else check++;
     }
   }
@@ -243,7 +243,7 @@ function NotesCount({ open, check, asking }: { open: number; check: number; aski
             key: "check" as const,
             textCls: "text-warn-text",
             count: check,
-            label: `${check} to check`,
+            label: `${check} to choose`,
           },
         ]
       : []),

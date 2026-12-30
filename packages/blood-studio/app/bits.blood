@@ -7,7 +7,9 @@ priv fn rect(x: f32, y: f32, w: f32, h: f32) -> ui.Rect { ui.Rect { x, y, w: std
 
 /// Puts `body` at a place of the stack it is declared in.
 priv fn put_at(mut v: ui.View<app.Msg>, key: str, r: ui.Rect, style: ui.StyleId, body: |mut ui.View<app.Msg>| -> ()) {
-    v.col(key, ui.Box { w: .Fill, h: .Fill, pad: insets(r.x, r.y, 0.0, 0.0) }, |mut v| {
+    // An inset cannot be negative: what begins left of the stack is held by its right edge.
+    let holder = if r.x < 0.0 { ui.Box { w: .Fixed(std.num.max(r.x + r.w, 0.0)), h: .Fill, align: .End, pad: insets(0.0, r.y, 0.0, 0.0) } } else { ui.Box { w: .Fill, h: .Fill, pad: insets(r.x, r.y, 0.0, 0.0) } }
+    v.col(key, holder, |mut v| {
         v.stack("box", ui.Box { w: .Fixed(r.w), h: .Fixed(r.h), style }, |mut v| { body(mut v) })
     })
 }
@@ -15,7 +17,7 @@ priv fn put_at(mut v: ui.View<app.Msg>, key: str, r: ui.Rect, style: ui.StyleId,
 /// A sign drawn with lines on a field of 20 by 20.
 @derive(Copy, Eq)
 pub enum Sign {
-    Back, Play, Pause, Before, After, Sound, Silent, Pen, Arrow, Box, Path, Undo, Trash, Picture, Close, Down, Right, Check, Filter, Sort, Again, Save, More, Note, Eye, Keys, Dot
+    Back, Play, Pause, Before, After, Sound, Silent, Pen, Arrow, Box, Path, Undo, Trash, Picture, Close, Down, Right, Check, Filter, Sort, Again, Save, More, Note, Eye, Keys, Dot, Options, Link
 }
 
 /// The place around a dialog: a press there does `msg`. It is no control, for Escape and a button do the same.
@@ -125,6 +127,12 @@ priv fn draw_sign(mut c: ui.canvas.Ctx, sign: app.Sign, ink: ui.Color, k: f32) {
             path(mut c, k, [6.5, 11.8, 13.5, 11.8], st)
             for x in [5.5f32, 8.5f32, 11.5f32, 14.5f32] { dot(mut c, x * k, 8.5 * k, 0.9 * k, ink) }
         }
+        .Options => for at in [(3.5f32, 3.5f32), (11.0f32, 3.5f32), (3.5f32, 11.0f32), (11.0f32, 11.0f32)] { path(mut c, k, [at.0, at.1, at.0 + 5.5, at.1, at.0 + 5.5, at.1 + 5.5, at.0, at.1 + 5.5, at.0, at.1], st) }
+        .Link => {
+            path(mut c, k, [8.5, 6.0, 5.0, 6.0, 3.0, 8.0, 3.0, 12.0, 5.0, 14.0, 8.5, 14.0], st)
+            path(mut c, k, [11.5, 6.0, 15.0, 6.0, 17.0, 8.0, 17.0, 12.0, 15.0, 14.0, 11.5, 14.0], st)
+            path(mut c, k, [7.0, 10.0, 13.0, 10.0], st)
+        }
         .Dot => dot(mut c, 10.0 * k, 10.0 * k, 3.5 * k, ink)
     }
 }
@@ -152,12 +160,16 @@ priv fn word_button(mut v: ui.View<app.Msg>, key: str, sign: app.Sign, label: st
     })
 }
 
+/// The main button of a place, or its outline while there is nothing it can do.
+priv fn maybe_button(mut v: ui.View<app.Msg>, look: app.Palette, key: str, label: str, w: f32, h: f32, can: bool, move msg: app.Msg) {
+    if can { v.button_box(key, label, .Fixed(w), .Fixed(h), look.accent, move msg); return }
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), align: .Center, style: look.closed }, |mut v| { v.text_box("label", label, .Fill, .Fixed(18.0), look.closed_text) })
+}
+
 /// One of several things to choose, or something to do; a row of them wraps.
 pub struct Choice {
     label: str
     on: bool = false
-    /// The key that does the same.
-    letter: str = ""
     act: room.Act
 }
 
@@ -168,8 +180,7 @@ const CHOICE_GAP: f32 = 5.0
 priv fn choice_h(s: app.Model) -> f32 { if s.room.phone { CHOICE_TOUCH_H } else { CHOICE_H } }
 
 priv fn choice_w(s: app.Model, c: app.Choice) -> f32 {
-    let letter: f32 = if c.letter.is_empty() || s.room.phone { 0.0 } else { s.fonts.width(c.letter, app.SMALL) + 5.0 }
-    s.fonts.width(c.label, app.SMALL) + letter + 18.0
+    s.fonts.width(c.label, app.SMALL) + 18.0
 }
 
 /// Which of `widths` stand on each line of `room` points.
@@ -205,7 +216,6 @@ priv fn choices(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, key: s
                         v.on_click(.Film(c.act.clone()))
                         v.describe(ui.SELECTABLE | if c.on { ui.SELECTED } else { 0u8 }, c.label)
                         v.text_box("label", c.label, .Fill, .Fixed(16.0), if c.on { look.small_ink } else { look.small_soft })
-                        if !c.letter.is_empty() && !s.room.phone { v.text_box("letter", c.letter, .Fixed(s.fonts.width(c.letter, app.SMALL)), .Fixed(16.0), if c.on { look.small_on } else { look.small }) }
                     })
                 }
             })

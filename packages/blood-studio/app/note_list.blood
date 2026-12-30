@@ -6,10 +6,9 @@ const NOTES_BAR_H: f32 = 46.0
 priv fn tabs_of(s: app.Model) -> Vec<app.Choice> {
     let r: view room.Room = s.room
     let out: Vec<app.Choice> = []
-    let tabs: Vec<(room.Tab, str)> = [(.All, "All"), (.Check, "To check"), (.Asking, "AI asks"), (.Fixing, "Fixing"), (.Open, "To fix"), (.Done, "Done")]
+    let tabs: Vec<(room.Tab, str)> = [(.All, "All"), (.Yours, "Needs you"), (.Fixing, "Fixing"), (.Open, "To fix"), (.Done, "Done")]
     for tab in tabs {
-        let count: u64 = 0
-        if tab.0.state() is .Some(state) { count = r.count(state) } else { count = r.book.notes.len() }
+        let count = r.count(tab.0)
         let on = r.list.tab == tab.0
         // Nobody chooses what is empty.
         if count == 0 && !on && tab.0 != .All { continue }
@@ -109,12 +108,12 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
         .Covers { list, w: each } => {
             v.row("covers", ui.Box { h: .Fill, gap: 8.0 }, |mut v| {
                 for one in list {
-                    v.stack(one.0, ui.Box { w: .Fixed(each), h: .Fill }, |mut v| {
-                        v.on_click(.Film(.Look { look: .Pictures { id: id.clone(), at: one.2 } }))
-                        v.describe(0u8, "${one.0}: show it large")
+                    v.stack(one.name, ui.Box { w: .Fixed(each), h: .Fill }, |mut v| {
+                        v.on_click(.Film(one.act.clone()))
+                        v.describe(0u8, "${one.name}: show it large")
                         v.col("over its name", ui.Box { h: .Fill, gap: 3.0 }, |mut v| {
-                            v.stack("picture", ui.Box { h: .Fill }, |mut v| { note_picture(s, mut v, look, one.1, true) })
-                            v.text_box("name", one.0, .Fill, .Fixed(15.0), look.small)
+                            v.stack("picture", ui.Box { h: .Fill }, |mut v| { note_picture(s, mut v, look, one.address) })
+                            v.text_box("name", one.name, .Fill, .Fixed(15.0), look.small)
                         })
                     })
                 }
@@ -134,23 +133,7 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
             })
         }
         .Field { place, hint, act } => words_field(s, mut v, look, own, place, hint, s.room.words.lookup(place) ?? "", w, step.h, act)
-        .Rates { rating, acts } => rates(mut v, look, own, "rates", rating, acts, w, step.h)
     }
-}
-
-/// Ten numbers beside each other.
-priv fn rates(mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, key: str, rating: u64, acts: Vec<room.Act>, w: f32, h: f32) {
-    let each = std.num.min((w - 9.0 * 3.0) / 10.0, 40.0)
-    v.row(key, ui.Box { h: .Fixed(h), gap: 3.0 }, |mut v| {
-        for i in 0..acts.len() {
-            let on = rating == i + 1
-            v.col_ix(i, ui.Box { w: .Fixed(each), h: .Fill, justify: .Center, style: if on { look.accent } else { look.button } }, |mut v| {
-                v.on_click(.Film(acts[i].clone()))
-                v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, "${i + 1} of 10")
-                v.text_box("n", "${i + 1}", .Fill, .Fixed(18.0), if on { own.rated } else { own.center })
-            })
-        }
-    })
 }
 
 /// The picture of a slot, for hosts that lay one over its place and for the one that draws it with the rest.
@@ -161,8 +144,8 @@ pub fn shot(s: app.Model, mut v: ui.View<app.Msg>, style: ui.StyleId, slot: u32,
 }
 
 /// A picture of a note where it is known already; the host draws it over its place.
-pub fn note_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, address: str, small: bool) {
-    let slot = s.room.slot(if small { room.small(address) } else { address.clone() })
+pub fn note_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, address: str) {
+    let slot = s.room.slot(address)
     v.rect("back", ui.Box { w: .Fill, h: .Fill, style: look.picture })
     if slot is .Some(at) { app.shot(s, mut v, look.picture, at, .Fill) }
 }
@@ -227,30 +210,12 @@ priv fn filter_choice(s: app.Model, label: str, on: bool, change: |mut notes.Fil
     Choice { label: label.clone(), on, act: .List { list } }
 }
 
-/// The scores there are among the notes, and no others.
-priv fn scores_of(s: app.Model, of: |notes.Note| -> Option<u64>) -> Vec<u64> {
-    let out: Vec<u64> = []
-    for n in s.room.book.notes { if of(n) is .Some(x) { if !out.contains(x) { out.push(x) } } }
-    out.sort()
-    out
-}
-
 priv fn filter_part(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, title: str, list: Vec<app.Choice>) {
     if list.is_empty() { return }
     v.col(title, ui.Box { h: .Fixed(choices_h(s, list, w) + 34.0), gap: 6.0, pad: insets(0.0, 6.0, 0.0, 6.0) }, |mut v| {
         v.row("title", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", title, .Fill, .Fixed(16.0), look.label) })
         choices(s, mut v, look, "list", list, w)
     })
-}
-
-@derive(Copy)
-priv enum Score { First, Own, Review }
-
-priv fn score_part(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, title: str, held: Option<u64>, all: Vec<u64>, which: Score) {
-    filter_part(s, mut v, look, w, title, [filter_choice(s, "$x", held == .Some(x), |mut f| {
-        let next: Option<u64> = if held == .Some(x) { .None } else { .Some(x) }
-        match which { .First => f.rating = next, .Own => f.self_score = next, .Review => f.review_score = next }
-    }) for x in all])
 }
 
 priv fn time_fields(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, first: (str, str), second: (str, str)) {
@@ -270,35 +235,6 @@ priv fn filter_panel(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w
             v.button_box("show", "Show the notes", .Fixed(button_w(s, "Show the notes")), .Fixed(30.0), look.accent, .Film(.Toggle { part: "filter" }))
             if f.count() > 0 { v.button_box("reset", "Reset", .Fixed(button_w(s, "Reset")), .Fixed(30.0), look.button, .ResetFilter) }
         })
-        filter_part(s, mut v, look, w, "Purpose", [
-            filter_choice(s, "Fix the film", f.purpose == "feedback", |mut f| { f.purpose = if f.purpose == "feedback" { "" } else { "feedback" } }),
-            filter_choice(s, "Reference focus", f.purpose == "reference", |mut f| { f.purpose = if f.purpose == "reference" { "" } else { "reference" } })
-        ])
-        let topics: Vec<app.Choice> = []
-        let known: Vec<(str, str)> = [(t.key.clone(), t.label.clone()) for t in notes.topics()]
-        known.push(("normal", "No topic"))
-        for pair in known {
-            let there = if pair.0 == "normal" { true } else { s.room.book.notes.any { n => n.feedback.topics.contains(pair.0) } }
-            if there || f.topics.contains(pair.0) {
-                topics.push(filter_choice(s, pair.1, f.topics.contains(pair.0), |mut f| { if f.topics.contains(pair.0) { f.topics.retain { held => held != pair.0 } } else { f.topics.push(pair.0.clone()) } }))
-            }
-        }
-        filter_part(s, mut v, look, w, "Topics", topics)
-        score_part(s, mut v, look, w, "Your first score", f.rating, scores_of(s, { n => if n.feedback.rating > 0 { .Some(n.feedback.rating) } else { .None } }), .First)
-        score_part(s, mut v, look, w, "AI’s own score", f.self_score, scores_of(s, { n => n.self_score() }), .Own)
-        score_part(s, mut v, look, w, "Your score of the fix", f.review_score, scores_of(s, { n => n.review_score() }), .Review)
-        let templates: Vec<app.Choice> = []
-        for pair in notes.reference_templates() {
-            if s.room.book.notes.any({ n => n.feedback.template == pair.0 }) || f.template == pair.0 {
-                templates.push(filter_choice(s, pair.1, f.template == pair.0, |mut f| { f.template = if f.template == pair.0 { "" } else { pair.0.clone() } }))
-            }
-        }
-        filter_part(s, mut v, look, w, "What to take from the reference", templates)
-        filter_part(s, mut v, look, w, "Against the reference", [filter_choice(s, pair.1, f.direction == pair.0, |mut f| { f.direction = if f.direction == pair.0 { "" } else { pair.0.clone() } }) for pair in notes.directions()])
-        filter_part(s, mut v, look, w, "Voice cue", [
-            filter_choice(s, "Has one", f.key_action == .Some(true), |mut f| { f.key_action = if f.key_action == .Some(true) { .None } else { .Some(true) } }),
-            filter_choice(s, "Has none", f.key_action == .Some(false), |mut f| { f.key_action = if f.key_action == .Some(false) { .None } else { .Some(false) } })
-        ])
         let videos: Vec<str> = []
         for n in s.room.book.notes { let path = n.video(); if !videos.contains(path) { videos.push(path) } }
         filter_part(s, mut v, look, w, "Video", [filter_choice(s, if path.is_empty() { "Live (no recorded source)" } else { js.path.name(path) }, f.video == .Some(path.clone()), |mut f| { f.video = if f.video == .Some(path.clone()) { .None } else { .Some(path.clone()) } }) for path in videos])

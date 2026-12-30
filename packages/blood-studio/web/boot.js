@@ -8,6 +8,7 @@ const REJECTED = 0
 const CHANGED = 2
 const COUNT_AGAIN_MS = 300
 const SAVE_WITHIN_MS = 8000
+const TRAIL = 8
 const NO_CLIPBOARD = 'Nothing was copied. Allow this page to use the clipboard, then copy again.'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -202,7 +203,12 @@ function inRoom(order) {
   })
 }
 
+async function loadLinks() {
+  try { push({ Links: { links: await (await fetch('api/links')).json() } }) } catch {}
+}
+
 async function loadFilms() {
+  loadLinks()
   try {
     push({ Films: { films: await readJson('api/films') } })
   } catch (error) {
@@ -228,7 +234,7 @@ function enterRooms() {
   try { settings = JSON.parse(localStorage.getItem(ROOM_SETTINGS)) } catch {}
   if (settings) tellRoom({ Settings: { settings } })
   const seed = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
-  tellRoom({ Entered: { zone_ms: -new Date().getTimezoneOffset() * 60_000, seed, phone: matchMedia('(pointer:coarse)').matches } })
+  tellRoom({ Entered: { zone_ms: -new Date().getTimezoneOffset() * 60_000, seed, phone: matchMedia('(pointer:coarse)').matches, near: ['127.0.0.1', 'localhost'].includes(location.hostname) } })
 }
 
 const PERFORM = {
@@ -256,7 +262,12 @@ const PERFORM = {
   Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), () => report(Error(NO_CLIPBOARD))),
   Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
   Address({ path }) {
-    if (location.hash !== hashOf(path)) history.pushState(null, '', hashOf(path))
+    const next = hashOf(path)
+    if (location.hash === next) return
+    const trail = history.state?.trail ?? []
+    const seen = trail.lastIndexOf(next)
+    if (location.hash.startsWith('#/film/') && seen >= 0) history.go(seen - trail.length)
+    else history.pushState({ trail: [...trail, location.hash].slice(-TRAIL) }, '', next)
   },
 }
 

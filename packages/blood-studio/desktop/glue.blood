@@ -33,7 +33,6 @@ pub extern service Glue {
     fn field_sync(x: f32, y: f32, w: f32, h: f32, size: f32, ink: u32, ground: u32, flags: u32) = "bsd_field_sync";
     fn field_focus() = "bsd_field_focus";
     /// Letters that are a choice while the field is empty and nobody pressed into it.
-    fn field_keys(keys: [u8]) = "bsd_field_keys";
     fn field_write(text: [u8]) = "bsd_field_write";
     /// Opens an http or https page in the person's browser.
     fn visit(url: [u8]) = "bsd_visit";

@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
+import { isChoosing } from "../../src/note-state.mjs";
 import { useLit } from "../activity/activity";
 import { Tip } from "../components/Tip";
 import { chunkRows, tableGapBetween } from "../components/virtual-utils";
@@ -53,7 +54,6 @@ import { useVirtualTable, VirtualList } from "../components/VirtualList";
 import { PHONE } from "../core/device";
 import { get, say, useStudio } from "../core/store";
 import { stamp } from "../core/time";
-import { FixScores } from "./FixScores";
 import { type AnimatedEntry, useExitedNotes, useNoteMotion } from "./note-action-motion";
 import { noteActionTarget, noteShotTitle } from "./note-card-meta";
 import {
@@ -114,12 +114,12 @@ const noteKey = (item: PlacedWithState) => item.n.id;
 const rowKey = (row: { key: string }) => row.key;
 const galleryRowKey = (row: AnimatedEntry<PlacedWithState>[]) => row.map(rowKey).join(":");
 
-const cueTextClass = (kind: Exclude<NoteInlineCue["kind"], "scored">) =>
+const cueTextClass = (kind: NoteInlineCue["kind"]) =>
   kind === "ask"
     ? "text-ai-text"
     : kind === "needs-work"
       ? "text-primary-text"
-      : kind === "fixed"
+      : kind === "choose"
         ? "text-warn-text"
         : "text-ok-text";
 
@@ -179,20 +179,16 @@ function CompactNoteBody({
           className="mt-0.5"
         />
       </div>
-      {inlineCue?.kind === "scored" ? (
-        <FixScores initial={inlineCue.initial} self={inlineCue.self} />
-      ) : (
-        inlineCue && (
-          <p
-            className={cn(
-              "text-ui max-w-[65ch] leading-normal text-pretty wrap-anywhere select-text",
-              cueTextClass(inlineCue.kind),
-            )}
-            title={`${inlineCue.label}: ${inlineCue.text}`}
-          >
-            {inlineCue.label}: {inlineCue.text}
-          </p>
-        )
+      {inlineCue && (
+        <p
+          className={cn(
+            "text-ui max-w-[65ch] leading-normal text-pretty wrap-anywhere select-text",
+            cueTextClass(inlineCue.kind),
+          )}
+          title={`${inlineCue.label}: ${inlineCue.text}`}
+        >
+          {inlineCue.label}: {inlineCue.text}
+        </p>
       )}
     </>
   );
@@ -589,12 +585,12 @@ export function NoteBoardView({
     if (boardDrag.kind !== "dragging") return;
     const item = boardDrag.item;
     setBoardDrag({ kind: "idle" });
-    const tx = boardTransition(item.state, target, !!item.n.fixes?.at(-1)?.ask);
+    const tx = boardTransition(item.state, target, isNoteAsking(item.n, item.state));
     if (!tx) {
       say(
         item.state === "open"
-          ? "To fix notes move to To check after the AI fixes them"
-          : item.n.fixes?.at(-1)?.ask
+          ? "To fix notes move on when the AI fixes them"
+          : isNoteAsking(item.n, item.state)
             ? "Answer the AI’s question before moving it"
             : "This status move isn’t available",
       );
@@ -686,7 +682,7 @@ export function NoteBoardView({
             statusColumns.map((col) => {
               const validTarget =
                 dragging &&
-                boardTransition(dragging.state, col.state, !!dragging.n.fixes?.at(-1)?.ask) !==
+                boardTransition(dragging.state, col.state, isNoteAsking(dragging.n, dragging.state)) !==
                   null;
               const singleCol = statusColumns.length === 1;
               return (
@@ -743,10 +739,10 @@ export function NoteBoardView({
                       col.id === "asking"
                         ? "AI questions appear here"
                         : col.id === "check"
-                          ? "AI fixes waiting review land here"
+                          ? "Pictures to choose from land here"
                           : col.id === "open"
                             ? "Nothing waiting to fix"
-                            : "Fixes rated 9 or 10 land here"
+                            : "Fixes the AI finishes land here"
                     }
                     draggable
                     replyId={replyId}
@@ -1442,7 +1438,7 @@ export function NoteListView({ items }: { items: readonly PlacedWithState[] }) {
       }));
     }
     const rows: FlatListRow[] = [];
-    const checkReady = items.filter((it) => it.state === "check" && !isNoteAsking(it.n, "check"));
+    const checkReady = items.filter((it) => isChoosing(it.n));
     const checkAsking = items.filter((it) => isNoteAsking(it.n, it.state));
     const openItems = items.filter((it) => it.state === "open");
     const doneItems = items.filter((it) => it.state === "done");

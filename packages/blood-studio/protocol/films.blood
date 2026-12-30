@@ -1,6 +1,17 @@
 /// A film as its room shows it. `film` in a route is the name of its folder.
 namespace protocol
 
+/// Where the server listens unless somebody says otherwise.
+pub const PORT: u64 = 8787
+
+/// The address of a film's room after the server's own, and of the list of films for an empty `film`.
+pub fn film_page(film: str) -> str {
+    if film.is_empty() { return "/#/films" }
+    let out = "/#/film/"
+    std.enc.push_percent(mut out, film, .Component)
+    out
+}
+
 @derive(std.Json, Eq)
 pub struct Shot {
     pub t: f64
@@ -38,6 +49,8 @@ pub struct Video {
     pub reference: str = ""
     pub ours_start: Option<f64> = .None
     pub sound: str = ""
+    /// Its light copy is there already.
+    pub has_light: bool = false
 }
 
 /// Names one state of the file: another one is another video.
@@ -79,8 +92,8 @@ pub struct FilmRow {
     pub place: str = ""
     /// When a note, a render or a reference last came or went; 0 when there never was one.
     pub changed_ms: u64 = 0
-    pub check: u64 = 0
-    pub asking: u64 = 0
+    /// The person has to choose, or to answer.
+    pub waiting: u64 = 0
     /// Those the AI is fixing are among them.
     pub open: u64 = 0
 }
@@ -93,6 +106,15 @@ pub struct Films {
     pub folders: Vec<protocol.Folder> = []
     /// Whether who asks may change the folders.
     pub at_home: bool = false
+}
+
+/// `GET /api/links`: where this Blood Studio opens, without a `/` at the end; empty where it does not.
+@derive(std.Json, Eq, std.Show)
+pub struct Links {
+    /// On this computer.
+    pub here: str
+    /// On the other devices of the person, through Tailscale.
+    pub phone: str = ""
 }
 
 @derive(std.Json, Eq)

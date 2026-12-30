@@ -215,7 +215,7 @@ test("fixing work timers, --near boundaries, feedback filters, review history, a
         },
       ],
     }),
-    note("c", 0.299, "2026-11-03", { type: "sfx", state: "check" }),
+    note("c", 0.299, "2026-11-03", { type: "sfx", state: "check", fixes: [{ what: "which door?", ask: true }] }),
   ]);
   const fixing = report(dir, "--state", "fixing");
   assert.match(fixing, /^#1 a .*\[fixing · \d+:\d\d\]/m);

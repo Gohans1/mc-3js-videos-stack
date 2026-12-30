@@ -119,7 +119,7 @@ import {
   PRIMARY_NOTE_VIEWS,
 } from "./note-views-model";
 import { NoteFilterFields } from "./NoteFilterFields";
-import { focusNoteCard } from "./stage-review";
+import { focusNoteCard } from "./focus-note-card";
 const loadNoteViews = () => import("./LazyNoteViews");
 const NoteBoardView = lazy(() => loadNoteViews().then((m) => ({ default: m.NoteBoardView })));
 const NoteGalleryView = lazy(() => loadNoteViews().then((m) => ({ default: m.NoteGalleryView })));
@@ -402,22 +402,22 @@ const CheckCard = memo(function CheckCard({ p: { n, t } }: { p: Placed }) {
   const timeText = stamp(t);
   const target = noteActionTarget(noteNum(n.id), timeText);
   const lit = useLit(`note:${n.id}`);
-  const fix = n.fixes?.at(-1);
+  const asking = isNoteAsking(n, "check");
   const [replying, setReplying] = useState(false);
   const { ref: cardRef, noteAttr } = useNoteMotion<HTMLElement>(n.id, "check");
   return (
     <article
       ref={cardRef}
       data-note={noteAttr}
-      data-tone={fix?.ask ? "ai" : "check"}
+      data-tone={asking ? "ai" : "check"}
       data-ai-lit={lit || undefined}
-      className={noteSurfaceClass("check", { asking: !!fix?.ask, dense: PHONE })}
+      className={noteSurfaceClass("check", { asking, dense: PHONE })}
     >
       <NoteCardHeader
         note={n}
         t={t}
         state="check"
-        asking={!!fix?.ask}
+        asking={asking}
         shotPrimary={shotTitle.primary}
         shotSecondary={shotTitle.secondary}
         shotFull={shotTitle.full}
@@ -450,17 +450,14 @@ const CheckCard = memo(function CheckCard({ p: { n, t } }: { p: Placed }) {
         </div>
       )}
       <NoteFollowups note={n} state="check" compact={PHONE} />
-      {!fix?.ask && <CheckResponseForm note={n} inline onDone={() => setReplying(false)} />}
       <CheckActions
         note={n}
-        ask={!!fix?.ask}
         replying={replying}
         onToggleReply={() => setReplying((r) => !r)}
         dense={PHONE}
         showEdit
-        inlineRating
       />
-      {fix?.ask && replying && (
+      {replying && (
         <CheckResponseForm note={n} showQuestion={PHONE} onDone={() => setReplying(false)} />
       )}
     </article>
@@ -753,7 +750,7 @@ const DESKTOP_ROW_HEIGHT: Partial<Record<Row["kind"], number>> = {
 
 const STATUS_FILTERS: { id: NoteStatusFilter; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "check", label: "To check" },
+  { id: "check", label: "Choose" },
   { id: "asking", label: "AI asks" },
   { id: "fixing", label: "Fixing" },
   { id: "open", label: "To fix" },
@@ -780,7 +777,7 @@ const GROUP_HEAD = {
     asking: true,
   },
   checkHead: {
-    label: "To check",
+    label: "Choose",
     tone: "text-warn-text",
     state: "check" as const,
     asking: false,
@@ -1502,9 +1499,9 @@ export const NoteList = memo(function NoteList({
               <>No notes match “{q.trim()}”.</>
             ) : status === "check" ? (
               narrowed ? (
-                "Nothing waiting to check matching filters."
+                "No pictures to choose from matching filters."
               ) : (
-                "Nothing waiting to check."
+                "No pictures to choose from."
               )
             ) : status === "asking" ? (
               narrowed ? (
@@ -1545,7 +1542,7 @@ export const NoteList = memo(function NoteList({
               </Button>
             </>
           ) : (
-            "Fixes rated 9 or 10 land here."
+            "Fixes the AI finishes land here."
           )}
         </Empty>
       );

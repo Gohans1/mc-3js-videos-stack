@@ -20,9 +20,6 @@ priv fn film_keys(s: app.Model, mut v: ui.View<app.Msg>) {
     letter_key(mut v, ",", .Step { by: -1.0 / 30.0 })
     letter_key(mut v, ".", .Step { by: 1.0 / 30.0 })
     if s.room.writer.mode == .New {
-        for t in notes.topics() { letter_key(mut v, t.letter, .Key { key: t.letter.clone() }) }
-        letter_key(mut v, "g", .Key { key: "g" })
-        for d in 0u64..10 { letter_key(mut v, "$d", .Key { key: "$d" }) }
         v.key(.Enter, ui.Mods {}, .Film(.Save))
         return
     }
@@ -76,13 +73,13 @@ priv fn pictures_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, 
 }
 
 /// A note with everything that can be done with it, where its card is not on the screen.
-priv fn review_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
-    let .Review { id } = s.room.look else { return }
+priv fn card_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
+    let .Card { id } = s.room.look else { return }
     let .Some(i) = s.room.book.find(id) else { return }
     let w = std.num.min(width - 16.0, 440.0)
     let row = app.note_row(s, i, w, true)
     let h = std.num.min(row.h + 32.0, height - 24.0)
-    v.stack("review", ui.Box { w: .Fill, h: .Fill, style: own.scrim }, |mut v| {
+    v.stack("card over", ui.Box { w: .Fill, h: .Fill, style: own.scrim }, |mut v| {
         outside(mut v, .Film(.Look { look: .Nothing }))
         put_at(mut v, "card", rect((width - w) / 2.0, std.num.max((height - h) / 2.0, 12.0), w, h), own.sheet, |mut v| {
             v.describe_dialog()
@@ -150,8 +147,14 @@ priv fn splitter(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, frame
 pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width: f32, height: f32) {
     let own = app.room_look(s, mut v)
     let frame = app.film_frame(s, width, height)
-    film_keys(s, mut v)
+    let choosing = app.is_choosing(s)
+    if !choosing { film_keys(s, mut v) }
     v.stack("film", ui.Box.fill(), |mut v| {
+        if choosing {
+            app.options_view(s, mut v, look, own, width, height)
+            v.stack("over", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| { notices(s, mut v, look, own, rect(0.0, app.banner_h(s, width) + OPTIONS_HEAD, width, height), 0.0) })
+            return
+        }
         app.stage(s, mut v, own, frame)
         put_at(mut v, "bar", frame.bar, own.clear, |mut v| { app.film_bar(s, mut v, look, own, frame) })
         put_at(mut v, "scrub", frame.scrub, own.clear, |mut v| { app.scrub_bar(s, mut v, look, own, frame) })
@@ -162,7 +165,7 @@ pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width
             app.composer(s, mut v, look, own, frame, width, height)
             app.film_menu(s, mut v, look, own, frame, width, height)
             pictures_over(s, mut v, look, own, width, height)
-            review_over(s, mut v, look, own, width, height)
+            card_over(s, mut v, look, own, width, height)
             let taken = pill(s, mut v, look, own, frame.stage)
             notices(s, mut v, look, own, frame.stage, taken)
         })

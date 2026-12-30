@@ -12,6 +12,10 @@ const LONGEST: f64 = 120.0
 const ENCODE_SECONDS: u64 = 90
 const LEFT_NS: i64 = 180000000000
 
+/// The long side of the picture that stands in for a video until it shows.
+const STILL_PIXELS: u64 = 640
+const STILL_SECONDS: u64 = 10
+
 /// The copies being made now.
 pub struct Making { pub paths: Set<str> = Set.new() }
 
@@ -22,9 +26,20 @@ priv fn prefix_of(path: str) -> str { "${files.sha256(std.bytes.of_str(path))}-"
 /// Where the light copy of a version of a video lies, whether it is there or not.
 pub fn light_file(dir: str, path: str, version: str) -> str { "${folder_of(dir)}/${prefix_of(path)}v$LIGHT-$version.mp4" }
 
+priv fn within(pixels: u64) -> str { "scale=w=min(iw\\,$pixels):h=min(ih\\,$pixels):force_original_aspect_ratio=decrease:force_divisible_by=2" }
+
+/// The picture a video shows at its second `t`, as JPEG.
+pub fn still(dir: str, path: str, t: f64) -> Option<Vec<u8>> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let file = video_file(dir, path) ?? return .None
+    let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-ss", "${js.rounded(std.num.max(t, 0.0), 3)}", "-i", file, "-map", "0:V:0", "-frames:v", "1"]
+    words.append_move(["-vf", within(STILL_PIXELS), "-q:v", "6", "-f", "mjpeg", "pipe:1"])
+    let picture = ((try ffmpeg.run("ffmpeg", words, STILL_SECONDS)).ok() ?? return .None).out
+    if picture.is_empty() { .None } else { .Some(picture) }
+}
+
 priv fn encode(from: str, to: str) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
     let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "4", "-i", from.clone(), "-map", "0:V:0", "-map", "0:a:0?"]
-    words.append_move(["-vf", "scale=w=min(iw\\,$MOST_PIXELS):h=min(ih\\,$MOST_PIXELS):force_original_aspect_ratio=decrease:force_divisible_by=2"])
+    words.append_move(["-vf", within(MOST_PIXELS)])
     words.append_move(["-c:v", "libx264", "-threads", "4", "-preset", "superfast", "-crf", "21", "-maxrate", "$VIDEO_RATE", "-bufsize", "${VIDEO_RATE / 2}"])
     words.append_move(["-force_key_frames", "expr:gte(t,n_forced*1)", "-pix_fmt", "yuv420p", "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"])
     words.append_move(["-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off"])

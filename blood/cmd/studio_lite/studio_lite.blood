@@ -13,7 +13,6 @@ const HELP: str = """
     The phone's address comes from Tailscale and stays the same: turn it off with tailscale serve --https=<its port> off
     """
 
-const PORT: u64 = 8787
 const ANSWER_MS: u64 = 3000
 const START_NS: i64 = 60_000_000_000
 const STOP_NS: i64 = 8_000_000_000
@@ -43,7 +42,7 @@ priv fn read_asked(argv: Vec<str>, here: str) -> Asked needs { std.sys.Env, std.
     let mode: Mode = if given.has("--detach") { .Detach } else if given.has("--status") { .Status } else if given.has("--stop") { .Stop } else { .Stay }
     let lan = given.has("--lan")
     if lan && (mode == .Status || mode == .Stop) { fail args.wrong("--lan only applies when starting studio:lite") }
-    let port = PORT
+    let port = protocol.PORT
     if given.words.get_view(0) is .Some(word) {
         port = std.num.parse_u64(word) ?? 0
         if port < 1024 || port > 65535 { fail args.wrong("port must be a number from 1024 to 65535, got $word") }
@@ -67,16 +66,13 @@ priv fn find(port: u64) -> Found needs { std.sys.Net, web.Net } {
 
 /// The part of the address after the port: the film, else the list.
 priv fn page(server: protocol.Server, film: Option<str>) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
-    let dir = film.clone() ?? return "/#/films"
+    let dir = film.clone() ?? return protocol.film_page("")
     try { films.add_folder(server.repo, dir)? } catch {
         films.Trouble.Refused { why } => fail stop(why),
         std.sys.IoError { kind, path } => fail stop("$path: $kind"),
         _ => fail stop("the list of folders is busy; try again"),
     }
-    let id = films.film_at(server.repo, dir) ?? fail stop("$dir is not a film: it needs package.json and src/scene.ts")
-    let out = "/#/film/"
-    std.enc.push_percent(mut out, id, .Component)
-    out
+    protocol.film_page(films.film_at(server.repo, dir) ?? fail stop("$dir is not a film: it needs package.json and src/scene.ts"))
 }
 
 /// The addresses other devices in the network may use, from `ipconfig`, whose word IPv4 is the same in every language.

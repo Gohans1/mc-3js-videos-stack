@@ -97,7 +97,7 @@ priv fn wrong_version(said: str, version: str) -> Option<str> {
 priv fn version_problem(blood: str, version: str) -> Option<str> needs { std.sys.Process } {
     let cmd = std.sys.command(blood)
     cmd.args = ["--version"]
-    cmd.timeout_ns = 10000000000
+    cmd.timeout_ns = 60000000000
     wrong_version(try { std.sys.Process.run_status(cmd)?.stdout } catch { std.sys.IoError { kind, .. } => "$kind" }, version)
 }
 

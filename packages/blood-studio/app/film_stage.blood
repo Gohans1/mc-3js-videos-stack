@@ -145,7 +145,7 @@ priv fn pins(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, w: f32, h
             let one: view notes.Shown = s.films.shown[who[i]]
             let fade = one.fade.to_f32()
             dot(mut c, x, y, 6.0, rgb(PAPER).with_alpha(fade))
-            dot(mut c, x, y, 4.5, rgb(if one.review { YELLOW_300 } else { BLUE_400 }).with_alpha(fade))
+            dot(mut c, x, y, 4.5, rgb(BLUE_400).with_alpha(fade))
         }
     })
     for i in 0..who.len() {
@@ -156,7 +156,7 @@ priv fn pins(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, w: f32, h
     }
 }
 
-/// A place that leads to a note and keeps it from fading while the pointer is there.
+/// A place that leads to a note.
 priv fn note_spot(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, key: str, one: notes.Shown, text: str, r: ui.Rect) {
     let fade = v.style(ui.Style { opacity: one.fade.to_f32() })
     v.col(key, ui.Box { w: .Fill, h: .Fill, pad: insets(r.x, r.y, 0.0, 0.0) }, |mut v| {
@@ -168,13 +168,6 @@ priv fn note_spot(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, key:
                 v.rect("ground", ui.Box { w: .Fill, h: .Fill, style: own.video_ground })
                 v.row("words", ui.Box { h: .Fill, align: .Center, pad: insets(5.0, 0.0, 0.0, 0.0) }, |mut v| { v.text_box("text", text, .Fill, .Fixed(16.0), own.on_video) })
             })
-        })
-        let held = s.room.is_held(one.id)
-        let id = one.id.clone()
-        v.on_input(|move ev| match ev.kind {
-            .Move if !held => .Send(.Film(.Hold { id: id.clone(), on: true }))
-            .Leave if held => .Send(.Film(.Hold { id: id.clone(), on: false }))
-            _ => .Pass
         })
     })
 }

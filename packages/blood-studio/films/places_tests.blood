@@ -16,12 +16,12 @@ test "films are found below films/ and below added folders, and an id leads back
         defer home.close_quiet()
         let top = js.path.posix(files.real_of(home.path()))
         let repo = "$top/repo"
-        for film in ["one", "group/two", "odd~1name", ".hidden/x", "one/renders/copy", "a/b/c/d/deep"] { film_in("$repo/films/$film")? }
+        for film in ["one", "eight-ab", "group/two", "odd~1name", ".hidden/x", "one/renders/copy", "a/b/c/d/deep"] { film_in("$repo/films/$film")? }
         for film in ["one", "sub/three", "node_modules/x"] { film_in("$top/more/$film")? }
         film_in("$top/alone")?
         let ids = [p.id.clone() for p in places(repo)]
         ids.sort()
-        assert ids == ["group~1two", "odd~01name", "one"]
+        assert ids == ["eight-ab", "group~1two", "odd~01name", "one"]
 
         add_folder(repo, "$top/more")?
         add_folder(repo, "$top/alone")?
@@ -32,7 +32,7 @@ test "films are found below films/ and below added folders, and an id leads back
         assert folders(repo) == ["$top/more", "$top/alone"]
         assert refused(repo, "more")? && refused(repo, "$top/nowhere")? && refused(repo, "")?
         let all = places(repo)
-        assert all.len() == 6
+        assert all.len() == 7
         for place in all { assert folder(repo, place.id) == .Some(place.dir) }
         assert film_at(repo, "$top/more/one") != film_at(repo, "$repo/films/one")
         let three = film_at(repo, "$top/more/sub/three") ?? ""
@@ -40,7 +40,7 @@ test "films are found below films/ and below added folders, and an id leads back
         for id in ["../x", "C:x", "", "..", "~1one", "group", "00000000~2one", "${three[..10]}..~1alone", "${three[..10]}node_modules~1x", "${three[..10]}"] { assert folder(repo, id) is .None }
 
         remove_folder(repo, "$top/more")?
-        assert folder(repo, three) is .None && places(repo).len() == 4
+        assert folder(repo, three) is .None && places(repo).len() == 5
         assert files.is_folder("$top/more/one")
     }
 }

@@ -18,23 +18,12 @@ pub struct Source {
     pub duration: f64 = 0.0
 }
 
-/// What the creator thought of a fix.
-@derive(Eq)
-pub struct Review {
-    pub rating: u64
-    /// The label of the words chosen, if any.
-    pub label: str = ""
-    pub text: str = ""
-}
-
 /// An answer of the AI: a fix, or a question.
 @derive(Eq)
 pub struct Fix {
     pub what: str
     pub at: str
     pub ask: bool = false
-    /// The AI's own score from 0 to 10; a question has none.
-    pub rating: Option<u64> = .None
     /// How long it took, in milliseconds.
     pub worked: Option<i64> = .None
     pub checkpoint: str = ""
@@ -44,8 +33,32 @@ pub struct Fix {
     /// The time of the film the picture shows.
     pub t: Option<f64> = .None
     pub has_camera: bool = false
-    pub review: Option<notes.Review> = .None
 }
+
+/// One picture of several to choose from.
+@derive(Eq)
+pub struct Choice {
+    pub name: str
+    /// Why the AI would take it.
+    pub why: str = ""
+    /// Inside the film's folder.
+    pub picture: str
+    /// What the AI changed in the film for it; empty while it is not in the film.
+    pub did: str = ""
+}
+
+/// Options the AI sent together. The first is the one it would take.
+@derive(Eq)
+pub struct Round {
+    pub at: str
+    pub options: Vec<notes.Choice>
+    /// What the creator chose, as numbers from 1; empty once `answered` says they wanted others.
+    pub picked: Vec<u64> = []
+    pub answered: str = ""
+}
+
+/// Whether the film holds the first option while the creator chooses, so that keeping it leaves nothing to do.
+pub fn Round.is_built(r: notes.Round) -> bool { r.answered.is_empty() && !r.options.is_empty() && !r.options[0].did.is_empty() }
 
 @derive(Eq)
 pub struct Said {
@@ -60,7 +73,8 @@ pub struct Note {
     pub t: f64
     pub text: str
     pub state: notes.State
-    pub feedback: notes.Feedback
+    /// It says how a reference is, and nothing is to be repaired.
+    pub is_reference: bool = false
     /// Its shot in the film; `.None` for a note on a reference.
     pub shot: Option<u64> = .None
     pub shot_name: str = ""
@@ -76,6 +90,9 @@ pub struct Note {
     pub has_crop: bool = false
     pub refs: Vec<str> = []
     pub fixes: Vec<notes.Fix> = []
+    /// How many options the creator wants to choose from: 0 leaves the number to the AI.
+    pub wants: Option<u64> = .None
+    pub rounds: Vec<notes.Round> = []
     pub asks: Vec<notes.Said> = []
     /// Earlier words of the note.
     pub edits: Vec<notes.Said> = []
@@ -101,28 +118,28 @@ priv fn spoken(row: std.json.Value, key: str, words: str) -> Vec<notes.Said> {
     [Said { text: js.json.text(item, words), at: js.json.text(item, "at") } for item in members(row, key)]
 }
 
-priv fn score(row: std.json.Value) -> Option<u64> {
-    let .Some(x) = js.json.number(row, "rating") else { return .None }
-    if x >= 0.0 && x <= 10.0 && x.floor() == x { .Some(x.to_u64()) } else { .None }
-}
-
 priv fn Fix.read(row: std.json.Value) -> notes.Fix {
-    let review = js.json.get(row, "review")
     Fix {
         what: js.json.text(row, "what")
         at: js.json.text(row, "at")
         ask: js.json.truthy(js.json.get(row, "ask"))
-        rating: score(row)
         worked: if js.json.number(js.json.get(row, "work"), "elapsedMs") is .Some(ms) { .Some(ms.to_i64()) } else { .None }
         checkpoint: js.json.text(row, "checkpoint")
         after: js.json.text(row, "after")
         no_after: js.json.text(row, "noAfterReason").trim()
         t: js.json.number(row, "t")
         has_camera: js.json.truthy(js.json.get(row, "cam"))
-        review: if score(review) is .Some(rating) {
-            .Some(Review { rating, label: label_of(review_templates(), js.json.text(review, "template")), text: js.json.text(review, "text") })
-        } else { .None }
     }
+}
+
+pub fn Round.read(row: std.json.Value) -> notes.Round {
+    let options = [Choice { name: js.json.text(item, "name"), why: js.json.text(item, "why"), picture: js.json.text(item, "picture"), did: js.json.text(item, "did") } for item in members(row, "options")]
+    let picked: Vec<u64> = []
+    for item in members(row, "picked") {
+        let n = if item is .Number(x) { std.num.parse_u64(x.text) ?? 0 } else { 0 }
+        if n > 0 && n <= options.len() { picked.push(n) }
+    }
+    Round { at: js.json.text(row, "at"), options, picked, answered: js.json.text(row, "answeredAt") }
 }
 
 /// `.None` when it names no file.
@@ -158,7 +175,7 @@ pub fn Note.read(row: std.json.Value) -> Option<notes.Note> {
         t: js.json.number(row, "t") ?? 0.0
         text: js.json.text(row, "text")
         state: state_of(row)
-        feedback: Feedback.read(row)
+        is_reference: js.json.text(row, "purpose") == "reference"
         shot: if js.json.number(row, "shot") is .Some(n) && n >= 0.0 { .Some(n.to_u64()) } else { .None }
         shot_name: js.json.text(row, "shotName").trim()
         pin: if js.json.number(pin, "x") is .Some(x) && js.json.number(pin, "y") is .Some(y) { .Some(Pin { at: ink.Point { x, y }, what: js.json.text(pin, "what") }) } else { .None }
@@ -171,6 +188,8 @@ pub fn Note.read(row: std.json.Value) -> Option<notes.Note> {
         has_crop: js.json.truthy(js.json.get(row, "crop"))
         refs: js.json.strs(js.json.get(row, "refs"))
         fixes: [Fix.read(item) for item in members(row, "fixes")]
+        wants: wanted(row)
+        rounds: [Round.read(item) for item in members(row, "rounds")]
         asks: spoken(row, "asks", "text")
         edits: spoken(row, "edits", "was")
         claimed: js.json.text(row, "claimedAt")
@@ -181,19 +200,8 @@ pub fn Note.read(row: std.json.Value) -> Option<notes.Note> {
     })
 }
 
-/// The AI's score of its newest fix.
-pub fn Note.self_score(n: notes.Note) -> Option<u64> {
-    let out: Option<u64> = .None
-    for fix in n.fixes { if !fix.ask && fix.rating.is_some() { out = fix.rating } }
-    out
-}
-
-/// The creator's score of the newest fix that has one.
-pub fn Note.review_score(n: notes.Note) -> Option<u64> {
-    let out: Option<u64> = .None
-    for fix in n.fixes { if fix.review is .Some(review) { out = .Some(review.rating) } }
-    out
-}
+/// The options the creator chooses from, or chose from last.
+pub fn Note.round(n: notes.Note) -> Option<notes.Round> { n.rounds.get_cloned(n.rounds.len() - std.num.min(n.rounds.len(), 1)) }
 
 /// The fix whose picture, place or reason to have none is newest, else the newest fix.
 pub fn Note.proof(n: notes.Note) -> Option<notes.Fix> {
@@ -213,7 +221,6 @@ pub struct Entry {
     pub text: str
     pub at: str
     pub ask: bool = false
-    pub rating: Option<u64> = .None
     pub worked: Option<i64> = .None
     pub checkpoint: str = ""
     /// These were the words of the note until somebody changed them.
@@ -237,7 +244,7 @@ pub fn Note.thread(n: notes.Note) -> notes.Thread {
     for i in 0..fixes {
         let f: view notes.Fix = n.fixes[i]
         if !asked && i + 1 == fixes { continue }
-        prior.push(Entry { by_ai: true, text: f.what.clone(), at: f.at.clone(), ask: f.ask, rating: f.rating, worked: f.worked, checkpoint: f.checkpoint.clone() })
+        prior.push(Entry { by_ai: true, text: f.what.clone(), at: f.at.clone(), ask: f.ask, worked: f.worked, checkpoint: f.checkpoint.clone() })
     }
     for i in 0..asks { if !asked || i + 1 < asks { prior.push(Entry { by_ai: false, text: n.asks[i].text.clone(), at: n.asks[i].at.clone() }) } }
     for e in n.edits { prior.push(Entry { by_ai: false, text: e.text.clone(), at: e.at.clone(), reworded: true }) }

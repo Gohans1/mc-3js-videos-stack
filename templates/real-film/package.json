@@ -27,6 +27,7 @@
     "notes": "bun node_modules/live-studio/notes.mjs",
     "at": "bun ../../scripts/at.ts",
     "note": "bun node_modules/live-studio/note.mjs",
+    "options": "../../dist/bin/mc.exe options",
     "render": "bun node_modules/live-studio/render.mjs",
     "qc": "bun node_modules/live-studio/qc.mjs",
     "framecheck": "bun node_modules/live-studio/framecheck.mjs",

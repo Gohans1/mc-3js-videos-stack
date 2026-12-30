@@ -163,6 +163,8 @@ pub enum Msg {
     RemoveFolder(str)
     /// Something done in the room of the open film.
     Film(room.Act)
+    /// Another option for the keyboard, which goes there.
+    GoOption(u64)
     CloseNote
     OrderNotes(notes.Order)
     ScrollNotes(f32)
@@ -223,6 +225,7 @@ pub enum Inbound {
     Film { news: room.News }
     Films { films: protocol.Films }
     FilmsFailed { why: str }
+    Links { links: protocol.Links }
     /// A film or a folder of films came or went, or events may have been missed.
     FilmsMoved
     /// The answer to `SetFolder`; `why` is empty when it is done.
@@ -261,7 +264,7 @@ pub enum Effect {
     Announce { text: str, urgent: bool }
     /// Work of the room of a film; its news comes as `Film`.
     Film { order: room.Order }
-    /// Read `GET /api/films` and answer with `Films` or `FilmsFailed`.
+    /// Read `GET /api/films` and answer with `Films` or `FilmsFailed`; and `GET /api/links`, which may take longer, for `Links`.
     LoadFilms
     /// `POST /api/folders`: look for films there too, or no longer. Answer with `FolderSet`.
     SetFolder { path: str, remove: bool }
@@ -566,6 +569,7 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         .AddFolder => if !model.films.folder.trim().is_empty() { model.outbox.push(.SetFolder { path: model.films.folder.trim().clone(), remove: false }) }
         .RemoveFolder(path) => { model.films.folder = path.clone(); model.outbox.push(.SetFolder { path, remove: true }) }
         .Film(act) => acts_on_film(mut model, act)
+        .GoOption(option) => acts_on_film(mut model, .LookAt { option })
         .CloseNote => close_note(mut model)
         .OrderNotes(order) => {
             model.room.look = .Nothing
@@ -608,12 +612,14 @@ pub fn step(mut model: app.Model, move msg: app.Msg, mut cmds: ui.Cmds<app.Msg>)
     let searching = msg is .FocusSearch
     let dressing = msg is .ToggleLight
     let landing = msg is .FocusCard
+    let choosing = msg is .GoOption(_)
     let going = msg is .Go { from: .Some(_), .. } || msg is .Go { .. } && model.selected.is_none()
     let was_open = model.selected.is_some()
     app.update(mut model, move msg)
     if typing { cmds.after(std.time.millis(SAVE_AFTER_MS), .SaveNote(model.edits)) }
     if dressing { cmds.after(std.time.millis(LOOK_SHOWN_AFTER_MS), .LookShown) }
     if searching { cmds.focus(app.search_field()) }
+    if choosing { cmds.focus(app.option_id(model)) }
     if landing { cmds.focus(app.card_id(model, model.cursor)) }
     // The keyboard goes to the card it moved to, and stays on a card that the panel moves to another
     // row by coming or going. That card has to be drawn first.
@@ -637,7 +643,7 @@ priv fn open_address(mut model: app.Model, path: str) {
         show(mut model, protocol.Row { uid, kind: "", path: "", title: "" }, .None)
         return
     }
-    if path.starts_with("film/") { enter_film(mut model, path[5..].clone()); return }
+    if path.starts_with("film/") { open_room(mut model, path[5..].clone()); return }
     leave_film(mut model)
     close(mut model)
     let scope: app.Scope = if path.starts_with("in/") {
@@ -765,6 +771,7 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
             model.films.known = true
             model.films.trouble = ""
         }
+        .Links { links } => { model.films.links = links.clone() }
         .FilmsFailed { why } => { model.films.trouble = why }
         .FilmsMoved => if model.room.is_open() { model.room.act(.Refresh) } else if model.scope == .Films { model.outbox.push(.LoadFilms) }
         .FolderSet { why } => {

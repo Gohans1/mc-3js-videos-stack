@@ -143,69 +143,9 @@
     background: var(--warn);
     z-index: 1;
   }
-  .pin[data-review] i,
-  .pin-frame[data-review] {
-    color: var(--warn-text);
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-  }
-  .note-review-dot,
-  .note-review-frame-dot {
-    cursor: pointer;
-    padding: 0;
-    pointer-events: auto;
-  }
-  .note-review-dot {
-    position: absolute;
-    inset: -2px;
-    border-radius: inherit;
-  }
-  .note-review-frame-dot {
-    position: relative;
-    width: 12px;
-    height: 12px;
-    background: var(--warn);
-  }
-  .note-review-dot:focus-visible,
-  .note-review-frame-dot:focus-visible,
   [aria-label="Notes"] [data-note]:focus {
     outline: 2px solid var(--warn);
     outline-offset: 2px;
-  }
-  .note-review-dot:is(:hover, :focus-visible),
-  .note-review-frame-dot:is(:hover, :focus-visible) {
-    z-index: 2;
-  }
-  .pin[data-review]:has(.note-review-dot:is(:hover, :focus-visible)),
-  .pin-stack:has(.note-review-frame-dot:is(:hover, :focus-visible)) {
-    z-index: 3;
-  }
-  .note-review-proof {
-    position: absolute;
-    display: flex;
-    gap: 6px;
-    padding: 6px;
-    border: 1px solid var(--hairline);
-    border-radius: 8px;
-    background: var(--popover);
-    color: var(--foreground);
-    box-shadow: 0 10px 28px var(--scrim-strong);
-    font: 500 12px/1.4 var(--font-sans);
-    text-align: start;
-    pointer-events: none;
-  }
-  .note-review-proof > span {
-    flex: 1;
-    min-width: 0;
-  }
-  .note-review-proof img {
-    display: block;
-    width: 100%;
-    height: min(140px, 30vh);
-    margin-top: 3px;
-    border-radius: 4px;
-    background: var(--stage);
-    object-fit: contain;
   }
   .carry {
     position: fixed;

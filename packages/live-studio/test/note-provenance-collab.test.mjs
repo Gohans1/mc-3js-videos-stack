@@ -188,7 +188,7 @@ test("POST /api/notes persists staleBuild:true with local-<8hex> version, and no
     assert.ok(detailOut.includes("⚠ captured on an older Studio build before reload"));
 
     await sendChange(dir, "cl1", { claim: true });
-    await markDone(dir, "cl1", "widened shot", { rating: 8, noAfterReason: "unit test" });
+    await markDone(dir, "cl1", "widened shot", { noAfterReason: "unit test" });
     const cl1 = createNotes(dir)
       .read()
       .find((n) => n.id === "cl1");

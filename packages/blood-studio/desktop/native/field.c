@@ -18,9 +18,6 @@ static COLORREF g_ink, g_ground;
 static float g_font_px;
 static RECT g_bounds;
 static uint32_t g_flags;
-static wchar_t g_keys[64];
-// A letter is a choice until somebody pressed into the empty field.
-static int g_touched;
 static int g_quiet;
 
 static void tell_key(const char *name) { push_bytes("pressed", name, strlen(name)); }
@@ -95,9 +92,6 @@ static LRESULT CALLBACK field_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
         // Under a menu or a dialog of Blood's the pointer is Blood's.
         if (!(g_flags & FIELD_PRESSED)) return HTTRANSPARENT;
         break;
-    case WM_LBUTTONDOWN:
-        g_touched = 1;
-        break;
     case WM_PASTE:
         if (!IsClipboardFormatAvailable(CF_UNICODETEXT) && paste_pictures()) return 0;
         break;
@@ -114,11 +108,6 @@ static LRESULT CALLBACK field_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
         }
         if (wp == VK_RETURN && !(GetKeyState(VK_SHIFT) & 0x8000)) {
             if (!repeated) tell_key("Enter");
-            return 0;
-        }
-        if (wp > ' ' && wp < 127 && !g_touched && !GetWindowTextLengthW(hwnd) && wcschr(g_keys, (wchar_t)wp)) {
-            char key[2] = {(char)wp, 0};
-            if (!repeated) tell_key(key);
             return 0;
         }
         break;
@@ -197,13 +186,10 @@ void bsd_field_sync(float x, float y, float w, float h, float size, uint32_t ink
 // Puts the keyboard into the field, behind its last letter.
 void bsd_field_focus(void) {
     if (!g_field) return;
-    g_touched = 0;
     SetFocus(g_field);
     int len = GetWindowTextLengthW(g_field);
     SendMessageW(g_field, EM_SETSEL, len, len);
 }
-
-void bsd_field_keys(const uint8_t *keys, uint64_t len) { utf8_to_wide(keys, len, g_keys, 64); }
 
 // Replaces the text, which the app knows already.
 void bsd_field_write(const uint8_t *text, uint64_t len) {

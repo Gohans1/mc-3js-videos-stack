@@ -13,7 +13,6 @@ const WORDS_Y: f32 = 8.0
 /// The place for words, as the room last asked for it.
 pub struct Words {
     id: str = ""
-    keys: str = ""
     open: bool = true
     /// What it has to show instead of what is in it.
     text: Option<str> = .None
@@ -49,7 +48,7 @@ pub fn Rooms.enter(r: desktop.Rooms, mut model: app.Model, zone: i64) needs { st
         }
     } catch { _ => std.sys.Stdio.eprintln("cannot read ${r.settings_file()}: the rooms start with their usual settings") }
     let seed = try { std.Uuid.v4()?.text().replace("-", "") } catch { std.os.Errno { .. } => "${std.sys.Clock.wall().ns}0000000000000000"[0..32].clone() }
-    app.receive(mut model, .Film { news: .Entered { zone_ms: zone, seed, phone: false } })
+    app.receive(mut model, .Film { news: .Entered { zone_ms: zone, seed, phone: false, near: true } })
     for text in r.drafts().all() {
         let .Ok(kept) = try std.json.decode<Kept>(text) else { continue }
         app.receive(mut model, .Film { news: .Restored { id: kept.id.clone(), draft: kept.draft.clone() } })
@@ -69,20 +68,21 @@ pub fn Rooms.perform(mut r: desktop.Rooms, order: room.Order, mut shots: desktop
             r.asked_notes += 1
             let _ = jobs.try_send(.ReadNotes { film: film.clone(), turn: r.asked_notes })
         }
-        .Prepare { film, path, version } => { let _ = slow.try_send(.Prepare { film: film.clone(), path: path.clone(), version: version.clone() }) }
+        .Prepare { film, path, version, .. } => { let _ = slow.try_send(.Prepare { film: film.clone(), path: path.clone(), version: version.clone() }) }
         .Send { id, film, note, body } => { let _ = jobs.try_send(.Send { id: id.clone(), film: film.clone(), note: note.clone(), body: body.clone() }) }
         .Choose => {
             let paths = chosen() catch { e => return .Some(.Trouble { text: "The window to choose pictures does not open: $e" }) }
             if !paths.is_empty() { let _ = slow.try_send(.TakeFiles { paths }) }
         }
-        .Field { id, text, fresh, focus, keys, open, .. } => {
+        .Field { id, text, fresh, focus, open, .. } => {
             r.words.wants_keyboard = !id.is_empty() && (focus || (r.words.wants_keyboard && id == r.words.id))
             r.words.id = id.clone()
-            r.words.keys = keys.clone()
             r.words.open = open
             if fresh { r.words.text = .Some(text.clone()) }
         }
         .Pictures { first, files } => shots.name(first, files)
+        // The renderer keeps the last ones it showed.
+        .Ready { .. } => {}
         .Keep { id, draft } => {
             let text = if draft.is_empty() { "" } else { std.json.encode(Kept { id: id.clone(), draft: draft.clone() }) }
             if !r.drafts().keep(id, text) { return .Some(.Film { news: .NotKept { id: id.clone() } }) }
@@ -103,10 +103,8 @@ pub fn Rooms.sync_words(mut r: desktop.Rooms, model: app.Model, surfaces: [ui.en
     let (ink, ground) = app.field_colors(model)
     for p in surfaces {
         if p.slot_id != app.FIELD_SLOT || !p.visible || r.words.id.is_empty() { continue }
-        let flags = desktop.FIELD_VISIBLE | (if model.room.look == .Nothing { desktop.FIELD_PRESSED } else { 0u32 }) | (if r.words.open { 0u32 } else { desktop.FIELD_LOCKED })
+        let flags = desktop.FIELD_VISIBLE | (if model.room.look == .Nothing || model.room.look is .Options { .. } { desktop.FIELD_PRESSED } else { 0u32 }) | (if r.words.open { 0u32 } else { desktop.FIELD_LOCKED })
         desktop.Glue.field_sync(p.rect.x + WORDS_X, p.rect.y + WORDS_Y, p.rect.w - WORDS_X * 2.0, p.rect.h - WORDS_Y * 1.5, app.BODY.size, ink, ground, flags)
-        let keys = std.bytes.of_str(r.words.keys)
-        desktop.Glue.field_keys(keys.view_of())
         if r.words.text is .Some(text) {
             let bytes = std.bytes.of_str(text)
             desktop.Glue.field_write(bytes.view_of())
@@ -201,6 +199,10 @@ pub fn read_films(base: str) -> app.Inbound needs { http.Client } {
     try {
         .Films { films: http.Client.execute(http.ClientRequest.get("$base/api/films"))?.filter_status_ok()?.json<protocol.Films>()? }
     } catch { e => .FilmsFailed { why: why_not(e) } }
+}
+
+pub fn read_links(base: str) -> protocol.Links needs { http.Client } fails { http.ClientError } {
+    http.Client.execute(http.ClientRequest.get("$base/api/links"))?.filter_status_ok()?.json<protocol.Links>()?
 }
 
 pub fn set_folder(base: str, path: str, remove: bool) -> app.Inbound needs { http.Client } {

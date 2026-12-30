@@ -23,7 +23,7 @@ export function nextReviewNeighborId(
   return ids[idx + 1] ?? ids[idx - 1] ?? null;
 }
 
-export function replyStaysInList(kind: "fix" | "ask" | "open" | "fixing" | "done"): boolean {
+export function replyStaysInList(kind: "choose" | "ask" | "open" | "fixing" | "done"): boolean {
   return kind === "open";
 }
 

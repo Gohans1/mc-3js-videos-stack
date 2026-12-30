@@ -1,0 +1,43 @@
+namespace options
+
+const NOTE: str = "{\"id\":\"a1\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"0:03\",\"text\":\"warmer\",\"wantsOptions\":2}\n"
+
+priv fn said(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    match (try run(argv)) { .Ok(text) => text, .Err(h) => h.err }
+}
+
+priv fn ask(dir: str, list: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.write_text("$dir/list.json", list)?
+    said(["--film", dir.clone(), "1", "list.json"])
+}
+
+test "options reach the note with their pictures no larger than a screen, and a wrong list sends nothing" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("options-")?
+        defer home.close_quiet()
+        let dir = js.path.posix(home.path())
+        for folder in ["src", "notes"] { std.sys.Fs.make_dir_all("$dir/$folder")? }
+        std.sys.write_text("$dir/src/scene.ts", "")?
+        std.sys.write_text("$dir/notes/notes.jsonl", NOTE)?
+        canvas.save(canvas.blank(2400, 1200, canvas.Color { r: 200, g: 60, b: 20 }), "$dir/large.png")?
+        canvas.save(canvas.blank(300, 600, canvas.Color { r: 20, g: 60, b: 200 }), "$dir/small.webp")?
+
+        assert ask(dir, "[{\"image\":\"large.png\",\"name\":\"Dusk\"},{\"picture\":\"small.webp\",\"name\":\"Noon\"}]")?.contains("option 1 has \"image\"")
+        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\"},{\"picture\":\"large.png\",\"name\":\"Noon\"}]")?.contains("options 1 and 2 are the same picture")
+        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\"}]")?.contains("2 to 20 options")
+        assert std.sys.Fs.read_text("$dir/notes/notes.jsonl")? == NOTE
+
+        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\",\"make\":\"KEY 3200 K\"},{\"picture\":\"small.webp\",\"name\":\"Noon\"}]")?.contains("sent 2 options")
+        let .Some(note) = notes.Note.read(films.rows(dir)?[0]) else {
+            assert false
+            return
+        }
+        assert note.state == .Choosing
+        let sizes: Vec<(u32, u32)> = []
+        for option in (note.round() ?? notes.Round { at: "", options: [] }).options {
+            let stored = canvas.open("$dir/${option.picture}")?
+            sizes.push((stored.w, stored.h))
+        }
+        assert sizes == [(1920, 960), (300, 600)]
+    }
+}

@@ -9,6 +9,7 @@ import {
   Columns2,
   Crosshair,
   Image as ImageIcon,
+  Images,
   MessageCircleQuestion,
   MessageSquarePlus,
   PanelRightOpen,
@@ -17,7 +18,6 @@ import {
   RotateCcw,
   Send,
   Sparkles,
-  Star,
   Timer,
   Trash2,
   Video,
@@ -44,7 +44,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { REVIEW_PASS_SCORE } from "../../src/note-review";
-import { noteState } from "../../src/note-state.mjs";
+import { isAsking, isChoosing, lastRound, noteState } from "../../src/note-state.mjs";
 import { EASE_OUT, prefersReduced } from "../components/Motion";
 import { Tip } from "../components/Tip";
 import { PHONE } from "../core/device";
@@ -54,7 +54,6 @@ import { rangeText, stamp } from "../core/time";
 import { noteCompareAspect } from "../picture/compare-video-model";
 import { frameSize } from "../picture/frame";
 import { compareVideoMetaOf } from "../picture/slice";
-import { FixReviewForm } from "./FixReviewForm";
 import { FixScores } from "./FixScores";
 import { inkWords } from "./ink";
 import { NoteExitingContext, type NoteMotionKind, usePlayNoteExit } from "./note-action-motion";
@@ -62,7 +61,6 @@ import { noteActionTarget, noteRangePill, pinShortLabel } from "./note-card-meta
 import {
   formatShortDate,
   formatShotOptionLabel,
-  isFixAwaitingReview,
   NOTE_FACETS,
   type NotePriorEntry,
   shortDayFormat,
@@ -78,7 +76,6 @@ import {
   noteNum,
   openNoteInCompareVideo,
   originOf,
-  rateNoteFix,
   releaseNote,
   removeNote,
   reopenNote,
@@ -146,7 +143,7 @@ export const Empty = ({ children }: { children: ReactNode }) => (
 );
 
 const STATUS_LABEL: Record<NoteState, string> = {
-  check: "To check",
+  check: "Choose",
   fixing: "Fixing",
   open: "To fix",
   done: "Done",
@@ -902,16 +899,14 @@ export function FixCallout({
   const dateLabel = formatShortDate(fix.at);
   const cp = cleanCheckpoint(fix.checkpoint);
   const variant =
-    state === "check" ? (fix.ask ? "ai" : "warn") : state === "done" ? "ok" : "default";
+    state === "check" ? "ai" : state === "done" ? "ok" : "default";
   const prefix =
     state === "open"
       ? fix.ask
         ? "Previous AI question: "
         : "Previous AI fix: "
       : state === "check"
-        ? fix.ask
-          ? "AI asks: "
-          : "AI says fixed: "
+        ? "AI asks: "
         : fix.ask
           ? "AI asked: "
           : "AI fixed: ";
@@ -920,9 +915,7 @@ export function FixCallout({
       ? "text-label"
       : fix.ask
         ? "text-ai-text"
-        : state === "check"
-          ? "text-warn-text"
-          : "text-ok-text";
+        : "text-ok-text";
   const summary =
     fix.rating === undefined ? (
       <>
@@ -980,8 +973,6 @@ export function FixCallout({
     <Alert variant={variant} role={undefined} className="mt-2 max-w-[65ch] select-text">
       {fix.ask ? (
         <MessageCircleQuestion aria-hidden />
-      ) : state === "check" ? (
-        <ClipboardCheck aria-hidden />
       ) : state === "done" ? (
         <CheckCircle2 aria-hidden />
       ) : (
@@ -1014,6 +1005,20 @@ export function FixCallout({
   );
 }
 
+export function ChooseCallout({ note }: { note: Note }) {
+  const options = lastRound(note)?.options ?? [];
+  return (
+    <Alert variant="warn" role={undefined} className="mt-2 max-w-[65ch] select-text">
+      <Images aria-hidden />
+      <AlertDescription size="prose" className="min-w-0 wrap-anywhere">
+        <span className="text-warn-text font-medium">{options.length} pictures to choose from: </span>
+        <span className="text-foreground/90">{options.map((o) => o.name).join(", ")}. </span>
+        See them and choose in Blood Studio (bun run studio:lite).
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function NoteFollowups({
   note,
   state,
@@ -1028,6 +1033,7 @@ export function NoteFollowups({
     <>
       <NoteHistoryDisclosure note={note} state={state} prior={prior} />
       {activeAsk && <AskCallout ask={activeAsk} compact={compact} />}
+      {isChoosing(note) && <ChooseCallout note={note} />}
       {activeFix && <FixCallout fix={activeFix} state={state} note={note} compact={compact} />}
       <LearnedCallout note={note} compact={compact} />
     </>
@@ -1772,12 +1778,10 @@ export function NoteThumb({
 
 export function InlineFeedbackBox({
   note,
-  ask,
   onDone,
   showQuestion = true,
 }: {
   note: Note;
-  ask: boolean;
   showQuestion?: boolean;
   onDone: () => void;
 }) {
@@ -1801,8 +1805,7 @@ export function InlineFeedbackBox({
     setReplyDraft(note.id, "");
     onDone();
   };
-  const label = ask ? "Your answer to the AI" : "What still needs work";
-  const askPrompt = ask && showQuestion ? note.fixes?.at(-1)?.what : undefined;
+  const askPrompt = showQuestion ? note.fixes?.at(-1)?.what : undefined;
   return (
     <div
       className="border-border/70 bg-background/75 mt-2 rounded-lg border p-2"
@@ -1818,8 +1821,8 @@ export function InlineFeedbackBox({
         ref={box}
         variant="note"
         name={`feedback-${note.id}`}
-        aria-label={label}
-        placeholder={ask ? "Answer the AI…" : "Say what’s still wrong or add detail…"}
+        aria-label="Your answer to the AI"
+        placeholder="Answer the AI…"
         value={words}
         onChange={(e) => setReplyDraft(note.id, e.target.value)}
         onKeyDown={(e) => {
@@ -1852,35 +1855,14 @@ const withTip = (showTip: boolean, label: string, node: ReactElement) =>
 export function CheckResponseForm({
   note,
   onDone,
-  inline = false,
   showQuestion = false,
 }: {
   note: Note;
   onDone: () => void;
-  inline?: boolean;
   showQuestion?: boolean;
 }) {
-  if (noteState(note) !== "check") return null;
-  const fix = note.fixes?.at(-1);
-  if (!fix) return null;
-  if (fix.ask) {
-    return <InlineFeedbackBox note={note} ask showQuestion={showQuestion} onDone={onDone} />;
-  }
-  if (fix.review) return null;
-  return (
-    <div className="border-hairline-subtle mt-2 border-t pt-2">
-      <FixReviewForm
-        key={fix.at}
-        fixAt={fix.at}
-        onCancel={inline ? undefined : onDone}
-        onSubmit={(review) => {
-          if (!rateNoteFix(note, review)) return false;
-          onDone();
-          return true;
-        }}
-      />
-    </div>
-  );
+  if (!isAsking(note)) return null;
+  return <InlineFeedbackBox note={note} showQuestion={showQuestion} onDone={onDone} />;
 }
 
 export function CheckResponseButton({
@@ -1896,17 +1878,14 @@ export function CheckResponseButton({
   iconOnly?: boolean;
   size?: ComponentProps<typeof Button>["size"];
 }) {
-  const fix = note.fixes?.at(-1);
-  if (!fix || fix.review) return null;
-  const ask = fix.ask;
-  const label = ask ? "Answer AI question" : "Rate fix";
-  const Icon = ask ? MessageCircleQuestion : Star;
+  if (!isAsking(note)) return null;
+  const label = "Answer AI question";
   const target = noteActionTarget(noteNum(note.id), stamp(note.t));
   return withTip(
     iconOnly,
     label,
     <Button
-      variant={expanded ? "lit" : ask ? "ai" : "subtle"}
+      variant={expanded ? "lit" : "ai"}
       size={size}
       aria-label={`${label} ${target}`}
       aria-expanded={expanded}
@@ -1915,32 +1894,28 @@ export function CheckResponseButton({
         onToggle();
       }}
     >
-      <Icon aria-hidden data-icon={iconOnly ? undefined : "inline-start"} />
-      {!iconOnly && (ask ? "Answer" : "Rate fix")}
+      <MessageCircleQuestion aria-hidden data-icon={iconOnly ? undefined : "inline-start"} />
+      {!iconOnly && "Answer"}
     </Button>,
   );
 }
 
 export function CheckActions({
   note,
-  ask,
   replying,
   onToggleReply,
   compact = false,
   dense = false,
   iconOnly = false,
   showEdit = false,
-  inlineRating = false,
 }: {
   note: Note;
-  ask: boolean;
   replying: boolean;
   onToggleReply: () => void;
   compact?: boolean;
   dense?: boolean;
   iconOnly?: boolean;
   showEdit?: boolean;
-  inlineRating?: boolean;
 }) {
   const size = dense ? "phone-xs" : compact ? "sm" : "md";
   const iconSize = dense ? "phone-icon" : "icon-sm";
@@ -1958,15 +1933,13 @@ export function CheckActions({
             : "flex-wrap gap-1.5",
       )}
     >
-      {(ask || (!inlineRating && isFixAwaitingReview(note, "check"))) && (
-        <CheckResponseButton
-          note={note}
-          expanded={replying}
-          onToggle={onToggleReply}
-          iconOnly={iconOnly}
-          size={iconOnly ? iconSize : size}
-        />
-      )}
+      <CheckResponseButton
+        note={note}
+        expanded={replying}
+        onToggle={onToggleReply}
+        iconOnly={iconOnly}
+        size={iconOnly ? iconSize : size}
+      />
       {(showEdit || !PHONE) && (
         <div
           className={cn(
@@ -2217,13 +2190,11 @@ export function NoteCardActions({
   showEdit?: boolean;
   showApprovedDate?: boolean;
 }) {
-  const ask = !!note.fixes?.at(-1)?.ask;
   if (state === "check") {
     return (
       <>
         <CheckActions
           note={note}
-          ask={ask}
           replying={replying}
           onToggleReply={onToggleReply}
           compact={compact}

@@ -17,7 +17,7 @@ pub enum Order {
     /// `NotesChanged` for as long as the film is open.
     Read { film: str, videos: bool }
     /// Ask whether the video has a light copy, which may take a while: `Prepared`.
-    Prepare { film: str, path: str, version: str }
+    Prepare { film: str, path: str, version: str, at: f64 }
     /// Send a note, or a change of the note `note`: `Sent`, `Unsent` or `Refused`.
     Send { id: str, film: str, note: str, body: str }
     /// Take a file and stop at `at`, even one that was taken before. `turn` names this order in what is
@@ -34,11 +34,13 @@ pub enum Order {
     Capture { id: str, film: str, path: str, version: str, width: f64, height: f64, still: Still, more: Vec<Still>, middle: Vec<f64> }
     /// Let the person choose pictures from this device: `Picked`. Pasted and dropped ones come too.
     Choose
-    /// The place for words holds `text` now; `fresh` when that is not what was written there. While it is
-    /// empty and nobody pressed into it, one of `keys` is a choice and comes as `Pressed`.
-    Field { id: str, label: str, hint: str, text: str, fresh: bool, focus: bool, keys: str, open: bool }
+    /// The place for words holds `text` now; `fresh` when that is not what was written there.
+    Field { id: str, label: str, hint: str, text: str, fresh: bool, focus: bool, open: bool }
     /// Files of the pictures in the slots from `first` on.
     Pictures { first: u32, files: Vec<str> }
+    /// Load the pictures of these slots, the first one first, and keep them while nothing shows them; let go of those
+    /// that an earlier `Ready` named and this one does not.
+    Ready { slots: Vec<u32> }
     /// Keep on this device, or forget what is empty.
     Keep { id: str, draft: str }
     Settings { settings: room.Settings }
@@ -48,7 +50,7 @@ pub enum Order {
 @derive(std.Json)
 pub enum News {
     /// `zone_ms`: how far the wall clock is ahead of UTC. `seed`: 32 random hex digits.
-    Entered { zone_ms: i64, seed: str, phone: bool }
+    Entered { zone_ms: i64, seed: str, phone: bool, near: bool }
     Film { film: str, room: protocol.Room }
     /// The body of `GET /notes`.
     Notes { film: str, body: str }
@@ -68,8 +70,10 @@ pub enum News {
     Captured { id: str, frame: str, crop: str, more: Vec<Taken> }
     Picked { pictures: Vec<str>, unread: Vec<str> }
     Wrote { id: str, text: str }
-    /// `Enter`, `Escape`, or one of the `keys` of the field.
+    /// `Enter` or `Escape`.
     Pressed { id: str, key: str }
+    /// The key Z went down or up outside of any words.
+    BeforeKey { on: bool }
     /// The device kept no draft that large.
     NotKept { id: str }
     /// What an earlier `Keep` stored.
@@ -87,12 +91,11 @@ pub struct Taken {
 @derive(std.Json, Copy, Eq, std.Show)
 pub struct Settings {
     pub show_notes: bool = true
-    pub show_reviews: bool = false
     /// From 0 to 1.
     pub volume: f64 = 1.0
     pub muted: bool = false
-    /// The light copy of a video, where there is one.
-    pub light: bool = true
+    /// The light copy of a video, where there is one. Until they choose, a phone and a browser elsewhere take it.
+    pub light: Option<bool> = .None
     /// How wide the notes are.
     pub notes_w: f64 = 368.0
 }

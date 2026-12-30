@@ -14,7 +14,7 @@ test("claim starts one clock, and a submitted fix keeps only that attempt's elap
   const n = note();
   const startedAt = "2026-11-29T01:00:01.250Z";
   const submittedAt = "2026-11-29T01:00:08.500Z";
-  const fix = { rating: 9 };
+  const fix = { what: "0.3 s earlier" };
 
   assert.match(applyChange(n, { fix }, submittedAt).why, /claim this note first/);
   assert.equal(n.fixes, undefined);
@@ -24,14 +24,11 @@ test("claim starts one clock, and a submitted fix keeps only that attempt's elap
   assert.match(applyChange(n, { claim: true }, submittedAt).why, /already being fixed/);
   assert.equal(n.claimedAt, startedAt);
   assert.deepEqual(applyChange(n, { fix }, submittedAt), { ok: true });
-  assert.equal(noteState(n), "check");
+  assert.equal(noteState(n), "done");
   assert.equal(n.claimedAt, undefined);
   assert.deepEqual(n.fixes[0].work, { startedAt, elapsedMs: 7250 });
   assert.deepEqual(noteThread(n).at(-1).work, n.fixes[0].work);
-  assert.deepEqual(
-    applyChange(n, { review: { fixAt: submittedAt, rating: 5 } }, "2026-11-29T01:01:00.000Z"),
-    { ok: true },
-  );
+  assert.deepEqual(applyChange(n, { again: "later" }, "2026-11-29T01:01:00.000Z"), { ok: true });
   assert.equal(noteState(n), "open");
   assert.deepEqual(n.fixes[0].work, { startedAt, elapsedMs: 7250 });
 });
@@ -64,41 +61,29 @@ test("a fix prepared under an earlier claim cannot finish a restarted attempt", 
   assert.deepEqual(applyChange(n, { claim: true }, restarted), { ok: true });
 
   assert.match(
-    applyChange(n, { fix: { rating: 9, claimedAt: original } }, submitted).why,
+    applyChange(n, { fix: { claimedAt: original } }, submitted).why,
     /claim changed/,
   );
   assert.equal(n.claimedAt, restarted);
   assert.equal(n.fixes, undefined);
 
-  assert.deepEqual(applyChange(n, { fix: { rating: 9, claimedAt: restarted } }, submitted), {
+  assert.deepEqual(applyChange(n, { fix: { claimedAt: restarted } }, submitted), {
     ok: true,
   });
   assert.deepEqual(n.fixes[0].work, { startedAt: restarted, elapsedMs: 5000 });
   assert.equal(n.fixes[0].claimedAt, undefined);
 });
 
-test("a fix from the AI waits for the creator's check, and only the check closes it", () => {
+test("a fix from the AI closes the note", () => {
   const n = note();
-  assert.equal(noteState(n), "open");
-  assert.deepEqual(submitFix(n, { rating: 7 }, "t1"), { ok: true });
-  assert.equal(noteState(n), "check");
-  assert.equal(n.done, true, "scripts that only know done leave it alone while it waits");
-  assert.deepEqual(applyChange(n, { approve: true }, "t2"), { ok: true });
+  assert.deepEqual(submitFix(n, { what: "moved it" }, "t1"), { ok: true });
   assert.equal(noteState(n), "done");
-  assert.equal(n.approved, "t2");
+  assert.equal(n.done, true);
 });
 
-test("approving a note nobody has answered yet is refused with the reason", () => {
-  const n = note();
-  const r = applyChange(n, { approve: true }, "t1");
-  assert.equal(r.ok, false);
-  assert.match(r.why, /nothing to approve/);
-  assert.equal(noteState(n), "open");
-});
-
-test("reference cues stay outside the repair and approval workflow", () => {
+test("reference cues stay outside the repair workflow", () => {
   const n = note({ purpose: "reference" });
-  for (const change of [{ claim: true }, { fix: { rating: 9 } }, { done: true }]) {
+  for (const change of [{ claim: true }, { fix: {} }, { options: { options: [] } }, { done: true }]) {
     const result = applyChange(n, change, "t1");
     assert.equal(result.ok, false);
     assert.match(result.why, /reference cue/);
@@ -107,67 +92,9 @@ test("reference cues stay outside the repair and approval workflow", () => {
   assert.equal(n.fixes, undefined);
 });
 
-test("eight reopens a fix with the creator's feedback, nine closes the next fix", () => {
-  const n = note();
-  submitFix(n, { rating: 7 }, "t1");
-  assert.deepEqual(
-    applyChange(
-      n,
-      {
-        review: {
-          fixAt: "t1",
-          rating: 8,
-          template: "transition-timing",
-          text: "  Cut one frame later. ",
-        },
-      },
-      "t2",
-    ),
-    { ok: true },
-  );
-  assert.equal(noteState(n), "open");
-  assert.equal(n.done, false);
-  assert.deepEqual(n.fixes[0].review, {
-    rating: 8,
-    template: "transition-timing",
-    text: "Cut one frame later.",
-    at: "t2",
-  });
-  assert.deepEqual(noteThread(n).at(-1), {
-    by: "creator",
-    text: "Review: 8/10. Fix the transition timing. Cut one frame later.",
-    at: "t2",
-  });
-
-  submitFix(n, { rating: 9 }, "t3");
-  assert.deepEqual(applyChange(n, { review: { fixAt: "t3", rating: 9 } }, "t4"), { ok: true });
-  assert.equal(noteState(n), "done");
-  assert.equal(n.approved, "t4");
-  assert.deepEqual(n.fixes[1].review, { rating: 9, at: "t4" });
-  assert.equal(n.asks.length, 1);
-});
-
-test("a score never mutates a different fix or an AI question", () => {
-  const n = note();
-  submitFix(n, { rating: 7 }, "t1");
-  applyChange(n, { again: "try a different cut" }, "t2");
-  submitFix(n, { rating: 9 }, "t3");
-  assert.match(applyChange(n, { review: { fixAt: "t1", rating: 10 } }, "t3").why, /changed/);
-  assert.equal(noteState(n), "check");
-  assert.equal(
-    n.fixes.some((fix) => fix.review),
-    false,
-  );
-  applyChange(n, { again: "check the sound of that door" }, "t4");
-  applyChange(n, { fix: { what: "the iron door?", ask: true } }, "t5");
-  assert.match(applyChange(n, { review: { fixAt: "t5", rating: 10 } }, "t6").why, /question/);
-  assert.equal(noteState(n), "check");
-  assert.equal(n.fixes[2].review, undefined);
-});
-
 test("needs work: the creator's words join the thread and the note is the AI's again, its first words kept", () => {
   const n = note();
-  submitFix(n, { what: "slam 0.3 s earlier", rating: 7 }, "t1");
+  submitFix(n, { what: "slam 0.3 s earlier" }, "t1");
   applyChange(n, { again: "better, still a hair late" }, "t2");
   assert.equal(noteState(n), "open");
   assert.equal(n.done, false);
@@ -182,49 +109,122 @@ test("needs work: the creator's words join the thread and the note is the AI's a
   );
 });
 
-test("a question from the AI waits for the creator's answer, which cannot be an approval", () => {
+test("a question from the AI waits for the creator's answer", () => {
   const n = note();
   applyChange(n, { fix: { what: "the iron door or the wooden one?", ask: true } }, "t1");
   assert.equal(noteState(n), "check");
-  assert.equal(applyChange(n, { approve: true }, "t2").ok, false);
   applyChange(n, { again: "the iron one" }, "t3");
   assert.equal(noteState(n), "open");
 });
 
-test("done again replaces a pending fix, but never an unanswered question", () => {
+test("the fix handed in last can be changed, and nothing else answers a done note or an open question", () => {
   const n = note();
-  submitFix(n, { what: "first try", rating: 6 }, "t1");
-  assert.deepEqual(applyChange(n, { fix: { what: "second try", rating: 9 } }, "t2"), { ok: true });
-  assert.equal(noteState(n), "check");
-  assert.deepEqual(
-    n.fixes.map((fix) => [fix.what, fix.at]),
-    [
-      ["first try", "t1"],
-      ["second try", "t2"],
-    ],
-  );
-  assert.deepEqual(applyChange(n, { fix: { amend: true, what: "as it is now" } }, "t2b"), {
+  submitFix(n, { what: "first try", after: "a.png" }, "t1");
+  assert.match(applyChange(n, { fix: { what: "second try" } }, "t2").why, /note is done/);
+  assert.match(applyChange(n, { fix: { what: "which door?", ask: true } }, "t2").why, /is done/);
+  assert.deepEqual(applyChange(n, { fix: { amend: true, what: "as it is now" } }, "t2"), {
     ok: true,
   });
-  assert.deepEqual([n.fixes.at(-1).what, n.fixes.at(-1).rating], ["as it is now", 9]);
-  assert.match(
-    applyChange(n, { review: { fixAt: "t2", rating: 10 } }, "t3").why,
-    /this fix changed/,
-  );
-  const stale = applyChange(n, { review: { fixAt: "t1", rating: 10 } }, "t3");
-  assert.match(stale.why, /this fix changed/);
-  assert.match(applyChange(n, { fix: { what: "which door?", ask: true } }, "t4").why, /waits for/);
+  assert.equal(noteState(n), "done");
+  assert.deepEqual([n.fixes.at(-1).what, n.fixes.at(-1).after], ["as it is now", "a.png"]);
 
   const asked = note();
   applyChange(asked, { claim: true }, "2026-11-29T01:00:00.000Z");
   applyChange(asked, { fix: { what: "which door?", ask: true } }, "t1");
-  assert.match(applyChange(asked, { fix: { rating: 9 } }, "t2").why, /your question/);
+  assert.match(applyChange(asked, { fix: {} }, "t2").why, /your question/);
   assert.equal(asked.fixes.length, 1);
+});
+
+const twoOptions = (extra = {}) => ({
+  options: {
+    options: [
+      { name: "Noon", picture: "notes/img/a_o0_1.webp", make: "sun 0.9", did: "sun up to 0.9" },
+      { name: "Dusk", picture: "notes/img/a_o0_2.webp", ...extra },
+    ],
+  },
+});
+
+test("a note that wants options takes no fix before the creator picked one", () => {
+  const n = note({ wantsOptions: 2 });
+  assert.match(submitFix(n, {}, "t1").why, /bun run options/);
+  assert.deepEqual(applyChange(n, twoOptions(), "t2"), { ok: true });
+  assert.equal(noteState(n), "check");
+  assert.equal(n.done, true, "scripts that only know done leave it alone while it waits");
+  assert.match(applyChange(n, { fix: {} }, "t3").why, /choose from your options/);
+
+  assert.deepEqual(applyChange(n, { pick: { round: "t2", picked: [2], text: "darker" } }, "t4"), {
+    ok: true,
+  });
+  assert.equal(noteState(n), "open");
+  assert.equal(n.wantsOptions, undefined);
+  assert.equal(noteThread(n).at(-1).text, "Picked 2 (Dusk): darker");
+  assert.deepEqual(submitFix(n, {}, "t5"), { ok: true });
+});
+
+test("keeping the option that is already in the film ends the note with its picture as the after", () => {
+  const n = note({ wantsOptions: 2 });
+  applyChange(n, twoOptions(), "t1");
+  applyChange(n, { pick: { round: "t1", picked: [1] } }, "t2");
+  assert.equal(noteState(n), "done");
+  assert.equal(n.wantsOptions, undefined);
+  const { what, after } = n.fixes.at(-1);
+  assert.deepEqual({ what, after }, { what: "sun up to 0.9", after: "notes/img/a_o0_1.webp" });
+
+  applyChange(n, { pick: { round: "t1", picked: [2] } }, "t3");
+  assert.equal(noteState(n), "open");
+  applyChange(n, { pick: { round: "t1", picked: [1] } }, "t4");
+  assert.equal(noteState(n), "open", "the film may hold option 2 by now");
+});
+
+test("the first option with a wish, or together with another, is work for the AI", () => {
+  for (const pick of [{ picked: [1], text: "a bit darker" }, { picked: [1, 2] }]) {
+    const n = note();
+    applyChange(n, twoOptions(), "t1");
+    applyChange(n, { pick: { round: "t1", ...pick } }, "t2");
+    assert.equal(noteState(n), "open");
+  }
+});
+
+test("only the first option is in the film, and says what was changed for it", () => {
+  const { options } = twoOptions().options;
+  const { did: _did, ...unbuilt } = options[0];
+  const send = (list) => applyChange(note(), { options: { options: list } }, "t1").why;
+  assert.match(send([unbuilt, options[1]]), /build it into the film first/);
+  assert.match(send([options[0], options[0]]), /option 2 has a did/);
+});
+
+test("none of the options sends the AI for others, and a choice among replaced ones is refused", () => {
+  const n = note();
+  applyChange(n, twoOptions(), "t1");
+  applyChange(n, { pick: { round: "t1", picked: [] } }, "t2");
+  assert.equal(n.wantsOptions, 0);
+  assert.equal(noteThread(n).at(-1).text, "None of these, try again.");
+  applyChange(n, twoOptions(), "t3");
+  for (const [pick, why] of [
+    [{ round: "t1", picked: [1] }, /new options/],
+    [{ round: "t3", picked: [3] }, /from 1 to 2/],
+    [{ round: "t3", picked: [1, 1] }, /once/],
+  ])
+    assert.match(applyChange(n, { pick }, "t4").why, why);
+  assert.equal(noteState(n), "check");
+});
+
+test("options without a name or alone are refused, and leave the note as it was", () => {
+  const n = note();
+  assert.match(applyChange(n, twoOptions({ name: " " }), "t1").why, /option 2 needs its name/);
+  const [only] = twoOptions().options.options;
+  assert.match(applyChange(n, { options: { options: [only] } }, "t1").why, /2 to 20/);
+  assert.deepEqual(n, note());
+});
+
+test("a fix that waited for a score, from when there were scores, is done", () => {
+  const fixes = [{ what: "moved it", at: "t1", rating: 8 }];
+  assert.equal(noteState(note({ state: "check", done: true, fixes })), "done");
 });
 
 test("a note the creator closed takes no answer from the AI until they reopen it", () => {
   const n = note({ done: true, fixes: [{ what: "slam 0.3 s earlier", at: "t0" }] });
-  const r = applyChange(n, { fix: { rating: 8 } }, "t1");
+  const r = applyChange(n, { fix: {} }, "t1");
   assert.equal(r.ok, false);
   assert.match(r.why, /done/);
   assert.equal(n.fixes.length, 1);
@@ -235,7 +235,7 @@ test("a note the creator closed takes no answer from the AI until they reopen it
   );
   assert.equal(n.fixes.length, 1);
   applyChange(n, { done: false }, "t3");
-  assert.equal(submitFix(n, { rating: 8 }, "t4").ok, true);
+  assert.equal(submitFix(n, {}, "t4").ok, true);
 });
 
 test("notes written before states keep their meaning", () => {
@@ -273,7 +273,7 @@ test("fix.cam keeps 0.1..179 fov and +/-pi roll and drops out-of-range values", 
   assert.deepEqual(
     submitFix(
       n,
-      { rating: 8, cam: { p: [0, 1, 2], l: [0, 1, 0], fov: 8.6, roll: 1.5 } },
+      { cam: { p: [0, 1, 2], l: [0, 1, 0], fov: 8.6, roll: 1.5 } },
       "t1",
     ),
     { ok: true },
@@ -283,7 +283,7 @@ test("fix.cam keeps 0.1..179 fov and +/-pi roll and drops out-of-range values", 
   const outOfRange = note({ id: "b" });
   submitFix(
     outOfRange,
-    { rating: 8, cam: { p: [0, 1, 2], l: [0, 1, 0], fov: 0.05, roll: 3.5 } },
+    { cam: { p: [0, 1, 2], l: [0, 1, 0], fov: 0.05, roll: 3.5 } },
     "t1",
   );
   assert.deepEqual(outOfRange.fixes[0].cam, { p: [0, 1, 2], l: [0, 1, 0] });

@@ -127,7 +127,7 @@ function TimelinePillButton({
     p.state === "check"
       ? asking
         ? "AI asks"
-        : "To check"
+        : "Choose"
       : p.state === "done"
         ? "Done"
         : needsWork
@@ -224,8 +224,7 @@ function TimelinePickedCard({
 }) {
   const { n, t, state } = picked;
   const lit = useLit(`note:${n.id}`);
-  const fix = n.fixes?.at(-1);
-  const asking = state === "check" && !!fix?.ask;
+  const asking = isNoteAsking(n, state);
   const needsWork = isCreatorNeedsWork(n, state);
   const shot = noteShotTitle(n.shot, n.shotName);
   const replying = replyId === n.id;
@@ -531,7 +530,7 @@ function CalendarDayCell({
       aria-pressed={isSelected}
       aria-label={
         breakdown
-          ? `${dayLabel}: ${breakdown.check} to check, ${breakdown.asking} AI asks, ${breakdown.fixing} fixing, ${breakdown.open} to fix, ${breakdown.done} done`
+          ? `${dayLabel}: ${breakdown.check} to choose, ${breakdown.asking} AI asks, ${breakdown.fixing} fixing, ${breakdown.open} to fix, ${breakdown.done} done`
           : `${dayLabel}: 0 notes`
       }
       onClick={onPick}
@@ -562,7 +561,7 @@ function CalendarDayCell({
             breakdown.check > 0 && {
               key: "check",
               n: breakdown.check,
-              label: "To check",
+              label: "Choose",
               cls: "text-warn-text",
             },
             breakdown.asking > 0 && {
@@ -660,8 +659,7 @@ function CalendarDayNoteCard({
 }) {
   const { n, t, state } = item;
   const lit = useLit(`note:${n.id}`);
-  const fix = n.fixes?.at(-1);
-  const asking = state === "check" && !!fix?.ask;
+  const asking = isNoteAsking(n, state);
   const needsWork = isCreatorNeedsWork(n, state);
   const shot = noteShotTitle(n.shot, n.shotName);
 
@@ -904,8 +902,7 @@ function FeedCard({
   const showThumb = !!media.thumb && failedThumb !== media.thumb;
   const shot = noteShotTitle(n.shot, n.shotName);
   const lit = useLit(`note:${n.id}`);
-  const fix = n.fixes?.at(-1);
-  const asking = state === "check" && !!fix?.ask;
+  const asking = isNoteAsking(n, state);
   const needsWork = isCreatorNeedsWork(n, state);
   const thread = useMemo(() => noteThread(n, { rewordings: true }), [n]);
   const replies = thread.slice(1);
@@ -1019,15 +1016,13 @@ function FeedCard({
               const stampLabel = showDate ? (msgTime ? `${msgDate} ${msgTime}` : msgDate) : msgTime;
               const isReword = "reworded" in m && m.reworded;
               const isLatestAi = m.by === "ai" && idx === lastAiIdx;
-              const isAsk = isLatestAi && state === "check" && !!m.ask;
+              const isAsk = isLatestAi && isNoteAsking(n, state);
               const rowCls = isReword
                 ? "text-foreground/65 px-1 py-0.5"
                 : m.by === "creator"
                   ? "bg-surface-subtle border border-hairline-subtle rounded-md px-2 py-1"
                   : isAsk
                     ? "bg-ai/[0.08] border border-ai/25 rounded-md px-2 py-1.5"
-                    : isLatestAi && state === "check"
-                      ? "bg-warn/[0.07] border border-warn/25 rounded-md px-2 py-1.5"
                       : isLatestAi && state === "done"
                         ? "bg-ok/[0.06] border border-ok/20 rounded-md px-2 py-1.5"
                         : "bg-surface-subtle/60 border border-hairline-subtle rounded-md px-2 py-1 text-label";
@@ -1035,10 +1030,8 @@ function FeedCard({
                 ? "Previous wording"
                 : m.by === "creator"
                   ? "You"
-                  : isLatestAi && state === "check"
-                    ? m.ask
-                      ? "AI asks"
-                      : "AI says fixed"
+                  : isAsk
+                    ? "AI asks"
                     : isLatestAi && state === "done"
                       ? "AI fixed"
                       : m.ask
@@ -1051,8 +1044,6 @@ function FeedCard({
                       className={cn(
                         isAsk
                           ? "text-ai-text"
-                          : isLatestAi && state === "check"
-                            ? "text-warn-text"
                             : isLatestAi && state === "done"
                               ? "text-ok-text"
                               : isReword
@@ -1335,7 +1326,7 @@ export function NoteChartView({
   const kpis = [
     {
       id: "status:check",
-      label: "To check",
+      label: "Choose",
       count: readyCheckCount,
       dot: "bg-warn",
       text: "text-warn-text",

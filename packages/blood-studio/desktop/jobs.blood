@@ -207,7 +207,11 @@ pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: 
                 let wav = converted(file, dir, turn)
                 post(replies, .Converted { uid, wav })
             }
-            .LoadFilms => tell(replies, read_films(base))
+            .LoadFilms => {
+                tell(replies, read_films(base))
+                // Without an answer the buttons for links stay away.
+                if (try read_links(base)) is .Ok(links) { tell(replies, .Links { links }) }
+            }
             .SetFolder { path, remove } => tell(replies, set_folder(base, path, remove))
             .Download { address, name, dir } => post(replies, .Stored { file: try download(base, address, name, dir) })
             .ReadRoom { film, turn } => post(replies, .Room { turn, news: read_room(base, film) })

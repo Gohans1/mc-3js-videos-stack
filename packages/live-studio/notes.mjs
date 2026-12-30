@@ -16,7 +16,15 @@ import {
 import { NOTE_TYPES, noteTypes, REF_TEMPLATE_LABELS } from "./src/note-feedback.ts";
 import { noteLessonFormat, toLearn } from "./src/note-format.mjs";
 import { lastAiRating, lastReview } from "./src/note-review.ts";
-import { noteState, noteThread, STATES, wholeNote } from "./src/note-state.mjs";
+import {
+  isChoosing,
+  lastRound,
+  noteState,
+  noteThread,
+  STATES,
+  wantedOptions,
+  wholeNote,
+} from "./src/note-state.mjs";
 import { formatNoteWorkTime } from "./src/note-work.ts";
 import { waitForNotes } from "./src/notes-wait.mjs";
 import {
@@ -80,6 +88,7 @@ const matchesGrep = (n, needle) => {
 };
 const isOpen = (n) => noteState(n) === "open";
 const isToFix = (n) => n.purpose !== "reference" && isOpen(n);
+const wantsOptions = (n) => wantedOptions(n) !== undefined && (isOpen(n) || isFixing(n));
 const isFixing = (n) => noteState(n) === "fixing";
 const isBack = (n) => isOpen(n) && Boolean(n.fixes?.length);
 const backKind = (n, thread = noteThread(n, { rewordings: true })) => {
@@ -134,7 +143,14 @@ const listEntry = (n) => {
     const elapsedMs = activeNoteWorkElapsedMs(n, reportAt);
     tags.push(elapsedMs === undefined ? "fixing" : `fixing · ${formatNoteWorkTime(elapsedMs)}`);
   } else if (state !== "open")
-    tags.push(state === "check" ? "waits for the creator's check" : "done");
+    tags.push(
+      state === "done"
+        ? "done"
+        : isChoosing(n)
+          ? `waits for the creator's choice among ${lastRound(n).options.length} options`
+          : "waits for the creator's answer",
+    );
+  if (wantsOptions(n)) tags.push(`wants ${wantedOptions(n) || "several"} options to choose from`);
   const number = n.n == null ? "" : `#${n.n} `;
   const time = n.time ?? `${n.t}s`;
   const shot = n.shot == null ? "" : ` shot ${n.shot}`;
@@ -178,14 +194,14 @@ const HELP = `The creator's notes from the studio, for the AI about to act on th
   --type TYPE                   ${NOTE_TYPES.slice(0, 6).join(", ")},
                                 ${NOTE_TYPES.slice(6).join(", ")}; repeat to require all selected topics
   --rating SCORE                exact original feedback rating or reference priority (integer 1–10)
-  --ai-rating SCORE             exact latest AI self-rating (integer 0–10)
+  --ai-rating SCORE             exact AI self-rating of an older note (integer 0–10)
   --purpose feedback|reference  repair feedback or reference focus
   --ref-template NAME           reference template (${Object.keys(REF_TEMPLATE_LABELS).join(", ")})
   --video PATH                  exact recorded video path, as shown in JSON compareVideo.path
-  --review-rating SCORE         exact score of the most recently rated fix (integer 1–10)
+  --review-rating SCORE         exact creator's score of an older note (integer 1–10)
   --ref-direction more|less|none  closer to ref, further from ref, or unset
   --key-action yes|no           filter narration timing markers
-  --state open|fixing|check|done  to claim, being fixed (alias: claimed; includes elapsed time), waiting for review, or approved
+  --state open|fixing|check|done  to claim, being fixed (alias: claimed; includes elapsed time), waiting for the creator's choice or answer, or done
   --grep TEXT                   case-insensitive search across note text, replies/asks/fixes, id, and tags
   --from TIME / --to TIME      inclusive recorded playback bounds (seconds or mm:ss)
   --near TIME [--within SEC]    within SEC seconds of recorded playback TIME (default ±${DEFAULT_WITHIN}s)
@@ -194,8 +210,8 @@ const HELP = `The creator's notes from the studio, for the AI about to act on th
                                 back puts reopened notes first
   --page N                      page number (default 1)
   --limit N                     notes per page (1–${MAX_LIMIT}, default ${DEFAULT_LIMIT})
-  --wait MINUTES                block until the creator writes a note or reopens one (a fix scored low), then name
-                                them; gives up after MINUTES (at most ${MAX_WAIT_MINUTES}). Run it in the background after handing over a
+  --wait MINUTES                block until the creator writes a note or gives one back (reopened, answered, or
+                                options picked), then name them; gives up after MINUTES (at most ${MAX_WAIT_MINUTES}). Run it in the background after handing over a
                                 draft, so new notes reach you without the creator typing "note"
   --deleted                     list recoverable deleted notes (restore with bun run note restore ID)
   --json                        return notes, total and page metadata without lesson lookup
@@ -205,6 +221,7 @@ const HELP = `The creator's notes from the studio, for the AI about to act on th
 For Reference focus, higher priority means closer matching. At 10/10, match the marked detail as faithfully as possible.
 Lessons > AI Inspector previews the shared inputs/output without API calls; Run Jev is a manual opt-in.
 Save writes notes/lessons-config.json (prompts, selection, output and CLI enable switch); matching results are cached.
+A note may want pictures to choose from before any fix: send them with bun run options ID <list.json> (see bun run options --help).
 Claim before working: bun run note claim ID. Submit the fix with bun run note done (see bun run note --help).`;
 const fail = (message) => {
   console.error(`${message} (--help for more)`);
@@ -368,12 +385,21 @@ if (!existsSync(join(ROOT, "notes/notes.jsonl"))) needFilm(ROOT);
 if (wait !== undefined) {
   const fresh = await waitForNotes(() => readNoteRows(ROOT).filter(wholeNote), { minutes: wait });
   const numbers = noteNumbers(ROOT);
+  const named = (list) =>
+    list
+      .map((n) => `#${numbers.get(n.id)?.n ?? n.id} "${String(n.text).trim().slice(0, 60)}"`)
+      .join("; ");
+  const kept = fresh.filter((n) => noteState(n) === "done");
+  const toDo = fresh.filter((n) => noteState(n) !== "done");
+  if (kept.length)
+    console.log(`the creator kept option 1, so nothing is left to do: ${named(kept)}`);
+  if (toDo.length)
+    console.log(`${toDo.length} note${toDo.length > 1 ? "s" : ""} to answer: ${named(toDo)}`);
+  if (!fresh.length) console.log(`no new or reopened note in ${wait} min`);
   console.log(
-    fresh.length
-      ? `${fresh.length} note${fresh.length > 1 ? "s" : ""} to answer: ${fresh.map((n) => `#${numbers.get(n.id)?.n ?? n.id} "${String(n.text).trim().slice(0, 60)}"`).join("; ")}
-next: bun run notes --state open`
-      : `no new or reopened note in ${wait} min
-next: bun run notes --wait ${wait} waits again`,
+    toDo.length
+      ? "next: bun run notes --state open"
+      : `next: bun run notes --wait ${wait} waits ${fresh.length ? "for more" : "again"}`,
   );
   process.exit(0);
 }
@@ -599,7 +625,7 @@ if (ids.length || shot !== undefined) {
     learn = shown.find(toLearn);
   const hasCheck = shown.some((n) => noteState(n) === "check");
   const afterTheFix = async (note) => {
-    const done = `bun run note done ${note.id} --rating <0-10>`;
+    const done = `bun run note done ${note.id}`;
     const { noteMoment } = await import("../../scripts/at.ts");
     const { spanAround } = await import("./src/draft-after.mjs");
     let second, span;
@@ -622,7 +648,9 @@ if (ids.length || shot !== undefined) {
     console.log(
       todo
         ? isFixing(todo)
-          ? `\nnext: bun run at ${todo.id} locates the feedback. After the fix, ${await afterTheFix(todo)}.`
+          ? wantsOptions(todo)
+            ? `\nnext: make the pictures (bun run at ${todo.id} locates the feedback), then bun run options ${todo.id} <list.json>. Option 1 is the one you would take: build it into the film first.`
+            : `\nnext: bun run at ${todo.id} locates the feedback. After the fix, ${await afterTheFix(todo)}.`
           : `\nnext: bun run note claim ${todo.id} before working. bun run at ${todo.id} locates the feedback.`
         : learn
           ? `\nnext: keep the rule as said above, then bun run note learned ${learn.id} "the rule, where"`

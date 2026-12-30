@@ -1,3 +1,4 @@
+import { isChoosing, type NoteRound } from "./note-state.mjs";
 import type { NoteWork } from "./note-work";
 
 export type NoteState = "open" | "fixing" | "check" | "done";
@@ -12,6 +13,8 @@ interface ThreadFix {
 }
 
 interface ThreadSource<Fix extends ThreadFix> {
+  state?: NoteState;
+  rounds?: NoteRound[];
   fixes?: readonly Fix[];
   asks?: readonly { text: string; at?: string }[];
   edits?: readonly { was: string; at?: string }[];
@@ -52,7 +55,7 @@ export const summarizeNoteThread = <Fix extends ThreadFix>(
     (!lastFix || (lastAsk.at ?? "") >= (lastFix.at ?? ""))
   ) {
     activeAsk = lastAsk;
-  } else activeFix = lastFix;
+  } else if (!isChoosing(note)) activeFix = lastFix;
 
   const prior: NotePriorEntry[] = [
     ...fixes

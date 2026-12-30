@@ -54,7 +54,7 @@ test "a dead server locks writing, says since when, and keeps every word" {
     let _ = d.line.missed(101_010)
     assert !d.can_write() && !d.can_edit("a")
     let .Some(notice) = d.notice() else { assert false; return }
-    assert notice.title.starts_with("Not connected") && notice.detail.starts_with("Since 00:01")
+    assert notice.title.starts_with("Not connected") && notice.detail.starts_with("What you wrote is kept. Since 00:01")
     // The letter that was on its way when it locked.
     d.write("a", "", "an hour of n")
     assert d.text("a") == .Some("an hour of n") && d.stored("a").is_some()

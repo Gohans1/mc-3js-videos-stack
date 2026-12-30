@@ -246,6 +246,7 @@ pub fn room(id: str, dir: str, memory: std.sync.Shared<std.sync.Mutex<films.Memo
             stale
             reference: if exact && notes.is_video(reference) { reference } else { "" }
             ours_start: if exact && ours_start >= 0.0 { .Some(ours_start) } else { .None }
+            has_light: files.is_file(light_file(dir, f.path, "${f.size}-${modified_ms(f.made)}"))
             sound: if exact && (sound == "ours" || sound == "ref" || sound == "none") { sound } else { "" }
         })
     }

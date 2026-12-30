@@ -76,7 +76,6 @@ const PREFS = {
   meter: flag("audioMeter", true),
   aiActivity: flag("aiActivity", true),
   noteNotify: flag("noteNotify", true),
-  showReviewPins: flag("showReviewPins", false),
   activityChime: flag("activityChime", true),
   autoConnectEase: flag("autoConnectEase", true),
   manualConfirm: flag("manualConfirm", true),

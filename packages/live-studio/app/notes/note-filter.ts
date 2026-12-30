@@ -1,12 +1,10 @@
 import { type NoteFeedback, type NoteType, noteTypes } from "../../src/note-feedback";
 import { lastAiRating, lastReview } from "../../src/note-review";
-import { noteState } from "../../src/note-state.mjs";
-import type { NoteState, NoteStatusFilter } from "./slice";
+import { isAsking, type NoteStanding, noteState } from "../../src/note-state.mjs";
+import type { NoteStatusFilter } from "./slice";
 
-interface NoteMetadata extends NoteFeedback {
+interface NoteMetadata extends NoteFeedback, NoteStanding {
   fixes?: { rating?: number; ask?: boolean; review?: { rating: number } }[];
-  state?: NoteState;
-  done?: boolean;
   t?: number;
   at?: string;
   compareVideo?: { path: string; category?: string };
@@ -40,8 +38,6 @@ export const noteVideoOptions = (notes: readonly NoteMetadata[]) =>
 
 export const notePurpose = (note: NoteMetadata) =>
   note.purpose === "reference" ? "reference" : "feedback";
-
-const metadataState = (note: NoteMetadata) => noteState({ state: note.state, done: note.done });
 
 export const matchesNoteMetadata = (note: NoteMetadata, filters: NoteMetadataFilter): boolean => {
   if (filters.purpose && notePurpose(note) !== filters.purpose) return false;
@@ -80,24 +76,20 @@ export const metadataFilterCount = (filter: NoteMetadataFilter) =>
       key !== "topics" && key !== "within" && key !== "order" && value !== undefined,
   ).length;
 
-export const awaitingNoteReview = (note: NoteMetadata) =>
-  metadataState(note) === "check" && Boolean(note.fixes?.length && !note.fixes.at(-1)?.ask);
-
 export const matchesOverlayStatus = (
   note: NoteMetadata,
   status: NoteStatusFilter,
 ) => {
   if (status === "all") return true;
   if (status === "open" && notePurpose(note) === "reference") return false;
-  const state = metadataState(note);
-  const asks = state === "check" && Boolean(note.fixes?.at(-1)?.ask);
-  return status === "asking" ? asks : status === state && !asks;
+  const asks = isAsking(note);
+  return status === "asking" ? asks : status === noteState(note) && !asks;
 };
 
 export const noteMatchesOverlayVideo = (note: NoteMetadata, path?: string | null) => {
   const recordedPath = note.compareVideo?.path;
   if (recordedPath) return recordedPath === path;
-  return !path || (notePurpose(note) === "feedback" && !awaitingNoteReview(note));
+  return !path || notePurpose(note) === "feedback";
 };
 
 export const NOTE_TOPIC_COLORS: Record<NoteType, string> = {

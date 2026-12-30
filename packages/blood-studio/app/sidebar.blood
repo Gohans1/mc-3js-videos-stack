@@ -83,7 +83,7 @@ pub fn sidebar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: 
         })
         v.scroll("folders", ui.Box { h: .Fill, gap: 1.0, pad: insets(SIDE_PAD, 0.0, SIDE_PAD, 20.0) }, |mut v| {
             let waiting: u64 = 0
-            for film in s.films.list { waiting += film.check + film.asking }
+            for film in s.films.list { waiting += film.waiting }
             list_row(s, mut v, look, h, "films", "▶", "Films", waiting, .Films)
             let all: u64 = 0
             for i in 0..s.folders.len() { if s.folders[i].depth == 0 { all += s.folders[i].count } }

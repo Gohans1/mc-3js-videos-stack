@@ -1,4 +1,4 @@
-/// The note being written: words, a pin, marks, pictures and choices.
+/// The note being written: words, a pin, marks, pictures, and the wish for options.
 namespace room
 
 pub const MOST_PICTURES: u64 = 6
@@ -13,6 +13,10 @@ pub enum Mode {
     Edit
 }
 
+/// Whether the note asks for options to choose from. A slash in the words does, until somebody says no.
+@derive(Copy, Eq, std.Show)
+pub enum Asks { BySlash, Yes, No }
+
 @derive(Eq)
 pub struct Writer {
     pub mode: room.Mode = .Closed
@@ -26,7 +30,9 @@ pub struct Writer {
     pub pin: Option<notes.Pin> = .None
     pub marks: Vec<ink.Mark> = []
     pub refs: Vec<str> = []
-    pub feedback: notes.Feedback = notes.Feedback {}
+    pub asks: room.Asks = .BySlash
+    /// How many options the note wanted before its words were opened.
+    pub wanted: Option<u64> = .None
     pub tool: Option<ink.Kind> = .None
     /// The video played when it was begun, and goes on once it is closed.
     pub was_playing: bool = false
@@ -35,13 +41,32 @@ pub struct Writer {
 
 pub fn Writer.is_new(w: room.Writer) -> bool { w.mode == .New || w.mode == .Saving }
 
+/// How many options it asks for, as `notes.Note.wants` says it.
+pub fn Writer.wants(w: room.Writer) -> Option<u64> {
+    let slash = notes.wish(w.words).count
+    match w.asks { .BySlash => slash, .Yes => .Some(slash ?? w.wanted ?? 0), .No => .None }
+}
+
+/// The words as the note keeps them: a slash that asked for options has done its work.
+pub fn Writer.said(w: room.Writer) -> str { if w.wants().is_some() { notes.wish(w.words).words } else { w.words.trim().clone() } }
+
+pub fn Writer.toggle_options(mut w: room.Writer) {
+    w.asks = if w.wants().is_none() { .Yes } else if notes.wish(w.words).count.is_some() || w.wanted.is_some() { .No } else { .BySlash }
+}
+
+/// New words. Once no slash is left to refuse, the next one counts again.
+pub fn Writer.write(mut w: room.Writer, words: str) {
+    w.words = words.clone()
+    if w.asks == .No && w.wanted.is_none() && notes.wish(words).count.is_none() { w.asks = .BySlash }
+}
+
 /// Whether closing it would lose anything.
 pub fn Writer.is_dirty(w: room.Writer) -> bool {
     let words = w.words.trim()
     match w.mode {
         .Closed => false
-        .Edit => !words.is_empty() && words != w.was.trim()
-        .New | .Saving => !words.is_empty() || !w.marks.is_empty() || !w.refs.is_empty() || !w.feedback.is_empty()
+        .Edit => !w.said().is_empty() && w.said() != w.was.trim() || w.wants() != w.wanted
+        .New | .Saving => !words.is_empty() || !w.marks.is_empty() || !w.refs.is_empty() || w.wants().is_some()
     }
 }
 
@@ -61,15 +86,8 @@ pub fn Writer.kept(w: room.Writer) -> str {
         out.push("pin", at.finish())
     }
     out.push("marks", js.json.array([m.json() for m in w.marks]))
-    let feedback = std.json.object()
-    let f: view notes.Feedback = w.feedback
-    feedback.push("purpose", .Str(f.purpose.clone()))
-    feedback.push("refTemplate", .Str(f.template.clone()))
-    feedback.push("refDirection", .Str(f.direction.clone()))
-    feedback.push("types", js.json.of(f.topics))
-    feedback.push("rating", js.json.of(f.rating))
-    feedback.push("keyAction", .Bool(f.key_action))
-    out.push("feedback", feedback.finish())
+    out.push("asks", .Str(match w.asks { .BySlash => "", .Yes => "yes", .No => "no" }))
+    if w.wanted is .Some(n) { out.push("wanted", js.json.of(n)) }
     std.json.encode(out.finish())
 }
 
@@ -87,7 +105,8 @@ pub fn Writer.read(kept: str) -> Option<room.Writer> {
         path: js.json.text(v, "path")
         words: js.json.text(v, "words")
         marks
-        feedback: notes.Feedback.read(js.json.get(v, "feedback"))
+        asks: match js.json.text(v, "asks") { "yes" => .Yes, "no" => .No, _ => .BySlash }
+        wanted: if js.json.number(v, "wanted") is .Some(n) && n >= 0.0 { .Some(n.to_u64()) } else { .None }
     }
     if js.json.number(pin, "x") is .Some(x) && js.json.number(pin, "y") is .Some(y) { out.pin = .Some(notes.Pin { at: ink.Point { x, y }, what: "" }) }
     .Some(out)
@@ -114,7 +133,7 @@ pub fn Room.edit(mut r: room.Room, id: str) {
     r.pause()
     r.put_aside("Note discarded")
     let n: view notes.Note = r.book.notes[i]
-    r.writer = Writer { mode: .Edit, id: n.id.clone(), was: n.text.clone(), words: n.text.clone(), t: n.t, path: r.tape.path.clone(), was_playing, resume: was_playing }
+    r.writer = Writer { mode: .Edit, id: n.id.clone(), was: n.text.clone(), words: n.text.clone(), t: n.t, path: r.tape.path.clone(), was_playing, resume: was_playing, wanted: n.wants, asks: if n.wants.is_some() { .Yes } else { .BySlash } }
     r.focus_on("note")
 }
 
@@ -230,8 +249,8 @@ pub fn Room.save(mut r: room.Room) {
         .Closed | .Saving => {}
         .Edit => r.save_edit()
         .New => {
-            if r.writer.words.trim().is_empty() && r.writer.feedback.is_empty() {
-                r.warn("Write a note or select a field", "")
+            if r.writer.said().is_empty() && r.writer.wants().is_none() {
+                r.warn("Write a note first", "")
                 return
             }
             r.writer.mode = .Saving
@@ -259,9 +278,14 @@ pub fn Room.save(mut r: room.Room) {
 priv fn Room.save_edit(mut r: room.Room) {
     let old = std.mem.replace(mut r.writer, Writer {})
     if old.is_dirty() {
-        let text = old.words.trim().clone()
+        let (text, wants) = (old.said(), old.wants())
+        if wants != old.wanted && r.book.find(old.id).is_some() {
+            let wish = std.json.object()
+            wish.push("wantsOptions", if wants is .Some(n) { js.json.of(n) } else { .Null })
+            if !r.change(old.id, wish.finish(), "") { r.writer = old; return }
+        }
         let what = std.json.object()
-        what.push("text", .Str(text.clone()))
+        what.push("text", .Str(if text.is_empty() { old.was.clone() } else { text.clone() }))
         let ok = if r.book.find(old.id).is_some() { r.change(old.id, what.finish(), "") } else {
             // It was deleted meanwhile: these words bring it back.
             let back = std.json.object()
@@ -284,8 +308,8 @@ pub fn Room.captured(mut r: room.Room, id: str, frame: str, crop: str, more: Vec
     let pin: Option<notes.Pin> = if old.pin is .Some(p) { .Some(notes.Pin { at: p.at, what: sides.at(p.at) }) } else { .None }
     let draft = notes.Draft {
         id: id.clone(), at: r.now_iso(), t: old.t
-        text: if old.words.trim().is_empty() { r.summary_of(old.feedback, sides.category) } else { old.words.clone() }
-        feedback: old.feedback.clone()
+        text: old.said()
+        wants: old.wants()
         pin
         marks: [m.on(sides) for m in old.marks]
         source: .Some(notes.Source { path: old.path.clone(), sides, start: r.tape.start, duration: r.tape.duration })
@@ -297,11 +321,4 @@ pub fn Room.captured(mut r: room.Room, id: str, frame: str, crop: str, more: Vec
     r.send(parcel)
     if frame.is_empty() { r.warn("The note is saved without a picture of the video", "") }
     if old.resume { r.play() }
-}
-
-/// The words of a note without words.
-priv fn Room.summary_of(r: room.Room, feedback: notes.Feedback, category: str) -> str {
-    let f = feedback.clone()
-    if f.is_reference(category) { f.purpose = "reference"; f.direction = "" } else { f.template = "" }
-    f.summary()
 }

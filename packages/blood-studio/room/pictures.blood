@@ -37,8 +37,21 @@ priv fn Room.address(r: room.Room, name: str) -> str { "api/films/${r.id}/pictur
 
 /// The address of the same picture for a small place; one not sent yet is what it is.
 pub fn small(address: str) -> str {
-    if address.starts_with("data:") { address.clone() } else { "${address.replace("/picture/", "/small/")}?w=320" }
+    narrowed(address, 320)
 }
+
+/// For one option among the others, on a phone's fine screen too.
+pub fn tile(address: str) -> str { narrowed(address, 480) }
+
+priv fn narrowed(address: str, w: u64) -> str {
+    if address.starts_with("data:") { address.clone() } else { "${address.replace("/picture/", "/small/")}?w=$w" }
+}
+
+/// The addresses of the pictures of options, in their order.
+pub fn Room.option_pictures(r: room.Room, round: notes.Round) -> Vec<str> { [r.address(js.path.name(o.picture)) for o in round.options] }
+
+/// So many pictures of options show on a card.
+pub const FIRST_OPTIONS: u64 = 4
 
 /// Where a picture shows; `.None` until the host knows it.
 pub fn Room.slot(r: room.Room, address: str) -> Option<u32> { r.slots.lookup(address) }
@@ -50,6 +63,15 @@ pub fn Room.name_pictures(mut r: room.Room) {
     for n in r.book.notes {
         let media = r.media(n)
         for one in [media.before.clone(), media.after.clone()] { if !one.is_empty() { wanted.push(room.small(one)) } }
+        if n.round() is .Some(round) {
+            let options = r.option_pictures(round)
+            let looks = if r.look is .Options { seen } { seen.id == n.id } else { false }
+            for i in 0..options.len() {
+                if looks || i < FIRST_OPTIONS && n.state == .Choosing { wanted.push(room.tile(options[i])) }
+                if looks { wanted.push(options[i].clone()) }
+            }
+            if looks { wanted.push(media.before.clone()) }
+        }
         if r.look is .Pictures { id, .. } && id == n.id { for one in [media.before.clone(), media.crop.clone(), media.after.clone()] { wanted.push(one.clone()) }; for one in media.refs { wanted.push(one.clone()) } }
     }
     for one in r.writer.refs { wanted.push(one.clone()) }
@@ -60,4 +82,24 @@ pub fn Room.name_pictures(mut r: room.Room) {
         fresh.push(address.clone())
     }
     if !fresh.is_empty() { r.orders.push(.Pictures { first, files: fresh }) }
+}
+
+/// Tells the host which pictures of the options may be looked at next, so that none of them comes late.
+pub fn Room.ready_pictures(mut r: room.Room) {
+    let slots: Vec<u32> = []
+    if r.look is .Options { seen } && r.book.find(seen.id) is .Some(i) && r.book.notes[i].round() is .Some(round) {
+        let options = r.option_pictures(round)
+        let wanted: Vec<str> = [r.media(r.book.notes[i]).before]
+        // Over a phone's line only those a step away.
+        let far = if r.phone { 1 } else { options.len() }
+        for away in 0..far + 1 {
+            if seen.at + away <= options.len() { wanted.push(options[seen.at + away - 1].clone()) }
+            if away > 0 && away < seen.at { wanted.push(options[seen.at - away - 1].clone()) }
+        }
+        for one in options { wanted.push(room.tile(one)) }
+        for one in wanted { if r.slot(one) is .Some(slot) { slots.push(slot) } }
+    }
+    if slots == r.ready { return }
+    r.ready = slots.clone()
+    r.orders.push(.Ready { slots })
 }

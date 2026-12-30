@@ -8,9 +8,10 @@ import {
   NOTE_TYPES,
   REF_TEMPLATE_LABELS,
 } from "./note-feedback.ts";
-import { REVIEW_TEMPLATE_LABELS } from "./note-review.ts";
+import { MOST_OPTIONS } from "./note-state.mjs";
 
 const rating = z.number().int().min(1).max(10);
+const optionCount = z.number().int().min(0).max(MOST_OPTIONS).refine((n) => n !== 1);
 const jpeg = z.string().startsWith("data:image/jpeg;base64,/9j/").nullish();
 const NoteCompareVideo = z.object({
   path: z.string().min(1).max(300).refine(isValidCompareVideoPath, "Invalid compare video path"),
@@ -37,6 +38,7 @@ export const NoteIn = z.object({
       rating: rating.optional(),
       refDirection: z.enum(["more", "less"]).optional(),
       keyAction: z.boolean().optional(),
+      wantsOptions: optionCount.optional(),
       staleBuild: z.boolean().optional(),
       compareVideo: NoteCompareVideo.optional(),
     })
@@ -70,7 +72,6 @@ export const NoteChange = z.object({
   fix: z
     .looseObject({
       what: z.string().optional(),
-      rating: z.number().int().min(0).max(10).optional(),
       ask: z.boolean().optional(),
       claimedAt: z.string().min(1).optional(),
       after: z.string().optional(),
@@ -80,15 +81,26 @@ export const NoteChange = z.object({
       cam: z.looseObject({}).optional(),
     })
     .optional(),
-  approve: z.literal(true).optional(),
-  review: z
+  options: z
     .object({
-      fixAt: z.string().min(1),
-      rating,
-      template: z.enum(Object.keys(REVIEW_TEMPLATE_LABELS)).optional(),
+      options: z.array(
+        z.object({
+          name: z.string(),
+          data: z.string(),
+          why: z.string().optional(),
+          make: z.string().optional(),
+        }),
+      ),
+    })
+    .optional(),
+  pick: z
+    .object({
+      round: z.string().min(1),
+      picked: z.array(z.number().int()),
       text: z.string().optional(),
     })
     .optional(),
+  wantsOptions: optionCount.nullable().optional(),
   again: z.string().optional(),
   remember: z.enum(["film", "all"]).nullable().optional(),
   learned: z.object({ what: z.string() }).optional(),

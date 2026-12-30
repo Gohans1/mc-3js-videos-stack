@@ -44,7 +44,7 @@ pub fn folder(repo: str, id: str) -> Option<str> needs { std.sys.Fs } {
     for c in id.chars() { if c < 32 || c == '/' || c == '\\' || c == ':' { return .None } }
     let root = "$repo/films"
     let rest = id.clone()
-    if (id.find("~2") ?? id.len()) == MARK_LEN {
+    if (try id.find("~2")).ok() == .Some(MARK_LEN) {
         let added = folders(repo)
         root = added[added.find_index({ path => mark(path) == id[..MARK_LEN] }) ?? return .None].clone()
         rest = id[MARK_LEN + 2..].clone()

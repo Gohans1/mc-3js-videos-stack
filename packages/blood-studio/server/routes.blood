@@ -24,6 +24,8 @@ const FILM_SMALL: u32 = 21
 const FILM_PICTURE: u32 = 22
 const FILM_VIDEO: u32 = 23
 const FILM_LIST: u32 = 24
+const FILM_STILL: u32 = 25
+const LINKS: u32 = 40
 
 /// Lite takes uploads of up to 24 MB.
 pub const MAX_UPLOAD: u64 = 25_165_824

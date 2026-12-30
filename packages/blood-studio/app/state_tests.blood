@@ -67,7 +67,7 @@ test "what a press shows is ready for the very next picture" {
 test "a note opens in the list, and over the video where the list is shut" {
     let wide = presses(in_a_film(WIDTH), .ShowNote("b2"))
     assert wide.films.near == "b2" && wide.room.look == .Nothing
-    assert presses(in_a_film(390.0), .ShowNote("b2")).room.look == .Review { id: "b2" }
+    assert presses(in_a_film(390.0), .ShowNote("b2")).room.look == .Card { id: "b2" }
 }
 
 test "the way back from a film leads to the films" {

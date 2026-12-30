@@ -1,0 +1,116 @@
+/// Sends pictures to a note for the creator to choose from in Blood Studio.
+namespace options
+
+const HELP: str = """
+    Send the creator pictures to choose from: on a note that asks for them (bun run notes says "wants 5 options"), or when
+    pictures ask better than words: camera angles, colours, characters, sets, light.
+      bun run options ID <list.json>   ID: the id or number bun run notes lists
+    Build the one you would take into the film first, as if it were the fix: the creator who likes it keeps it with one press
+    and the note is done. It is option 1 of the list, its picture a frame of the film as it is now. The list holds 2 to 20:
+      [ { "picture": "renders/options/noon.png", "name": "Noon", "why": "Faces read best", "did": "Sun up to 0.9, key light 5200 K" },
+        { "picture": "renders/options/dusk.png", "name": "Dusk", "make": "KEY 3200 K, sun 0.2 in src/lights.json" } ]
+      picture   .png, .jpg or .webp in the film's folder or a full path; a copy goes to notes/img, at most 1920 pixels long
+      name      two or three words
+      why       optional, one sentence for the creator: what speaks for this one
+      did       option 1 only, and it needs one: what you changed in the film, as you would tell it with note done
+      make      optional, for you: the values, pose or file that make it real; bun run notes ID gives it back with the pick
+    Let each picture answer the note its own way, at the note's second and framing unless those are the question. Open every
+    one before you send it: the creator sees them large, beside the film before.
+    The note then waits. The creator picks one or more, maybe with words, or asks for others; bun run notes --wait 60 ends
+    when they did. Kept option 1: nothing is left to do. Else put what they picked in the film in its place, then bun run
+    note done ID as for any fix. Sending again before they choose replaces what they see.
+    """
+
+/// The long side of a stored picture: what a 1080p screen shows whole.
+const LONGEST: u64 = 1920
+const QUALITY: u32 = 90
+const FIELDS: [str; 5] = ["picture", "name", "why", "did", "make"]
+
+priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+/// The options of the list as `films.change` takes them, still without their pictures.
+priv fn read_list(text: str) -> Vec<std.json.Value> fails { args.Halt } {
+    let doc = (try std.json.Value.parse(text)).ok() ?? fail stop("the list is not valid JSON (--help shows one)")
+    let .List { items } = doc else { fail stop("the list is an array: [ { \"picture\": …, \"name\": … }, … ]") }
+    for i in 0..items.len() {
+        for pair in js.json.entries(items.get(i)) {
+            if !FIELDS.any({ field => field == pair.0 }) { fail stop("option ${i + 1} has \"${pair.0}\", which means nothing here: it takes picture, name, why, did and make") }
+        }
+        if js.json.text(items.get(i), "picture").trim().is_empty() { fail stop("option ${i + 1} needs its picture") }
+    }
+    js.json.list(doc)
+}
+
+/// `side` of a picture whose long side is `long`, once that is `LONGEST`.
+priv fn shrunk(side: u32, long: u64) -> u64 { std.num.max((side.to_u64() * LONGEST + long / 2) / long, 1) }
+
+/// The picture as it is sent, no larger than anybody sees it.
+priv fn sent(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let bytes = try {
+        let whole = canvas.open(path, .Some(canvas.Color { r: 0, g: 0, b: 0 }))?
+        let long = std.num.max(whole.w, whole.h).to_u64()
+        let fits = if long <= LONGEST { whole } else { canvas.scaled(whole, shrunk(whole.w, long), shrunk(whole.h, long))? }
+        image.jpeg_encode_420(fits, QUALITY)?
+    } catch {
+        canvas.Unusable { why } => fail stop(why),
+        _ => fail stop("$path: this picture cannot be stored"),
+    }
+    let out = "data:image/jpeg;base64,"
+    out.push(std.enc.base64_str(bytes, .Standard))
+    out
+}
+
+priv fn with_pictures(dir: str, list: Vec<std.json.Value>) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let options: Vec<std.json.Value> = []
+    let seen: Map<str, u64> = Map.new()
+    for item in list {
+        let picture = sent(js.path.resolve(dir, js.json.text(item, "picture").trim()))?
+        let n = options.len() + 1
+        if seen.lookup(picture) is .Some(other) { fail stop("options $other and $n are the same picture") }
+        seen.insert(picture.clone(), n)
+        options.push(js.json.set(js.json.without(item, ["picture"]), "data", .Str(picture)))
+    }
+    let all = std.json.object()
+    all.push("options", js.json.array(options))
+    let out = std.json.object()
+    out.push("options", all.finish())
+    out.finish()
+}
+
+/// Where the creator opens the options, on the phone when there is an address for it.
+priv fn link(dir: str, id: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    let root = (try repo.root()).ok() ?? ""
+    let page = protocol.film_page(films.film_at(root, dir) ?? return "bun run studio:lite --detach prints it")
+    let base = ((try tailnet.links(protocol.PORT)).ok() ?? []).get_cloned(0) ?? "http://127.0.0.1:${protocol.PORT}"
+    "$base$page/choose/$id"
+}
+
+priv fn run(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let given = args.read(args.Rules { help: HELP, options: [], words: .Some(2) }, argv)?
+    if given.words.len() < 2 { fail args.wrong("say which note and which list: bun run options ID <list.json>") }
+    let dir = film.need(given.film) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
+    let (key, path) = (given.words[0].clone(), js.path.resolve(dir, given.words[1]))
+    try {
+        let id = films.note_id(dir, key)? ?? fail stop("no such note: $key (the ids and numbers: bun run notes)")
+        let list = read_list(files.read(path)?)?
+        films.change(dir, id, with_pictures(dir, list)?, "")?
+        "$key: sent ${list.len()} options, waits for the creator's choice\ncreator's link: ${link(dir, id)}   (does not open? bun run studio:lite --detach)\nnext: bun run notes --wait 60 in the background ends when they chose\n"
+    } catch {
+        films.Trouble.Refused { why } => fail stop(why),
+        films.Trouble.Disk { why } => fail stop(why),
+        films.Trouble.Busy => fail stop("the notes are busy; try again"),
+        std.sys.IoError { kind, path } => fail stop("$path: ${kind.message()}"),
+        std.Malformed { .. } => fail stop("$path is not UTF-8"),
+        _ => ?,
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    try {
+        std.sys.Stdio.write_out(run(std.os.args())?)?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

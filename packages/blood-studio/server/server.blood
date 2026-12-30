@@ -99,6 +99,7 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
         let watcher = fork { provide { std.sys.Env.Snapshot } { server.watch_task(config, library_state, stopping, handle) } }
         let tailnet = fork { provide { std.sys.Env.Snapshot } { server.tailnet_task(port, app_state, stopping) } }
         let rooms = fork { provide { server.FilmRoom(repo, gate, memory, making, env) } { workers.run() } }
+        let ahead = fork { server.ahead_task(repo, memory, making, env, stopping) }
         let disk = fork { alive_server.keep_trying(kept, pulse, stopping) }
         let outcome: std.Result<(), str> = try {
             provide { http.WorkerLane.FromPool(workers), server.Dashboard(app_state, library_state, pulse) } {
@@ -118,6 +119,7 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
         watcher.join_ok()
         tailnet.join_ok()
         disk.join_ok()
+        ahead.join_ok()
         outcome
     }
     if ran is .Err(message) { fail Stop { message: message.clone() } }

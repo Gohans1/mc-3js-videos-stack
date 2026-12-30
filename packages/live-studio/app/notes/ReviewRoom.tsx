@@ -41,7 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { REVIEW_TEMPLATE_LABELS } from "../../src/note-review";
-import { noteState, noteThread } from "../../src/note-state.mjs";
+import { isAsking, noteState, noteThread } from "../../src/note-state.mjs";
 import { useLit, useLitAny } from "../activity/activity";
 import { SaveStatus, Segmented } from "../components/inspector";
 import { EASE_OUT, prefersReduced } from "../components/Motion";
@@ -53,7 +53,6 @@ import { stamp } from "../core/time";
 import { noteCompareAspect } from "../picture/compare-video-model";
 import { frameSize } from "../picture/frame";
 import { Compose } from "./Compose";
-import { FixReviewForm } from "./FixReviewForm";
 import { FixScores } from "./FixScores";
 import {
   useExitedNotes,
@@ -72,8 +71,9 @@ import {
   NotePreviewTile,
   NoteStatusGlyph,
   StudioNoteTimelinePosition,
+  ChooseCallout,
 } from "./note-parts";
-import { formatShortDate, isCreatorNeedsWork, isFixAwaitingReview } from "./note-views-model";
+import { formatShortDate, isCreatorNeedsWork } from "./note-views-model";
 import {
   answerNote,
   clearNoteFilters,
@@ -86,7 +86,6 @@ import {
   originOf,
   type Placed,
   playNote,
-  rateNoteFix,
   releaseNote,
   rememberNote,
   reviewList,
@@ -104,19 +103,20 @@ const when = (at: string) => (at ? formatShortDate(at) : "");
 const noteKey = (item: Placed) => item.n.id;
 const rowKey = (row: { key: string }) => row.key;
 const lastFix = (n: Note) => n.fixes?.at(-1);
-type Kind = "fix" | "ask" | "open" | "fixing" | "done";
+type Kind = "choose" | "ask" | "open" | "fixing" | "done";
 const kindOf = (n: Note): Kind => {
   const s = noteState(n);
-  return s === "check" ? (lastFix(n)?.ask ? "ask" : "fix") : s;
+  return s === "check" ? (isAsking(n) ? "ask" : "choose") : s;
 };
-const REPLY: Record<Exclude<Kind, "fix">, { label: string; send: string }> = {
+const REPLY: Record<Kind, { label: string; send: string }> = {
+  choose: { label: "Or tell the AI in words", send: "Send to AI" },
   ask: { label: "Your answer to the AI", send: "Send to AI" },
   open: { label: "Add to this note", send: "Send to AI" },
   fixing: { label: "Add feedback and return to To fix", send: "Send to AI" },
   done: { label: "What needs work again", send: "Reopen and send" },
 };
 const TABS: { id: ReviewTab; title: string }[] = [
-  { id: "check", title: "To check" },
+  { id: "check", title: "Choose" },
   { id: "asking", title: "AI asks" },
   { id: "fixing", title: "Fixing" },
   { id: "open", title: "To fix" },
@@ -447,8 +447,7 @@ function Thread({ n }: { n: Note }) {
         {thread.map((m, i) => {
           const reworded = "reworded" in m && m.reworded;
           const isLatestAi = m.by === "ai" && i === lastAiIdx;
-          const isAskingNow = isLatestAi && state === "check" && !!m.ask;
-          const isPendingFix = isLatestAi && state === "check" && !m.ask;
+          const isAskingNow = isLatestAi && isAsking(n);
           const isApprovedFix = isLatestAi && state === "done" && !m.ask;
           return (
             <li
@@ -461,8 +460,6 @@ function Thread({ n }: { n: Note }) {
                     ? "border-hairline-subtle bg-surface-subtle"
                     : isAskingNow
                       ? "border-hairline-subtle border-s-ai/85 bg-surface-subtle border-s-2"
-                      : isPendingFix
-                        ? "border-hairline-subtle border-s-warn/80 bg-warn-card/65 border-s-2"
                         : isApprovedFix
                           ? "border-hairline-subtle border-s-ok/75 bg-surface-subtle border-s-2"
                           : "border-hairline-subtle border-s-hairline-strong bg-surface-subtle/75 border-s-2",
@@ -475,8 +472,6 @@ function Thread({ n }: { n: Note }) {
                       ? "text-foreground/65"
                       : isAskingNow
                         ? "text-ai-text"
-                        : isPendingFix
-                          ? "text-warn-text"
                           : isApprovedFix
                             ? "text-ok-text"
                             : undefined,
@@ -488,8 +483,6 @@ function Thread({ n }: { n: Note }) {
                       ? "You"
                       : isAskingNow
                         ? "AI asks"
-                        : isPendingFix
-                          ? "AI says fixed"
                           : isApprovedFix
                             ? "AI fixed"
                             : m.ask
@@ -635,30 +628,8 @@ function Detail({
       Boolean(media.crop) ||
       ((n.frames as unknown[] | undefined)?.length ?? 0) > 0;
   const aiSummary =
-    kind === "fix" ? (
-      <Alert variant="warn" role={undefined} className="mb-2 max-w-[65ch]">
-        <ClipboardCheck aria-hidden />
-        <AlertDescription size="prose" className="min-w-0 wrap-anywhere">
-          {fix?.rating === undefined ? (
-            <>
-              AI says fixed: <span className="text-foreground">{fix?.what}</span>
-            </>
-          ) : (
-            <FixScores initial={n.rating} self={fix.rating} />
-          )}
-          {fix?.work && (
-            <>
-              {" "}
-              <NoteWorkDuration work={fix.work} />
-            </>
-          )}
-          {fix?.noAfterReason && (
-            <span className="text-muted-foreground mt-0.5 block text-xs">
-              No after image: {fix.noAfterReason}
-            </span>
-          )}
-        </AlertDescription>
-      </Alert>
+    kind === "choose" ? (
+      <ChooseCallout note={n} />
     ) : kind === "ask" ? (
       <Alert variant="ai" role={undefined} className="mb-2 max-w-[65ch]">
         <MessageCircleQuestion aria-hidden />
@@ -759,7 +730,7 @@ function Detail({
             </AlertDescription>
           </Alert>
         )}
-        {hasPictures && aiSummary}
+        {(hasPictures || kind === "choose") && aiSummary}
         <Compare key={n.id} n={n} at={t} />
         <div className="mt-2">
           <Pictures n={n} open={setBig} />
@@ -781,77 +752,54 @@ function Detail({
         )}
       </div>
       <div className="bg-backdrop/90 border-hairline flex-none border-t p-2 @lg:p-2.5">
-        {kind === "fix" ? (
-          <div className="flex flex-wrap items-end gap-2">
-            {fix && isFixAwaitingReview(n, state) ? (
-              <div className="max-w-md min-w-0 flex-1">
-                <FixReviewForm
-                  key={fix.at}
-                  fixAt={fix.at}
-                  onSubmit={(review) => {
-                    if (!rateNoteFix(n, review)) return false;
-                    next();
-                    return true;
-                  }}
-                />
-              </div>
-            ) : (
-              <p className="text-muted-foreground text-xs">No submitted fix to rate.</p>
-            )}
-            <RememberMenu n={n} />
-          </div>
-        ) : (
-          <>
-            <div className="text-ui mb-1 flex flex-wrap items-center justify-between gap-x-2">
-              <label htmlFor={replyId} className="text-label font-medium">
-                {REPLY[kind].label}
-              </label>
-              <span id={replyId + "-hint"} className="text-muted-foreground">
-                Enter sends · Shift+Enter adds a line
-              </span>
-            </div>
-            <Textarea
-              id={replyId}
-              ref={box}
-              variant="note"
-              name="reply"
-              aria-describedby={replyId + "-hint"}
-              value={words}
-              onChange={(e) => setReplyDraft(n.id, e.target.value)}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  send();
-                } else if (e.key === "Escape") box.current?.blur();
+        <div className="text-ui mb-1 flex flex-wrap items-center justify-between gap-x-2">
+          <label htmlFor={replyId} className="text-label font-medium">
+            {REPLY[kind].label}
+          </label>
+          <span id={replyId + "-hint"} className="text-muted-foreground">
+            Enter sends · Shift+Enter adds a line
+          </span>
+        </div>
+        <Textarea
+          id={replyId}
+          ref={box}
+          variant="note"
+          name="reply"
+          aria-describedby={replyId + "-hint"}
+          value={words}
+          onChange={(e) => setReplyDraft(n.id, e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              send();
+            } else if (e.key === "Escape") box.current?.blur();
+          }}
+          className="max-h-24 min-h-9 @lg:max-h-32 @lg:min-h-10"
+        />
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 @lg:mt-2">
+          <Button
+            variant={kind === "ask" ? "ai" : "default"}
+            size="md"
+            disabled={!words.trim()}
+            onClick={send}
+          >
+            {REPLY[kind].send}
+          </Button>
+          {kind === "fixing" && (
+            <Button
+              variant="subtle"
+              size="md"
+              onClick={() => {
+                if (releaseNote(n)) next();
               }}
-              className="max-h-24 min-h-9 @lg:max-h-32 @lg:min-h-10"
-            />
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 @lg:mt-2">
-              <Button
-                variant={kind === "ask" ? "ai" : "default"}
-                size="md"
-                disabled={!words.trim()}
-                onClick={send}
-              >
-                {REPLY[kind].send}
-              </Button>
-              {kind === "fixing" && (
-                <Button
-                  variant="subtle"
-                  size="md"
-                  onClick={() => {
-                    if (releaseNote(n)) next();
-                  }}
-                >
-                  Release claim
-                </Button>
-              )}
-              <span className="flex-1" />
-              <RememberMenu n={n} />
-            </div>
-          </>
-        )}
+            >
+              Release claim
+            </Button>
+          )}
+          <span className="flex-1" />
+          <RememberMenu n={n} />
+        </div>
       </div>
       <Dialog open={!!big} onOpenChange={(o) => !o && setBig(null)}>
         <DialogContent
@@ -1264,13 +1212,13 @@ export function ReviewRoom() {
                     </Button>
                   </>
                 ) : tab === "check" ? (
-                  "Nothing waits for you. Fixes the AI finishes land here."
+                  "Nothing to choose. Pictures the AI sends for you to pick from land here."
                 ) : tab === "asking" ? (
                   "No open AI questions."
                 ) : tab === "open" ? (
                   "Nothing left to fix."
                 ) : (
-                  "Fixes rated 9 or 10 land here."
+                  "Fixes the AI finishes land here."
                 )}
               </p>
             )}

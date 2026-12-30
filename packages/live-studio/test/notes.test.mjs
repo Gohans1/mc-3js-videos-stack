@@ -333,11 +333,11 @@ test("notes HTTP endpoints immediately emit 'notes' SSE event and expose x-note-
     assert.deepEqual(notes.change("n1", { claim: true }), { ok: true });
 
     sent.length = 0;
-    assert.equal((await post("/notes/n1", { fix: { rating: 8 } })).status, 200);
+    assert.equal((await post("/notes/n1", { fix: {} })).status, 200);
     assert.deepEqual(sent, ["notes"]);
 
     sent.length = 0;
-    assert.equal((await post("/api/notes/missing", { approve: true })).status, 409);
+    assert.equal((await post("/api/notes/missing", { again: "x" })).status, 409);
     assert.deepEqual(sent, []);
 
     const listRes = await app.request("/api/notes");
@@ -485,7 +485,7 @@ test("an AI question without text rejects afterData without writing an orphaned 
   }
 });
 
-test("malformed UTF-8 archive restore, SQLite lock, parallel claim, and review/feedback invariants", async (t) => {
+test("malformed UTF-8 archive restore, SQLite lock, parallel claim, and option/feedback invariants", async (t) => {
   const d1 = mkdtempSync(join(tmpdir(), "notes-replay-"));
   t.after(() => rmSync(d1, { recursive: true, force: true }));
   const n1 = createNotes(d1);
@@ -538,28 +538,23 @@ test("malformed UTF-8 archive restore, SQLite lock, parallel claim, and review/f
       headers: { "content-type": "application/json" },
       body: JSON.stringify(b),
     });
-  assert.equal(
-    (await post2("/api/notes/cut1", { fix: { rating: 12, afterData: pic("x") } })).status,
-    400,
-  );
   const claimedAt = n1.read().find((r) => r.id === "cut1").claimedAt;
   assert.equal(
-    (await post2("/api/notes/cut1", { fix: { rating: 0, afterData: pic("x"), claimedAt } })).status,
+    (await post2("/api/notes/cut1", { fix: { afterData: pic("x"), claimedAt } })).status,
     200,
   );
-  const fixAt = n1
-    .read()
-    .find((r) => r.id === "cut1")
-    .fixes.at(-1).at;
-  assert.equal((await post2("/api/notes/cut1", { review: { fixAt, rating: 0 } })).status, 400);
+  await post2("/api/notes/cut1", { again: "Show me" });
+  const options = ["Early", "Late"].map((name) => ({ name, data: pic(name) }));
+  assert.equal((await post2("/api/notes/cut1", { options: { options } })).status, 200);
+  const round = n1.read().find((r) => r.id === "cut1").rounds[0].at;
+  assert.equal(n1.picture("cut1_o0_2.jpg").toString(), "Late");
   assert.equal(
-    (await post2("/api/notes/cut1", { review: { fixAt, rating: 8, template: "closer-to-ref" } }))
-      .status,
+    (await post2("/api/notes/cut1", { pick: { round, picked: [2], text: "softer" } })).status,
     200,
   );
-  const reviewed = n1.read().find((r) => r.id === "cut1");
-  assert.equal(reviewed.state, "open");
-  assert.equal(reviewed.asks.at(-1).text, "Review: 8/10. More like ref.");
+  const picked = n1.read().find((r) => r.id === "cut1");
+  assert.equal(picked.state, "open");
+  assert.equal(picked.asks.at(-1).text, "Picked 2 (Late): softer");
   assert.equal(
     (await post2("/api/notes", { note: { id: "bad", t: 1, text: "x", types: ["voice"] } })).status,
     400,

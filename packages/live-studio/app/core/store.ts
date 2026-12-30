@@ -94,7 +94,6 @@ interface PageSlice {
   gradeLibrary: GradeLibrary;
   aiActivity: boolean;
   noteNotify: boolean;
-  showReviewPins: boolean;
   activityChime: boolean;
   autoConnectEase: boolean;
   manualConfirm: boolean;

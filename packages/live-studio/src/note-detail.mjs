@@ -9,7 +9,14 @@ import {
   noteFeedbackTags,
 } from "./note-feedback-format.mjs";
 import { noteLessonFormat, toLearn } from "./note-format.mjs";
-import { noteState, noteThread, WORD_NEAR } from "./note-state.mjs";
+import {
+  isChoosing,
+  lastRound,
+  noteState,
+  noteThread,
+  wantedOptions,
+  WORD_NEAR,
+} from "./note-state.mjs";
 import { formatNoteWorkTime } from "./note-work.ts";
 
 const shortTimestamp = (at) => {
@@ -159,7 +166,7 @@ export const noteDetailFormat = ({
   const STATE_HEAD = {
     open: "",
     fixing: " (FIXING)",
-    check: " (WAITS FOR THE CREATOR'S CHECK)",
+    check: " (WAITS FOR THE CREATOR'S ANSWER)",
     done: " (DONE)",
   };
   const BACK_HEAD = {
@@ -168,7 +175,35 @@ export const noteDetailFormat = ({
     answered: " (BACK TO YOU: the creator answered)",
   };
   const stateHead = (n, thread) =>
-    isBack(n) ? BACK_HEAD[backKind(n, thread)] : STATE_HEAD[noteState(n)];
+    isBack(n)
+      ? BACK_HEAD[backKind(n, thread)]
+      : isChoosing(n)
+        ? " (WAITS FOR THE CREATOR'S CHOICE)"
+        : STATE_HEAD[noteState(n)];
+  const optionLines = (n) => {
+    const lines = [];
+    const wanted = wantedOptions(n);
+    if (wanted !== undefined && ["open", "fixing"].includes(noteState(n)))
+      lines.push(
+        `WANTS OPTIONS: make ${wanted || "as many"} pictures ${wanted ? "" : "as make sense "}that each answer the note another way, build the one you would take into the film, then bun run options ${n.id} <list.json> (bun run options --help)`,
+      );
+    const round = lastRound(n);
+    if (!round) return lines;
+    lines.push(
+      `options you sent${n.rounds.length > 1 ? `, round ${n.rounds.length}` : ""}${round.picked?.length === 0 ? " (none picked)" : ""}:`,
+    );
+    const replaced =
+      ["open", "fixing"].includes(noteState(n)) && round.picked && !round.picked.includes(1);
+    round.options.forEach((option, i) => {
+      const picked = round.picked?.includes(i + 1) ? "PICKED " : "";
+      const how = option.make ? ` · made with: ${option.make}` : "";
+      const built = option.did ? ` · you built it into the film: ${option.did}` : "";
+      lines.push(`  ${picked}${i + 1} ${option.name}: ${posix(option.picture)}${how}${built}`);
+    });
+    if (replaced && round.options[0].did)
+      lines.push("  the film may still hold option 1, which they did not take: replace it");
+    return lines;
+  };
 
   return (n, showCam, lessons) => {
     const lines = [];
@@ -185,7 +220,7 @@ export const noteDetailFormat = ({
     lines.push(
       `\n## #${n.n} ${n.id} ${n.time}${sceneClock}${n.frame == null ? "" : ` frame ${n.frame}`}${n.shot == null ? "" : `${n.frame == null ? "" : ","} shot ${n.shot}${n.shotName ? `: ${n.shotName}` : ""}`}${tags.length ? ` [${tags.join(", ")}]` : ""}${stateHead(n, thread)}`,
     );
-    lines.push(`NOTE: ${n.text}`);
+    lines.push(`NOTE: ${n.text}`, ...optionLines(n));
     const elapsedMs = activeNoteWorkElapsedMs(n, reportAt);
     if (elapsedMs !== undefined) {
       lines.push(
@@ -279,7 +314,7 @@ export const noteDetailFormat = ({
               ? `you asked: ${m.text}`
               : m.rating !== undefined
                 ? `AI self-score ${m.rating}/10${m.text ? ` · ${m.text}` : ""}${m.checkpoint ? ` (${m.checkpoint})` : ""}`
-                : `tried: ${m.text} (${m.checkpoint})`,
+                : `fixed: ${m.text}${m.checkpoint ? ` (${m.checkpoint})` : ""}`,
       );
       if (m.by === "ai") {
         const work = formattedNoteWork(m.work);

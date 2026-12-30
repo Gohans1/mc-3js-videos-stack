@@ -1,0 +1,18 @@
+/// `mc options`: pictures for the creator to choose from, sent to a note.
+Package {
+    name: "options"
+    entry: "options.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "canvas", source: .Path { path: "../../lib/canvas" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "film", source: .Path { path: "../../lib/film" } },
+        Dep { name: "films", source: .Path { path: "../../../packages/blood-studio/films" }, allow_ffi: true },
+        Dep { name: "image", source: .Blood },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "notes", source: .Path { path: "../../lib/notes" } },
+        Dep { name: "protocol", source: .Path { path: "../../../packages/blood-studio/protocol" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "tailnet", source: .Path { path: "../../lib/tailnet" } },
+    ]
+}

@@ -127,6 +127,7 @@ const SCRIPTS = {
   "studio:lite": `${MC_CALL} studio:lite`,
   notes: "bun node_modules/live-studio/notes.mjs",
   note: "bun node_modules/live-studio/note.mjs",
+  options: `${MC_CALL} options`,
   render: "bun node_modules/live-studio/render.mjs",
   qc: "bun node_modules/live-studio/qc.mjs",
   framecheck: "bun node_modules/live-studio/framecheck.mjs",

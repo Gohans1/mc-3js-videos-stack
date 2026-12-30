@@ -23,6 +23,10 @@ pub struct FilmsView {
     pub scroll: f32 = 0.0
     /// The note somebody looked for.
     pub near: str = ""
+    /// The address the host was told last.
+    pub told: str = ""
+    /// Where the page opens on this computer and on the person's other devices.
+    pub links: protocol.Links = protocol.Links { here: "" }
     /// The notes on the picture now.
     pub shown: Vec<notes.Shown> = []
     /// What was typed into the filter, by the names of its fields; not all of it can be read yet.
@@ -57,6 +61,29 @@ priv fn enter_film(mut model: app.Model, film: str) {
     model.films.near = ""
     model.films.typed = Map.new()
     model.room.enter(film)
+    model.films.told = "film/$film"
+}
+
+/// What the address of the room says: the film, the note whose options lie over it, and whether one of them fills the
+/// screen.
+priv fn room_address(r: room.Room) -> str {
+    let film = "film/${r.id}"
+    if r.look is .Options { seen } { return "$film/choose/${seen.id}${if seen.large { "/one" } else { "" }}" }
+    if r.looks_for.is_empty() { film } else { "$film/choose/${r.looks_for}" }
+}
+
+/// Opens what an address of a room says, after its `film/`.
+priv fn open_room(mut model: app.Model, address: str) {
+    let parts = address.split("/")
+    enter_film(mut model, parts[0])
+    model.films.told = "film/$address"
+    if parts.len() < 3 || parts[1] != "choose" {
+        if app.is_choosing(model) { acts_on_film(mut model, .Look { look: .Nothing }) }
+        return
+    }
+    let is_open = if model.room.look is .Options { seen } { seen.id == parts[2] } else { false }
+    if !is_open { acts_on_film(mut model, .OpenOptions { id: parts[2].clone() }) }
+    acts_on_film(mut model, .Enlarge { on: parts.len() > 3 })
 }
 
 priv fn leave_film(mut model: app.Model) {
@@ -68,11 +95,11 @@ priv fn leave_film(mut model: app.Model) {
 /// Shows the card of a note: in the list, else over the video.
 priv fn show_note(mut model: app.Model, id: str) {
     let frame = app.film_frame(model, model.width, model.height)
-    if frame.notes.w <= 0.0 { model.room.act(.Look { look: .Review { id: id.clone() } }); return }
+    if frame.notes.w <= 0.0 { model.room.act(.Look { look: .Card { id: id.clone() } }); return }
     model.films.near = id.clone()
     let i = model.room.book.find(id) ?? return
     let state = model.room.book.notes[i].state
-    if model.room.list.tab.state() is .Some(only) && only != state || model.room.list.filter.count() > 0 { model.room.act(.List { list: room.List { order: model.room.list.order } }) }
+    if !model.room.list.tab.takes(state) || model.room.list.filter.count() > 0 { model.room.act(.List { list: room.List { order: model.room.list.order } }) }
     if state == .Done && !model.room.open.contains("Done") { model.room.act(.Toggle { part: "Done" }) }
     renew_rows(mut model, frame.notes.w)
     let y: f32 = 0.0
@@ -95,6 +122,11 @@ priv fn plan_film(mut model: app.Model, width: f32, height: f32) {
             model.films.scroll = std.num.clamp(model.films.scroll, 0.0, std.num.max(model.films.height() + 24.0 - view_h, 0.0))
         }
         model.films.shown = model.room.on_stage()
+        let address = room_address(model.room)
+        if model.films.told != address {
+            model.films.told = address.clone()
+            model.outbox.push(.Address { path: address })
+        }
     }
     pass_orders(mut model)
 }
@@ -112,7 +144,7 @@ priv fn renew_rows(mut model: app.Model, width: f32) {
 
 /// Whether an act changes what a card of the list shows.
 priv fn moves_cards(act: room.Act) -> bool {
-    match act { .Scrub { .. } | .Point { .. } | .SeekTo { .. } | .SeekBy { .. } | .Step { .. } | .Volume { .. } | .Hold { .. } => false, _ => true }
+    match act { .Scrub { .. } | .Point { .. } | .SeekTo { .. } | .SeekBy { .. } | .Step { .. } | .Volume { .. } | .LookAt { .. } | .ShowBefore { .. } | .Swipe { .. } => false, _ => true }
 }
 
 priv fn acts_on_film(mut model: app.Model, act: room.Act) {

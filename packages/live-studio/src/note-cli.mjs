@@ -169,7 +169,6 @@ export const markDone = async (project, id, what, opts = {}) => {
     if (amend) {
       const hasAnyUpdate =
         Boolean(what) ||
-        o.rating !== undefined ||
         hasAfter ||
         hasAfterData ||
         hasReason ||
@@ -177,7 +176,7 @@ export const markDone = async (project, id, what, opts = {}) => {
         o.t !== undefined;
       if (!hasAnyUpdate) {
         throw new Error(
-          'amend needs at least one change (--rating, --after, --no-after, --cam, --t, or description)',
+          'amend needs at least one change (--after, --no-after, --cam, --t, or description)',
         );
       }
     } else if (!hasAfter && !hasAfterData && !hasReason) {
@@ -190,7 +189,6 @@ export const markDone = async (project, id, what, opts = {}) => {
   if (!note) throw new Error(`no such note: ${id}`);
   const fix = {
     ...(typeof what === "string" && (!amend || what.length > 0) ? { what } : {}),
-    ...(o.rating !== undefined ? { rating: o.rating } : {}),
     ...(ask ? { ask } : {}),
     ...(amend ? { amend: true } : {}),
   };

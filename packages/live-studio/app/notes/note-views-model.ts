@@ -1,3 +1,4 @@
+import { isAsking, isChoosing, lastRound } from "../../src/note-state.mjs";
 import { isCreatorNeedsWork, summarizeNoteThread } from "../../src/note-thread";
 import { noteShotTitle } from "./note-card-meta";
 import type { Placed } from "./notes";
@@ -34,23 +35,17 @@ export const isOverflowNoteView = (v: NoteView, upright = false): boolean =>
 
 export type PlacedWithState = Placed & { state: NoteState };
 
-export const isNoteAsking = (n: Pick<Note, "fixes">, state: NoteState): boolean =>
-  state === "check" && Boolean(n.fixes?.at(-1)?.ask);
+export const isNoteAsking = (n: Note, state: NoteState): boolean =>
+  state === "check" && isAsking(n);
 
-export const isFixAwaitingReview = (n: Pick<Note, "fixes">, state: NoteState): boolean => {
-  const fix = n.fixes?.at(-1);
-  return state === "check" && Boolean(fix && !fix.ask && !fix.review);
-};
-const waitingOrder = (p: Placed, state = p.n.state) =>
-  state && isFixAwaitingReview(p.n, state) ? 0 : 1;
-const compareReviewPriority = (a: PlacedWithState, b: PlacedWithState) =>
-  waitingOrder(a, a.state) - waitingOrder(b, b.state);
+const compareChoiceFirst = (a: Placed, b: Placed) =>
+  Number(isChoosing(b.n)) - Number(isChoosing(a.n));
 
 export const STATE_META: Record<
   NoteState,
   { label: string; order: number; tone: "warn" | "note-fixing" | "primary" | "ok" }
 > = {
-  check: { label: "To check", order: 0, tone: "warn" },
+  check: { label: "Choose", order: 0, tone: "warn" },
   fixing: { label: "Fixing", order: 1, tone: "note-fixing" },
   open: { label: "To fix", order: 2, tone: "primary" },
   done: { label: "Done", order: 3, tone: "ok" },
@@ -66,14 +61,14 @@ export const combineFilteredNotes = (
   status: NoteStatusFilter = "all",
 ): PlacedWithState[] => [
   ...(status === "all"
-    ? shown.check.map((p) => ({ ...p, state: "check" as const })).toSorted(compareReviewPriority)
+    ? shown.check.map((p) => ({ ...p, state: "check" as const })).toSorted(compareChoiceFirst)
     : status === "asking"
       ? shown.check
-          .filter((p) => Boolean(p.n.fixes?.at(-1)?.ask))
+          .filter((p) => isAsking(p.n))
           .map((p) => ({ ...p, state: "check" as const }))
       : status === "check"
         ? shown.check
-            .filter((p) => !p.n.fixes?.at(-1)?.ask)
+            .filter((p) => isChoosing(p.n))
             .map((p) => ({ ...p, state: "check" as const }))
         : []),
   ...(status === "all" || status === "fixing"
@@ -146,7 +141,7 @@ export const sortTableItems = (
       const tb = Date.parse(b.n.at || "") || 0;
       cmp = ta - tb;
     }
-    return compareReviewPriority(a, b) || (cmp || a.t - b.t || a.n.id.localeCompare(b.n.id)) * sign;
+    return compareChoiceFirst(a, b) || (cmp || a.t - b.t || a.n.id.localeCompare(b.n.id)) * sign;
   });
 };
 
@@ -603,7 +598,7 @@ export interface NoteFacetMeta {
 
 export const NOTE_FACETS: readonly NoteFacetMeta[] = [
   { id: "needsWork", label: "Sent back (Needs work)", group: "thread" },
-  { id: "readyFix", label: "Fix awaiting a rating", group: "thread" },
+  { id: "choosing", label: "Pictures to choose from", group: "thread" },
   { id: "asking", label: "AI is asking", group: "thread" },
   { id: "learned", label: "Rule / Learned", group: "thread" },
   { id: "drawn", label: "Drawn on", group: "media" },
@@ -614,8 +609,8 @@ export const NOTE_FACETS: readonly NoteFacetMeta[] = [
 
 const FACET_TEST: Record<NoteFacet, (item: PlacedWithState) => boolean> = {
   needsWork: (it) => isCreatorNeedsWork(it.n, it.state),
-  readyFix: (it) => it.state === "check" && !it.n.fixes?.at(-1)?.ask,
-  asking: (it) => it.state === "check" && !!it.n.fixes?.at(-1)?.ask,
+  choosing: (it) => isChoosing(it.n),
+  asking: (it) => isAsking(it.n),
   learned: (it) => Boolean(it.n.learned?.what || it.n.remember),
   drawn: (it) => Boolean(it.span),
   pinned: (it) => Boolean(it.n.pin),
@@ -648,7 +643,7 @@ export const matchesNoteFilters = (
 export const countNoteFacets = (items: readonly PlacedWithState[]): Record<NoteFacet, number> => {
   const counts: Record<NoteFacet, number> = {
     needsWork: 0,
-    readyFix: 0,
+    choosing: 0,
     asking: 0,
     learned: 0,
     drawn: 0,
@@ -697,31 +692,32 @@ export const buildShotFilterOptions = (items: readonly Placed[]): ShotFilterOpti
 };
 
 export const sortPlacedNotes = <T extends Placed>(items: readonly T[], sort: NoteSort): T[] => {
-  const review = (a: T, b: T) => waitingOrder(a) - waitingOrder(b);
-  if (sort === "film") return items.toSorted((a, b) => review(a, b) || a.t - b.t);
+  if (sort === "film") return items.toSorted((a, b) => compareChoiceFirst(a, b) || a.t - b.t);
   if (sort === "activity") {
     return items.toSorted(
-      (a, b) => review(a, b) || latestNoteActivityMs(b.n) - latestNoteActivityMs(a.n) || a.t - b.t,
+      (a, b) => compareChoiceFirst(a, b) || latestNoteActivityMs(b.n) - latestNoteActivityMs(a.n) || a.t - b.t,
     );
   }
   const dir = sort === "newest" ? -1 : 1;
   return items.toSorted(
-    (a, b) => review(a, b) || (a.n.at === b.n.at ? a.t - b.t : (a.n.at < b.n.at ? -1 : 1) * dir),
+    (a, b) => compareChoiceFirst(a, b) || (a.n.at === b.n.at ? a.t - b.t : (a.n.at < b.n.at ? -1 : 1) * dir),
   );
 };
 
-export type NoteInlineCue =
-  | { kind: "scored"; initial?: number; self: number }
-  | {
-      kind: "ask" | "needs-work" | "fixed" | "learned";
-      shortLabel: string;
-      label: string;
-      text: string;
-    };
+export interface NoteInlineCue {
+  kind: "ask" | "choose" | "needs-work" | "learned";
+  shortLabel: string;
+  label: string;
+  text: string;
+}
 
 export const getNoteInlineCue = (n: Note, state: NoteState): NoteInlineCue | null => {
+  if (isChoosing(n)) {
+    const names = lastRound(n)?.options.map((option) => option.name) ?? [];
+    return { kind: "choose", shortLabel: "Choose", label: "Choose from", text: names.join(", ") };
+  }
   const { activeAsk, activeFix } = summarizeNoteThread(n, state);
-  if (state === "check" && activeFix?.ask && activeFix.what) {
+  if (state === "check" && activeFix?.what) {
     return { kind: "ask", shortLabel: "Ask", label: "AI asks", text: activeFix.what };
   }
   if (state === "open" && activeAsk) {
@@ -731,12 +727,6 @@ export const getNoteInlineCue = (n: Note, state: NoteState): NoteInlineCue | nul
       label: "Needs work",
       text: activeAsk.text || "(no words)",
     };
-  }
-  if (state === "check" && activeFix?.rating !== undefined) {
-    return { kind: "scored", initial: n.rating, self: activeFix.rating };
-  }
-  if (state === "check" && activeFix?.what) {
-    return { kind: "fixed", shortLabel: "Fixed", label: "AI says fixed", text: activeFix.what };
   }
   if (n.learned?.what) {
     return { kind: "learned", shortLabel: "Learned", label: "Learned", text: n.learned.what };
