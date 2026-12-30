@@ -183,6 +183,7 @@ export function createVideoStage(tell) {
         wanted = order.at
         volume(order.volume)
         standIn(order)
+        video.preload = order.light ? 'metadata' : 'auto'
         video.src = videoOf(order.film, order.path, order.version, order.light)
         video.defaultPlaybackRate = video.playbackRate = order.rate
       },
