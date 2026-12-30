@@ -84,7 +84,7 @@ test("reopened rounds render in chronological order with rewordings, next action
   ]);
   const a = report(dir, "a");
   assert.match(a, /^## #1 a .* \(BACK TO YOU: the creator reworded it after your answer\)$/m);
-  assert.ok(a.includes("tried: slowed door (v1)\ncreator reworded it, it was: door too fast\n"));
+  assert.ok(a.includes("fixed: slowed door (v1)\ncreator reworded it, it was: door too fast\n"));
   assert.match(report(dir, "b"), /^## #2 b .* \(BACK TO YOU: the creator answered\)$/m);
   assert.match(
     report(dir, "c"),

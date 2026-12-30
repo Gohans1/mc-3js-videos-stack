@@ -544,7 +544,10 @@ test("malformed UTF-8 archive restore, SQLite lock, parallel claim, and option/f
     200,
   );
   await post2("/api/notes/cut1", { again: "Show me" });
-  const options = ["Early", "Late"].map((name) => ({ name, data: pic(name) }));
+  const options = [
+    { name: "Early", data: pic("Early"), did: "Door opens at 2 s" },
+    { name: "Late", data: pic("Late") },
+  ];
   assert.equal((await post2("/api/notes/cut1", { options: { options } })).status, 200);
   const round = n1.read().find((r) => r.id === "cut1").rounds[0].at;
   assert.equal(n1.picture("cut1_o0_2.jpg").toString(), "Late");

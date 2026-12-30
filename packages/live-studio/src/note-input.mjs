@@ -89,6 +89,7 @@ export const NoteChange = z.object({
           data: z.string(),
           why: z.string().optional(),
           make: z.string().optional(),
+          did: z.string().optional(),
         }),
       ),
     })
