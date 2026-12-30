@@ -1,6 +1,6 @@
 import { drawStamp } from "film-stage/canvas";
 
-import { ramp } from "./kit";
+import { asWritten, ramp, type Say } from "./kit";
 import { COPY, MAIL_BEATS, PLUG } from "./story-plan";
 import { worldUrl } from "./url";
 
@@ -110,7 +110,7 @@ export function mailKey(t: number) {
   return `mail ${x.toFixed(0)},${y.toFixed(0)} ${anim} ${t >= MAIL.open} ${n} ${Math.round(ramp(t, ...MAIL.pick) * 40)}`;
 }
 
-export function paintMail(c: Ctx, t: number, faces: Avatars) {
+export function paintMail(c: Ctx, t: number, faces: Avatars, say: Say = asWritten) {
   const { w, h } = SCREEN;
   c.fillStyle = "#eef0f2";
   c.fillRect(0, 0, w, h);
@@ -201,7 +201,7 @@ export function paintMail(c: Ctx, t: number, faces: Avatars) {
         }
       }
       avatar(c, faces[name], 112, y - 4, 48);
-      text(c, name, 186, y + 18, 66, "#17181a", "700");
+      text(c, say(name), 186, y + 18, 66, "#17181a", "700");
       c.restore();
     });
   }
@@ -290,8 +290,12 @@ function tick(c: Ctx, x: number, y: number, s: number) {
 }
 
 const title = (s: string) => s.toLowerCase().replace(/(^|\s)\w/g, (m) => m.toUpperCase());
+const firstAndLast = (name: string) => {
+  const [first = "", ...rest] = name.split(" ");
+  return [first, rest.join(" ")] as const;
+};
 
-export const paintSheet = (hero: string, faces: Avatars) => (c: Ctx, w: number, h: number) => {
+export const paintSheet = (hero: string, faces: Avatars, say: Say = asWritten) => (c: Ctx, w: number, h: number) => {
   const u = w / 210;
   c.fillStyle = "#f0efea";
   c.fillRect(0, 0, w, h);
@@ -303,10 +307,10 @@ export const paintSheet = (hero: string, faces: Avatars) => (c: Ctx, w: number, 
   text(c, LETTER.to, 14 * u, 96 * u, 8 * u, "#7b8086");
   text(c, LETTER.list, 14 * u, 112 * u, 10.5 * u, "#202124");
   avatar(c, faces[hero], 48 * u, 148 * u, 30 * u);
-  const [first, last] = hero.split(" ");
-  text(c, first!, 14 * u, 203 * u, 25 * u, "#17181a", "700");
-  text(c, last!, 14 * u, 227 * u, 25 * u, "#17181a", "700");
-  PEOPLE.filter((p) => p !== hero).forEach((p, i) => text(c, title(p), 14 * u, (243 + i * 12.6) * u, 10.5 * u, "#54585d"));
+  const [first, last] = firstAndLast(say(hero));
+  text(c, first, 14 * u, 203 * u, 25 * u, "#17181a", "700");
+  text(c, last, 14 * u, 227 * u, 25 * u, "#17181a", "700");
+  PEOPLE.filter((p) => p !== hero).forEach((p, i) => text(c, title(say(p)), 14 * u, (243 + i * 12.6) * u, 10.5 * u, "#54585d"));
 };
 
 const INK = "#0a0a0b";
@@ -336,7 +340,7 @@ export const paintSpeech = (lines: string[], tailX: number, tailTipX: number) =>
   lines.forEach((line, i) => c.fillText(line, w / 2, bh / 2 + (i - (lines.length - 1) / 2) * size * 1.12 + 4, w * 0.88));
 };
 
-export const paintThought = (stamp: "REJECTED" | "HIRED", faces: Avatars) => (c: Ctx, w: number, h: number) => {
+export const paintThought = (stamp: "REJECTED" | "HIRED", faces: Avatars, say: Say = asWritten) => (c: Ctx, w: number, h: number) => {
   c.clearRect(0, 0, w, h);
   const cx = w / 2;
   const cy = h * 0.42;
@@ -373,8 +377,9 @@ export const paintThought = (stamp: "REJECTED" | "HIRED", faces: Avatars) => (c:
   round(c, px, py, pw, ph, 8, "#ffffff", "#c5ccd3", 3);
   c.restore();
   avatar(c, faces["OWEN HARTLEY"], px + pw * 0.24, py + ph * 0.2, pw * 0.17);
-  text(c, "Owen", px + pw * 0.47, py + ph * 0.18, pw * 0.15, INK, "700");
-  text(c, "Hartley", px + pw * 0.47, py + ph * 0.31, pw * 0.15, INK, "700");
+  const [first, last] = firstAndLast(title(say("OWEN HARTLEY")));
+  text(c, first, px + pw * 0.47, py + ph * 0.18, pw * 0.15, INK, "700");
+  text(c, last, px + pw * 0.47, py + ph * 0.31, pw * 0.15, INK, "700");
   c.fillStyle = "#d3d8dd";
   for (let i = 0; i < 7; i++) c.fillRect(px + pw * 0.1, py + ph * (0.46 + i * 0.072), pw * (i % 3 === 2 ? 0.5 : 0.8), ph * 0.025);
   drawStamp(c, stamp, cx, cy + ph * 0.06, {

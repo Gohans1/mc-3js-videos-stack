@@ -142,6 +142,8 @@ export class Stage {
     this.view = null;
     this.content.clear();
     this.setEnvironment(null);
+    this.scene.environment = this.studio!.texture;
+    this.scene.backgroundIntensity = 1;
     this.scene.environmentIntensity = ENVIRONMENT_INTENSITY;
     this.scene.environmentRotation.set(0, 0, 0);
     this.scene.backgroundRotation.set(0, 0, 0);

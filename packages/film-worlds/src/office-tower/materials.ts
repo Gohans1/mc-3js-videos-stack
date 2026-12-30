@@ -6,10 +6,8 @@ import { plain } from "./kit";
 import { loadRealSurface } from "./load";
 import { satinParquet, woolRug } from "./sets/building";
 import { acousticCeiling, carpetTiles, drapery, limewash, linenPaper, oak, paintedOak, repaint, stone, walnut } from "./sets/finishes";
-import { loadFurniture } from "./sets/furniture";
+import { loadFurnitureMaterial } from "./sets/furniture";
 import { STAFF } from "./sets/tower";
-
-const furnitureMaterial = async (key: "darkWood" | "deskVeneer" | "leather") => (await loadFurniture({ kit: {} as never }, [key]))[key];
 
 const ceilingTiles = async () => {
   const over = await acousticCeiling();
@@ -40,9 +38,9 @@ export const MATERIALS: Record<string, { label: string; load: () => Promise<THRE
   "oak-veneer": { label: "oak veneer wood", load: () => oak() },
   "oak-veneer-bookcase": { label: "oak veneer of the bookcases and console tables", load: () => oak("#a98f72") },
   "painted-oak-door": { label: "blue-grey painted oak of the closed doors", load: () => paintedOak() },
-  "desk-dark-wood": { label: "dark wood of the staff desks", load: () => furnitureMaterial("darkWood") },
-  "desk-veneer": { label: "dark walnut top of the boss desk", load: () => furnitureMaterial("deskVeneer") },
-  "black-leather": { label: "black leather desk mat", load: () => furnitureMaterial("leather") },
+  "desk-dark-wood": { label: "dark wood of the staff desks", load: () => loadFurnitureMaterial("darkWood") },
+  "desk-veneer": { label: "dark walnut top of the boss desk", load: () => loadFurnitureMaterial("deskVeneer") },
+  "black-leather": { label: "black leather desk mat", load: () => loadFurnitureMaterial("leather") },
   "wool-rug": { label: "beige wool rug", load: woolRug },
   "drapery-linen": { label: "grey linen curtain fabric", load: () => drapery("#8a8479") },
   "precast-stone": { label: "precast stone of the tower facade", load: () => stone("#b5a792") },

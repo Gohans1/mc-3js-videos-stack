@@ -98,7 +98,7 @@ const SOWN: [number, number] = [33.65, 35.3];
 const DIG = { from: 11.9, to: 13.0 };
 const WIDEN = { from: 15.45, cleared: 16.05, to: 16.95 };
 const FILL = { from: 24.71, to: 25.26 };
-const SPAN = { from: 24.81, to: 25.51 };
+export const SPAN = { from: 24.81, to: 25.51 };
 const LOW_OVER_DECK = { from: 32.0, to: 33.1 };
 export function shadowSubjectAt(t: number) {
   const building = smooth(t, FILL.from - 0.2, FILL.from) * (1 - smooth(t, SPAN.to + 0.2, SPAN.to + 0.6));

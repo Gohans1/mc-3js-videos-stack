@@ -70,6 +70,7 @@ function send(path: string, request: Request): Response {
 
 export async function serveStage(items: readonly Item[]): Promise<StageServer> {
   const byUid = new Map(items.map((item) => [item.uid, item]));
+  const own = [...new Set(items.flatMap(({ file, preview }) => (preview?.loader === "code" && /^.*\/films\/[^/]+/.exec(file ?? "")) || []))].map((film) => join(film, "assets/public"));
   const out = await bundle();
   const archives = minecraftArchives();
   const base = `/${crypto.randomUUID()}/`;
@@ -81,14 +82,15 @@ export async function serveStage(items: readonly Item[]): Promise<StageServer> {
       const rel = query.get("rel");
       if (!source) return null;
       if (rel === null) return source;
-      return inside(dirname(source), rel) ?? item?.files?.find((file) => basename(file) === basename(rel)) ?? null;
+      const folder = dirname(source);
+      return inside(dirname(folder), join(basename(folder), rel)) ?? item?.files?.find((file) => basename(file) === basename(rel)) ?? null;
     }
     const code = /^code\/(.+)\.js$/.exec(path)?.[1];
     if (code) return codeModule(out, byUid.get(code));
     if (path.startsWith("mc/")) return archives.get(path.slice(3)) ?? null;
     if (path.startsWith("mcasset/")) return inside(LOCAL, path);
     const packed = path.startsWith(WORLDS) ? PACKS.map((folder) => inside(folder, path.slice(WORLDS.length))) : [];
-    return inside(out, path) ?? [...SHARED.map((folder) => inside(folder, path)), ...packed].find(Boolean) ?? null;
+    return inside(out, path) ?? [...[...SHARED, ...own].map((folder) => inside(folder, path)), ...packed].find(Boolean) ?? null;
   };
 
   const server = Bun.serve({

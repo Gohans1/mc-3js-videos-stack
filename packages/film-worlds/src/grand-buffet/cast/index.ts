@@ -44,6 +44,7 @@ export interface Role {
   at?: [number, number];
   yaw?: number;
   crew?: StationName;
+  area?: "entrance" | "dining";
   route?: { points: [number, number][]; start?: number };
   act: Act;
   meal?: keyof typeof MEALS;

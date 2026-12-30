@@ -2,11 +2,12 @@ import * as THREE from "three";
 
 export function releaseTextures(root: THREE.Object3D) {
   root.traverse((object) => {
-    for (const material of [(object as THREE.Mesh).material].flat()) {
+    const { material: worn, customDepthMaterial, customDistanceMaterial } = object as THREE.Mesh;
+    for (const material of [worn, customDepthMaterial, customDistanceMaterial].flat()) {
       if (!material) continue;
       const uniforms = Object.values((material as THREE.ShaderMaterial).uniforms ?? {}).map((u) => u.value);
       for (const value of [...Object.values(material), ...uniforms])
-        if (value instanceof THREE.Texture) value.dispose();
+        if (value instanceof THREE.Texture && !value.isRenderTargetTexture) value.dispose();
     }
   });
 }
@@ -35,4 +36,17 @@ export function disposeTexture(texture: THREE.Texture) {
   texture.dispose();
   const image = texture.source.data;
   if (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap) image.close();
+}
+
+export function releaseTree(root: THREE.Object3D) {
+  releaseTextures(root);
+  root.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    mesh.geometry?.dispose();
+    (object as THREE.SkinnedMesh).skeleton?.dispose();
+    if ((object as THREE.BatchedMesh).isBatchedMesh) (object as THREE.BatchedMesh).dispose();
+    if ((object as THREE.InstancedMesh).isInstancedMesh) (object as THREE.InstancedMesh).dispose();
+    for (const material of [mesh.material, mesh.customDepthMaterial, mesh.customDistanceMaterial].flat()) material?.dispose();
+  });
+  root.removeFromParent();
 }

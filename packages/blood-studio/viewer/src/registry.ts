@@ -18,6 +18,12 @@ export const KINDS: readonly Kind[] = [
     load: () => surrounded(import("./kinds/character"), { sky: true }),
   },
   {
+    id: "actor",
+    surface: "stage",
+    matches: (r) => loader(r) === "actor",
+    load: () => surrounded(import("./kinds/actor"), { sky: true }),
+  },
+  {
     id: "camera",
     surface: "own",
     matches: (r) => loader(r) === "camera",
@@ -56,7 +62,7 @@ export const KINDS: readonly Kind[] = [
   {
     id: "texture",
     surface: "stage",
-    matches: (r) => r.kind === "texture" && PICTURE.test(r.file ?? ""),
+    matches: (r) => loader(r) === "surface" || (r.kind === "texture" && PICTURE.test(r.file ?? "")),
     load: () => surrounded(import("./kinds/texture"), { sky: true }),
   },
   {

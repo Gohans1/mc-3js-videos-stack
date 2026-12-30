@@ -172,9 +172,10 @@ priv fn shares_alike(license: str) -> bool {
 pub fn Shelved.line(e: Shelved, by_words: bool) -> str {
     let flag = if e.inplace { " --in-place" } else if e.id.starts_with("sketchfab:") && shares_alike(e.license) { " --allow-share-alike" } else { "" }
     let polys = js.json.text(e.data, "polycount")
+    let moving = match js.json.text(e.data, "movingParts") { "" => "", "1" => "1 moving part", many => "$many moving parts" }
     let parts: Vec<str> = [
         "${e.id}$flag", e.name.clone(), e.kind.clone(), std.text.join(js.json.strs(js.json.get(e.data, "categories")), "/")
-        js.json.text(e.data, "res"), js.json.text(e.data, "size"), if polys.is_empty() { "" } else { "$polys polys" }, e.sun.clone(), facts_line(js.json.get(e.data, "facts"))
+        js.json.text(e.data, "res"), js.json.text(e.data, "size"), if polys.is_empty() { "" } else { "$polys polys" }, moving, e.sun.clone(), facts_line(js.json.get(e.data, "facts"))
         "${js.json.shown(js.json.get(e.data, "MB"))} MB", if by_words { "" } else { "close in meaning, no query word" }
     ]
     parts.retain { part => !part.is_empty() }
@@ -194,7 +195,7 @@ priv fn shelf_command(a: Asked, d: Desk) -> str
     let kind = a.kind() ?? ""
     if !kind.is_empty() && !one_of(kind, "model hdri texture motion") { fail wrong("shelf --type takes model, hdri, texture or motion, got $kind") }
     let from = a.value("--source") ?? ""
-    let known: Vec<str> = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity"]
+    let known: Vec<str> = ["polyhaven", "ambientcg", "sketchfab", "fab", "simready", "mixamo", "unity"]
     if !from.is_empty() && !known.contains(from) { fail wrong("shelf --source takes ${std.text.join(known, ", ")}, got $from") }
     let most = count_of(a, 30, 10000.0)?
     let moving = clips(d)?

@@ -1,4 +1,5 @@
 
+import { DEFAULT_REAL_SANITIZE, sanitizeMaterials } from "film-stage/assets";
 import * as THREE from "three";
 
 import { Clock } from "../clock";
@@ -13,6 +14,15 @@ import { download, unknownControl } from "./plain";
 
 const BOUND_SAMPLES = 8;
 const BOUND_VERTICES = 800_000;
+const BEHIND_GLASS = 0x8b949c;
+
+function seesThrough(root: THREE.Object3D): boolean {
+  let found = false;
+  root.traverse((object) => {
+    for (const material of [(object as THREE.Mesh).material ?? []].flat()) found ||= ((material as THREE.MeshPhysicalMaterial).transmission ?? 0) > 0;
+  });
+  return found;
+}
 
 function boundSamples(root: THREE.Object3D): number {
   let vertices = 0;
@@ -50,6 +60,7 @@ export const open: Opener = async (context) => {
   }
 
   castShadows(scene);
+  sanitizeMaterials(scene, DEFAULT_REAL_SANITIZE);
   const mixer = new THREE.AnimationMixer(scene);
   let clipIndex = 0;
   const autoplay = context.options.autoplay !== false;
@@ -84,6 +95,10 @@ export const open: Opener = async (context) => {
     frame();
   }
 
+  if (seesThrough(scene)) {
+    stage.scene.background = new THREE.Color(BEHIND_GLASS);
+    stage.setFloor(false);
+  }
   let wireframe = false;
   stage.content.add(scene);
   stage.setView({

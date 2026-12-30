@@ -125,7 +125,7 @@ test "a machine with nothing on it is told all it lacks, and no secret" {
             let blocking: Vec<str> = []
             for item in js.json.list(js.json.get(js.json.get(told, "sections"), "core")) { if js.json.get(item, "blocking") is .Bool(true) { blocking.push(js.json.str(item, "id") ?? "") } }
             for id in ["bun", "git", "ffmpeg", "ffprobe", "curl", "python", "uv", "python-modules"] { assert blocking.contains(id) }
-            for fix in ["uv pip install --system -r scripts/requirements.txt", "bun run setup:chrome", "bun run setup:optics", "bun run setup:real --only mpfb", "bun run setup:real --only files,shelf"] { assert said.contains(fix) }
+            for fix in ["uv pip install --system -r scripts/requirements.txt", "bun run setup:chrome", "bun run setup:optics", "bun run setup:real --only mpfb", "bun run setup:real --only files,shelf,simready"] { assert said.contains(fix) }
             assert !said.contains("hidden-value")
         }
     }

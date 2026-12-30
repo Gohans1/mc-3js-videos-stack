@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type sharp from "sharp";
@@ -31,7 +31,10 @@ type Peaks = Record<string, { peaks: number[] }>;
 const PICTURE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const MAP_NAME = /[_-](nor|normal|nor_gl|normalgl|normaldx|rough|roughness|arm|orm|ao|disp|height|metal|metalness|opacity|alpha)([_.-]|$)/i;
 const STUDY_PREVIEWS = "https://raw.githubusercontent.com/gokayfem/glsl-studies/main/previews";
-const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 1, mob: 1, "toon-face": 1, code: 2, preset: 4 };
+const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 2, mob: 2, "toon-face": 1, code: 3, preset: 4 };
+const LOADER_VERSION: Readonly<Record<string, number>> = { gltf: 2, "world-part": 3 };
+
+const BUILT = new Set(["prop", "film-prop", "world-part", "actor", "character", "code", "surface"]);
 
 const keyOf = (recipe: string, input: string) => createHash("sha1").update(`${recipe}\n${input}`).digest("hex").slice(0, 16);
 
@@ -49,14 +52,25 @@ function packIds(file: string): string[] {
   return [...assets.map(({ id }) => id), ...includes.flatMap((name) => packIds(join(dirname(file), `${name}.json`)))];
 }
 
+function hashOf(module: string): string {
+  const inner = existsSync(module) ? readdirSync(module, { recursive: true, encoding: "utf8" }) : [];
+  const files = existsSync(`${module}.ts`) ? [`${module}.ts`] : inner.filter((name) => /\.(ts|json)$/.test(name)).sort().map((name) => join(module, name));
+  const hash = createHash("sha1");
+  for (const file of files) hash.update(readFileSync(file));
+  return hash.digest("hex");
+}
+
 export class Planner {
   readonly #byUid: ReadonlyMap<string, Item>;
   readonly #byFilm = new Map<string, Item[]>();
   readonly #peaks: Peaks;
-  readonly #stage: PictureStage;
   readonly #repo: string;
+  readonly #sources = new Map<string, string>();
+  readonly #stage: PictureStage;
+  readonly #drawn: (uid: string) => string;
 
-  constructor(items: readonly Item[], repo: string, stage: PictureStage) {
+  constructor(items: readonly Item[], repo: string, stage: PictureStage, drawn: (uid: string) => string = () => "") {
+    this.#drawn = drawn;
     this.#byUid = new Map(items.map((item) => [item.uid, item]));
     for (const item of items)
       for (const film of item.films ?? []) this.#byFilm.set(film, [...(this.#byFilm.get(film) ?? []), item]);
@@ -105,7 +119,7 @@ export class Planner {
     const film = item.uid.slice(item.uid.indexOf(":") + 1);
     const members =
       item.kind === "film" ? (this.#byFilm.get(film) ?? []) : packIds(item.file!).flatMap((uid) => this.#byUid.get(uid) ?? []);
-    const thumbs = [...new Set(members.map(thumbOf).filter(Boolean))].slice(0, 4);
+    const thumbs = [...new Set(members.map((member) => thumbOf(member) || this.#drawn(member.uid)).filter(Boolean))].slice(0, 4);
     if (thumbs.length < 4) return thumbs[0] ? this.#still(item, thumbs[0]) : null;
     return { item, key: keyOf("collage-1", thumbs.map(stampOf).join("\n")), lane: "disk", lossless: false, draw: () => collagePicture(thumbs) };
   }
@@ -123,8 +137,19 @@ export class Planner {
     const model = item.preview?.model;
     if (model && !existsSync(model)) return null;
     const sample = PART_SAMPLES[item.import_path?.split(" ")[1] ?? ""];
-    const key = keyOf(`${request.recipe}-${VERSION[request.recipe]}`, model ? stampOf(model) : sample ? `${item.uid} ${sample}` : item.uid);
+    const made = BUILT.has(item.preview?.loader ?? "") ? `\n${this.#sourceOf(item)}\n${sample ?? ""}` : "";
+    const redrawn = LOADER_VERSION[item.preview?.loader ?? ""];
+    const key = keyOf(`${request.recipe}-${VERSION[request.recipe]}${redrawn ? `.${redrawn}` : ""}`, `${model ? stampOf(model) : item.uid}${made}`);
     return { item, key, lane: "stage", lossless: false, draw: () => this.#stage.draw(request) };
+  }
+
+  #sourceOf({ about, file, import_path }: Item): string {
+    const [path = ""] = (import_path ?? "").split(" ");
+    const [name = "", ...rest] = path.split("/");
+    const module = join(this.#repo, "packages", name, "src", ...rest);
+    const code = this.#sources.get(module) ?? hashOf(module);
+    this.#sources.set(module, code);
+    return [file && existsSync(file) ? stampOf(file) : "", about, code].join("\n");
   }
 
   #sound(item: Item, source: string): Drawn | null {

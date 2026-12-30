@@ -52,3 +52,8 @@ D51	motion	idle breathing	^motion\|[^|]*breath
 D52	motion	reading	NONE
 D53	-	spaceship	NONE
 D54	-	zzzznothing	NONE
+D55	-	kettle	^model\|[^|]*kettle
+D56	-	first aid kit	^model\|[^|]*first aid
+D57	-	hot dog	^model\|[^|]*hot ?dog
+D58	-	forklift	^model\|[^|]*fork ?lift
+D59	-	wire rack shelving	^model\|[^|]*(shel(f|ves|ving)|rack)

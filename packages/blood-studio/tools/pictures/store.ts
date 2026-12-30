@@ -79,6 +79,11 @@ export class PictureStore {
     return this.#entries.get(uid)?.key === key;
   }
 
+  pictureOf(uid: string): string {
+    const entry = this.#entries.get(uid);
+    return entry && !this.#failed.has(uid) ? join(this.dir, `${entry.name}.webp`) : "";
+  }
+
   failed(uid: string, key: string): boolean {
     return this.#failed.get(uid) === key;
   }

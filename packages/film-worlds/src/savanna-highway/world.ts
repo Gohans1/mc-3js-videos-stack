@@ -13,7 +13,7 @@ import { BRIDGE, LANES, TUNNEL_Z, natural } from "./layout";
 import { buildRoad, type CrossingSignText, type Road } from "./road";
 import { createTube } from "./roof";
 import { buildSky } from "./sky";
-import { CRASH, MOODS, footY, lampsOn, lightAt, practicalsAt, shadowSubjectAt, stage, standingY, underpassLights, type StoryOptions } from "./story";
+import { CRASH, MOODS, footY, lampsOn, lightAt, practicalsAt, shadowSubjectAt, SPAN, stage, standingY, underpassLights, type StoryOptions } from "./story";
 import { buildTraffic, type Traffic } from "./traffic";
 
 export const SET_TARGET: [number, number, number] = [30, 0.5, 160];
@@ -63,7 +63,7 @@ export async function buildSavannaHighway(renderer: THREE.WebGLRenderer, scene: 
   const foot = (x: number, z: number, t: number) => footY(x, z, t, omitted);
   const dug = rank >= 4 ? 2 : rank === 3 ? 1 : 0;
   const ground = !road ? (x: number, z: number) => natural(x, z) : story ? (x: number, z: number) => foot(x, z, now) : (x: number, z: number) => standingY(x, z, has("tunnel") ? dug : 0, has("bridge") && rank >= 5 ? 1 : 0);
-  const sowing = options.grass ?? "follow";
+  const sowing = options.grass ?? (story ? "film" : "follow");
   const [land, freeway, traffic, sky, animals, builder] = await Promise.all([
     buildLand(tube, { road, focus: options.focus, lens: options.lens, grass: sowing }),
     road ? buildRoad(tube, options.signs) : undefined,
@@ -160,6 +160,7 @@ export async function buildSavannaHighway(renderer: THREE.WebGLRenderer, scene: 
       now = held(t);
       land.update(t);
       props?.act(now);
+      if (props && freeway && sowing === "follow") freeway.crossing.group.visible = now >= SPAN.from;
       if (props) leaveOut();
       builder?.draw(now);
     },

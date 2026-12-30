@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ROOT } from "../../../scripts/vault.mjs";
 import { collectAnimals } from "./animals.ts";
+import { STAGE_PARTS } from "./stage-parts.ts";
 import { presetTables } from "./presets.ts";
 
 type Item = {
@@ -20,6 +21,7 @@ type Item = {
   cli?: string;
   import_path?: string;
   file?: string;
+  files?: string[];
   films?: string[];
   facts?: { key: string; value: string }[];
   preview?: { thumb?: string; audio?: string; video?: string; model?: string; loader?: string };
@@ -73,20 +75,35 @@ async function characters(out: Out) {
   const { CHARACTER_PRESETS } = await import("../../real-actor/src/characters.ts");
   const casts = filesIn(repoPath("films"), /./).map((film) => `${film}/assets/public/cast`);
   out.inputs.push(repoPath("films"), ...casts);
+  const castCode = filesIn(repoPath("films"), /./).map((film) => ({
+    film: film.slice(film.lastIndexOf("/") + 1),
+    calls: folders(`${film}/src`)
+      .flatMap((folder) => filesIn(folder, /\.ts$/))
+      .flatMap((file) => readFileSync(file, "utf8").match(/castHuman\([^)]*/g) ?? []),
+  }));
+  const castingFilms = (name: string) =>
+    castCode.filter(({ calls }) => calls.some((call) => new RegExp(`\\b${name}\\b`).test(call))).map(({ film }) => film);
   for (const [name, spec] of Object.entries(CHARACTER_PRESETS)) {
-    const body = casts.map((cast) => `${cast}/${spec.body}.glb`).find((file) => existsSync(file));
+    const found = (id: string) => casts.map((cast) => `${cast}/${id}.glb`).find((file) => existsSync(file));
+    const body = found(spec.body);
+    const head = spec.head ? found(spec.head) : undefined;
+    const missing = [spec.body, spec.head].filter((id) => id && !found(id));
     out.records.push({
       uid: `character:${name}`,
       kind: "avatar",
       path: "People/Character presets",
       title: words(name.toLowerCase()),
-      about: `${spec.body} dressed for a film${body ? "; the preview shows the body before dressing" : ""}`,
+      about: `${spec.body}${spec.head ? ` with the head of ${spec.head}` : ""}, repainted clothes, grown hair and film skin`,
       origin: "home-made",
-      cli: body ? undefined : `bun run real-cast rocketbox:${spec.body} --film films/<film>`,
-      import_path: `real-actor/characters CHARACTER_PRESETS.${name}`,
+      author: "Microsoft Rocketbox (dressed by real-actor)",
+      license: "MIT",
+      cli: missing[0] && `bun run real-cast rocketbox:${missing[0]} --film films/<film>`,
+      import_path: `real-actor/characters castHuman(name, CHARACTER_PRESETS.${name})`,
       file: body,
-      facts: facts({ body: spec.body }),
-      preview: body ? { model: body, loader: "gltf" } : { loader: "character" },
+      files: head && [head],
+      films: castingFilms(name),
+      facts: facts({ body: spec.body, head: spec.head }),
+      preview: missing.length === 0 ? { model: body, loader: "character" } : { loader: "character" },
     });
   }
   out.records.push({
@@ -190,6 +207,20 @@ async function filmStage(out: Out) {
       origin: "home-made",
       import_path: `film-stage/${module} ${table} "${row.uid.slice(row.kind.length + 1)}"`,
       preview: { loader: "preset" },
+    });
+  }
+  for (const { module, factory, group, title, about } of STAGE_PARTS) {
+    out.inputs.push(repoPath(`packages/film-stage/src/${module}.ts`));
+    out.records.push({
+      uid: `film-stage:${module}#${factory}`,
+      kind: "prop",
+      path: `Assets/Props/Film stage/${group}`,
+      title,
+      about,
+      origin: "home-made",
+      license: "MIT",
+      import_path: `film-stage/${module} ${factory}`,
+      preview: { loader: "prop" },
     });
   }
 }

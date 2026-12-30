@@ -52,11 +52,11 @@ priv fn shelf_item(v: vault.Vault) -> Item needs { std.sys.Fs } {
     let folder = js.path.join(v.external, "real")
     let has_list = there(js.path.join(folder, "catalog.json"))
     let (have, missing) = (Vec<str>.new(), Vec<str>.new())
-    for sub in ["polyhaven", "ambientcg", "sketchfab", "rocketbox", "fab"] { if there(js.path.join(folder, sub)) { have.push(sub.clone()) } else { missing.push(sub.clone()) } }
+    for sub in ["polyhaven", "ambientcg", "sketchfab", "rocketbox", "fab", "simready"] { if there(js.path.join(folder, sub)) { have.push(sub.clone()) } else { missing.push(sub.clone()) } }
     let lacks = if missing.is_empty() { "" } else { ", missing=[${std.text.join(missing, ",")}]" }
     let detail = "catalog=${yes(has_list)}, present=[${if have.is_empty() { "none" } else { std.text.join(have, ",") }}]$lacks"
     Item {
-        fix: unless(has_list && have.contains("polyhaven") && have.contains("ambientcg"), "bun run setup:real --only files,shelf")
+        fix: unless(has_list && have.contains("polyhaven") && have.contains("ambientcg"), "bun run setup:real --only files,shelf,simready")
         ..wish("real-shelf", "Shared real-asset shelf", has_list && have.len() >= 3, detail, .Some(folder))
     }
 }

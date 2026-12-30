@@ -33,6 +33,7 @@ pub fn moves() -> Vec<catalog.Move> {
         Move { from: "Assets/Props/Film props/Coastal kit", to: "Props/Coast" },
         Move { from: "Assets/Props/Film props/Lab glassware", to: "Props/Hardware" },
         Move { from: "Assets/Props/Film props", to: "Props" },
+        Move { from: "Assets/Props/Film stage", to: "Effects" },
         Move { from: "Assets/Props/Film worlds", to: "World parts" },
         Move { from: "Assets/Shelf/Models", to: "Models & textures/Models", kind: "model" },
         Move { from: "Assets/Shelf/Textures", to: "Models & textures/Textures", kind: "texture" },

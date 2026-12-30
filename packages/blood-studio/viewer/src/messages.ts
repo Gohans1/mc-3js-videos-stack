@@ -3,10 +3,13 @@ export interface ViewerRecord {
   uid: string;
   kind: string;
   title: string;
+  about?: string;
+  tags?: string[];
   path?: string;
   cli?: string;
   import_path?: string;
   file?: string;
+  files?: string[];
   preview?: {
     thumb?: string;
     audio?: string;

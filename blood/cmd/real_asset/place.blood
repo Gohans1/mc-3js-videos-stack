@@ -270,6 +270,8 @@ priv fn with_item(items: Vec<std.json.Value>, item: std.json.Value) -> Option<Ve
 /// Writes `item` into the list another machine is stocked from.
 priv fn remember(d: Desk, item: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let id = js.json.str(item, "id") ?? ""
+    // `simready.json` names the whole set in one line.
+    if id.starts_with("simready:") { return }
     let name = if id.starts_with("fab:") { "fab" } else if id.starts_with("mixamo:") { "mixamo" } else { "shelf" }
     let path = js.path.join(d.v.root, "scripts/real-asset/stock/$name.json")
     let items = if is_there(path) { js.json.list(read_json(path)?) } else { [] }

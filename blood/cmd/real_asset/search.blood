@@ -8,10 +8,10 @@ pub fn Scope.asks(s: Scope, site: str) -> bool { s.source == "all" || s.source =
 
 priv fn scope_of(source: Option<str>, kind: Option<str>) -> Scope fails { args.Halt } {
     let from = source.clone() ?? ""
-    if source.is_some() && !one_of(from, "polyhaven ambientcg sketchfab fab mixamo unity all") {
-        fail wrong("--source takes polyhaven, ambientcg, sketchfab, fab, mixamo, unity, all, got $from")
+    if source.is_some() && !one_of(from, "polyhaven ambientcg sketchfab fab simready mixamo unity 3dassets all") {
+        fail wrong("--source takes polyhaven, ambientcg, sketchfab, fab, simready, mixamo, unity, 3dassets, all, got $from")
     }
-    let what = kind.clone() ?? (if from == "ambientcg" || from == "unity" { "texture" } else if from == "mixamo" { "motion" } else { "model" })
+    let what = kind.clone() ?? (if one_of(from, "ambientcg unity 3dassets") { "texture" } else if from == "mixamo" { "motion" } else { "model" })
     if what == "motion" {
         if from != "mixamo" {
             fail wrong("--type takes model, hdri or texture, got motion: motion clips are searched with --source mixamo, and the ones on the shelf with bun run real-asset shelf <words> --type motion")
@@ -19,6 +19,7 @@ priv fn scope_of(source: Option<str>, kind: Option<str>) -> Scope fails { args.H
     } else if !one_of(what, "model hdri texture") { fail wrong("--type takes model, hdri or texture, got $what") }
     if source.is_none() { from = if what == "hdri" { "polyhaven" } else { "all" } }
     if from == "sketchfab" && what != "model" { fail wrong("sketchfab is searched for models only: drop --type, or use --source polyhaven (HDRIs, textures), ambientcg or fab (textures)") }
+    if from == "simready" && what != "model" { fail wrong("SimReady has models only: drop --type") }
     if from == "fab" && what == "hdri" { fail wrong("fab has no HDRIs here: use --source polyhaven") }
     if from == "ambientcg" && what != "texture" { fail wrong("ambientCG is searched for textures only here: add --type texture") }
     if from == "mixamo" && what != "motion" { fail wrong("Mixamo has motion clips only: drop --type or pass --type motion") }
@@ -247,15 +248,23 @@ priv fn search_command(a: Asked, d: Desk) -> str
     if s.asks("ambientcg") && s.kind == "texture" { or_left_out(try search_acg(query, n), s.source == "ambientcg", "ambientCG", mut rows)? }
     if in_sketchfab && has_token(d) { or_left_out(try search_sketchfab(d, query, n, a.has("--allow-share-alike")), s.source == "sketchfab", "Sketchfab", mut rows)? }
     if s.asks("fab") && s.kind != "hdri" { or_left_out(try search_fab(query, s.kind, n), s.source == "fab", "Fab", mut rows)? }
+    if s.asks("simready") && s.kind == "model" { or_left_out(try search_simready(d, query, n), s.source == "simready", "SimReady", mut rows)? }
     if s.asks("unity") && (a.kind() ?? "texture") == "texture" { for one in search_unity(d, query, n)? { rows.push(one.clone()) } }
     if s.source == "mixamo" { rows = search_mixamo(d, query, n)? }
+    if s.source == "3dassets" {
+        let found = search_3dassets(query, s.kind, n)?
+        for note in index_notes(found, s.kind) { std.sys.Stdio.eprintln(note) }
+        rows = found.rows
+    }
     let looked: Option<Looked> = if a.has("--look") { .Some(look_at_search(d, rows)?) } else { .None }
     if a.json { return if looked is .Some(l) { with_sheets(js.json.of(rows), l) } else { json(rows) } }
-    if rows.is_empty() { return "nothing for \"$query\": try fewer or broader words\n" }
+    let smaller = a.value("--source").is_none() || s.source == "all"
+    if rows.is_empty() { return "nothing for \"$query\": try fewer or broader words${if smaller { ", or the smaller shops with --source 3dassets" } else { "" }}\n" }
     let out = [search_line(r) for r in rows]
     let unity = [r.clone() for r in rows if (js.json.str(r, "id") ?? "").starts_with("unity:")].len()
     let note = if unity > 0 { " (a unity: id has no info: get it straight)" } else { "" }
     out.push(if s.source == "mixamo" { "next: bun run real-asset get <id> (add --in-place for a clip that stays on the spot)" } else if unity == rows.len() { "next: bun run real-asset get <id>" } else { "next: bun run real-asset info <id>, then bun run real-asset get <id>$note" })
     if looked is .Some(l) { out.push(l.note()) } else if rows.any({ r => js.json.truthy(js.json.get(r, "thumb")) }) { out.push(look_hint(a.argv)) }
+    if smaller { out.push("not there? the smaller shops: the same search with --source 3dassets") }
     "${std.text.join(out, "\n")}\n"
 }

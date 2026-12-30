@@ -106,9 +106,10 @@ export function shovelGrip(person: THREE.Object3D, shovel: THREE.Object3D) {
   const basis = new THREE.Matrix4();
   const grip = (pair: readonly [THREE.Object3D, THREE.Object3D], out: THREE.Vector3) => out.copy(pair[0].getWorldPosition(a)).lerp(pair[1].getWorldPosition(b), 0.6);
   return (held: number) => {
-    person.updateMatrixWorld(true);
-    grip(topHand!, top);
-    grip(lowHand!, low);
+    person.updateWorldMatrix(true, true);
+    const beside = person.parent!;
+    beside.worldToLocal(grip(topHand!, top));
+    beside.worldToLocal(grip(lowHand!, low));
     up.subVectors(top, low).normalize();
     face.set(Math.sin(person.rotation.y), 0, Math.cos(person.rotation.y));
     side.crossVectors(up, face).normalize();

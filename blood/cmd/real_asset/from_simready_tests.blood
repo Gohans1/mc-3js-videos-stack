@@ -1,0 +1,114 @@
+/// SimReady from the network of a test to the shelf and into a film.
+namespace real_asset
+
+/// A model with a lid that only sits there, a switch that turns and a drawer that slides. Its lengths
+/// are filled up to bytes a text can hold.
+priv fn kettle_file() -> str fails { std.Malformed } {
+    let joint: fn(str, str) -> str = { (name: str, rest: str) -> str => "{\"name\":\"$name\",\"extras\":{\"joints\":[{\"parent\":\"body\",$rest}]}}" }
+    let nodes: Vec<str> = [
+        "{\"name\":\"body\",\"mesh\":0}", joint("lid", "\"type\":\"fixed\""), joint("sm_kitchenware_kettle_e01_switch.01_obj_00", "\"type\":\"revolute\",\"min\":0,\"max\":25.8554")
+        joint("drawer", "\"type\":\"prismatic\",\"min\":0,\"max\":0.57035"), joint("wheel", "\"type\":\"revolute\"")
+    ]
+    let text = "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0,1,2,3,4]}],\"accessors\":[{\"componentType\":5126,\"min\":[-0.1,0,-0.12],\"max\":[0.1,0.25,0.12]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"materials\":[{\"name\":\"m_opaque__metal\"},{\"name\":\"m_trans__glass__a\"},{\"name\":\"m_trans__glass__b\",\"extensions\":{\"KHR_materials_transmission\":{}}}],\"nodes\":[${std.text.join(nodes, ",")}]}"
+    while text.len() < 1024 { text.push(" ") }
+    std.text.from_utf8(glb.to_bytes(text, []))?
+}
+
+priv fn hf_row(path: str, body: str, in_lfs: bool) -> str {
+    let hash = if in_lfs { "\"blobId\":\"x\",\"lfs\":{\"sha256\":\"${files.sha256(std.bytes.of_str(body))}\"}" } else { "\"blobId\":\"${git_hash(std.bytes.of_str(body))}\"" }
+    "{\"rfilename\":\"$path\",\"size\":${body.len()},$hash}"
+}
+
+/// The commit with a kettle and a hot dog; `served` is what comes for the kettle.
+priv fn commit_of(kettle: str, served: str) -> Vec<web.Reply> {
+    let row: fn(str) -> str = { (name: str) -> str => "{\"asset\":\"$name\",\"license\":\"CC-BY-4.0\",\"optimized\":{\"triangles\":1200}}" }
+    let manifest = "${row("kitchenware_kettle_e01")}\n${row("food_prepared_hotDog_a01")}\n${row("not_in_the_commit")}\n"
+    let picture = "RIFF1234WEBPxx"
+    let all: Vec<str> = [
+        hf_row("manifest.jsonl", manifest, false), hf_row("glb/kitchenware_kettle_e01.glb", kettle, true), hf_row("thumbs/kitchenware_kettle_e01.webp", picture, true)
+        hf_row("glb/food_prepared_hotDog_a01.glb", kettle, false), hf_row("thumbs/food_prepared_hotDog_a01.webp", picture, true)
+    ]
+    [
+        web.Reply { url: "?blobs=true", status: 200, body: "{\"siblings\":[${std.text.join(all, ",")}]}" }, web.Reply { url: "/manifest.jsonl", status: 200, body: manifest }
+        web.Reply { url: "/glb/kitchenware_kettle_e01.glb", status: 200, body: served.clone() }, web.Reply { url: "/glb/food_prepared_hotDog_a01.glb", status: 200, body: kettle.clone() }
+        web.Reply { url: "/thumbs/", status: 200, body: picture }
+    ]
+}
+
+priv fn quiet() -> Asked needs { std.sys.Fs, std.sys.Process } fails { args.Halt } { read(["stock", "l.json", "--json"])? }
+
+test "a name is found by everyday words, together or apart" {
+    let words: fn(str) -> Vec<str> = { (name: str) -> Vec<str> => words_of("${simready_title(name)} ${std.text.join(simready_tags(name, []), " ")}") }
+    assert simready_title("kitchenware_kettle_e01") == "Kitchenware Kettle E01" && simready_category("handTool_pry_bar_a01") == "Hand Tool"
+    for (name, query) in [
+        ("safety_firstAidKit_box_plastic_a01", "first aid kit"), ("food_prepared_hotDog_a01", "hot dog"), ("food_prepared_hotDog_a01", "hotdog")
+        ("fauset_bathroom_a01", "bathroom tap"), ("bodyPart_door_front_a01", "car door"), ("trashCan_domed_blue_a01", "garbage bin")
+    ] { assert hits(words(name), words_of(query)) == words_of(query).len() }
+    assert !words("food_beverage_canteen_a01").contains("soda")
+}
+
+test "the whole set goes on the shelf, checked, with what a film must know of it" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Capture, std.tasks.PoolTasks } {
+        let d = desk_with([("C:\\ext\\real\\catalog.json", "{\"fab:x\":{\"id\":\"fab:x\"}}")])?
+        let kettle = kettle_file()?
+        provide { web.Net.Recorded(commit_of(kettle, kettle)) } {
+            let run = stock_simready(quiet()?, d, ["simready:*"], std.u64.MAX)?
+            assert run.done == 2 && run.failed.is_empty()
+            let all = catalog_of(d)?
+            assert [pair.0.clone() for pair in js.json.entries(all)] == ["fab:x", "simready:kitchenware_kettle_e01", "simready:food_prepared_hotDog_a01"]
+            let e = js.json.get(all, "simready:kitchenware_kettle_e01")
+            assert js.json.str(e, "size") == Option.Some("0.20 x 0.24 x 0.25 m (width x depth x height)")
+            assert js.json.str(e, "author") == Option.Some("NVIDIA") && js.json.str(e, "license") == Option.Some("CC BY 4.0")
+            assert js.json.strs(js.json.get(e, "tags")) == ["moving parts", "switch", "drawer", "wheel"] && js.json.number(e, "movingParts") == Option.Some(3.0)
+            assert is_ready(d, e, .None) && kept_picture("C:\\ext\\real\\_pictures", "simready:kitchenware_kettle_e01").is_some()
+            let asked = web.Asked.asked().len()
+            let again = stock_simready(quiet()?, d, ["simready:*"], std.u64.MAX)?
+            assert again.done == 2 && web.Asked.asked().len() == asked
+        }
+    }
+}
+
+test "a file that is not the one of the commit stays off the shelf, and the others come" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Capture, std.tasks.PoolTasks } {
+        let d = desk_with([])?
+        let kettle = kettle_file()?
+        provide { web.Net.Recorded(commit_of(kettle, kettle.replace("drawer", "drawar"))) } {
+            let run = stock_simready(quiet()?, d, ["simready:*"], std.u64.MAX)?
+            assert run.done == 1 && run.failed.len() == 1 && run.failed[0].why.contains("is not the file its commit names")
+            assert !is_there("C:\\ext\\real\\simready\\kitchenware_kettle_e01.glb")
+            assert [e.name.clone() for e in files.list("C:\\ext\\real\\simready")? if !e.name.ends_with(".json")] == ["food_prepared_hotDog_a01.glb"]
+        }
+    }
+}
+
+test "a run out of time says what is left, and an unknown name is said" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Capture, std.tasks.PoolTasks } {
+        let d = desk_with([])?
+        let kettle = kettle_file()?
+        provide { web.Net.Recorded(commit_of(kettle, kettle)) } {
+            let late = stock_simready(quiet()?, d, ["simready:*"], 0)?
+            assert late.done == 0 && late.failed[0].why.contains("with 2 models left: run the same command again")
+            let named = stock_simready(quiet()?, d, ["simready:kitchenware_kettle_e01", "simready:nothing"], std.u64.MAX)?
+            assert named.done == 1 && [one.id.clone() for one in named.failed] == ["simready:nothing"]
+        }
+    }
+}
+
+test "a film gets the model with its credit, its size and the parts that move" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live } {
+        let d = desk_with([])?
+        let kettle = kettle_file()?
+        provide { web.Net.Recorded(commit_of(kettle, kettle)) } {
+            let found = search_simready(d, "kettle", 8)?
+            assert [js.json.str(row, "id") ?? "" for row in found] == ["simready:kitchenware_kettle_e01"]
+            let g = get_simready(d, "kitchenware_kettle_e01", Wish { film: "C:\\f", name: .Some("kettle") }, .Null)?
+            assert g.came && g.load_path == "models/kettle.glb" && g.entry.is_some()
+            assert g.notes[1] == "moving parts: sm_kitchenware_kettle_e01_switch01_obj_00 turns 0 to 26 degrees, drawer slides 0 to 0.57 m, wheel turns freely"
+            assert g.notes[2].starts_with("solid here, glass or clear plastic in the original: m_trans__glass__a; ")
+            let line = credit_line(js.json.get(book_of("C:\\f\\assets\\public\\models")?, "kettle.glb"))
+            assert line == "\"Kitchenware Kettle E01\" by NVIDIA (https://huggingface.co/datasets/nvidia/simready-assets/tree/main/kitchenware_kettle_e01), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), changes: $SIMREADY_CHANGES"
+            let why = match try get_simready(d, "nothing", Wish { film: "C:\\f" }, .Null) { .Ok(_) => "", .Err(h) => "${h.code} ${h.err}" }
+            assert why.starts_with("2 SimReady has no nothing")
+        }
+    }
+}

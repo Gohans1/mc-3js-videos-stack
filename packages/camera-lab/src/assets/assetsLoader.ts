@@ -234,6 +234,9 @@ const wrapHandle = (
   dispose: handle.dispose ? () => handle.dispose!() : () => disposeObject3DSafe(handle.group),
 });
 
+const span = (min: [number, number, number], max: [number, number, number]) =>
+  new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+
 const ASSET_RUNNERS: Record<string, AssetRunner> = {
   "set-executive-office": async () => {
     const m = await loadExecutiveOffice();
@@ -511,7 +514,8 @@ const ASSET_RUNNERS: Record<string, AssetRunner> = {
   "home-floating-hearts": async () => {
     const h = (await loadHome()).createFloatingHearts();
     return wrapHandle(h, {
-      update: (t) => h.update(0.2 + (t % 2.6), [0, 0.15, 0], 0),
+      update: (t) => h.update(1 + (t % 1.8), [0, 0.15, 0], 0),
+      framingBounds: span([-0.12, 0.15, -0.12], [0.12, 1.1, 0.12]),
     });
   },
   "home-house-exterior": async () =>
@@ -549,7 +553,8 @@ const ASSET_RUNNERS: Record<string, AssetRunner> = {
       }),
     ),
   "tech-crt-tv": async () => wrapHandle((await loadElectronics()).createCrtTv({ antenna: true })),
-  "tech-flashlight": async () => wrapHandle((await loadElectronics()).createFlashlight()),
+  "tech-flashlight": async () =>
+    wrapHandle((await loadElectronics()).createFlashlight(), { framingBounds: span([-0.03, 0, -0.115], [0.03, 0.055, 0.112]) }),
 
   "street-traffic-signal": async () => {
     const h = (await loadStreet()).createTrafficSignal();
@@ -660,6 +665,7 @@ const ASSET_RUNNERS: Record<string, AssetRunner> = {
     });
     return wrapHandle(h, {
       update: (t) => h.update((t % 1.2) + 0.05),
+      framingBounds: span([-0.4, 0, -0.2], [0.4, 0.45, 0.8]),
     });
   },
   "outdoor-raw-steak": async () => wrapHandle((await loadOutdoorKit()).createRawSteak()),
@@ -671,9 +677,10 @@ const ASSET_RUNNERS: Record<string, AssetRunner> = {
     });
   },
   "outdoor-insect-swarm": async () => {
-    const h = (await loadSwarm()).createInsectSwarm({ count: 48, radius: 0.65 });
+    const h = (await loadSwarm()).createInsectSwarm({ count: 90, radius: 0.5, bodyLength: 0.06, motionStreak: false });
     return wrapHandle(h, {
       update: (t) => h.update(t),
+      framingBounds: span([-0.5, 0.8, -0.5], [0.5, 1.6, 0.5]),
     });
   },
   "outdoor-shore-finds": async () => wrapHandle((await loadCoastalKit()).createShoreFinds()),

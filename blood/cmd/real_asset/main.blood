@@ -64,7 +64,7 @@ priv fn read(argv: Vec<str>) -> Asked needs { std.sys.Fs, std.sys.Process } fail
         "credits" | "unused" | "prune" => if !a.rest.is_empty() { fail wrong("${a.command} takes no words, got $got") },
         "stock" => if a.rest.len() > 1 { fail wrong("stock takes one list file, got $got") },
         "info" => if a.rest.len() > 1 { fail wrong("info takes one id, got $got") },
-        "get" => if a.rest.len() > 1 && a.value("--as").is_some() { fail wrong("--as names one asset: get those ids one at a time") },
+        "get" => if a.rest.len() > 1 && a.value("--as").is_some() { fail wrong("--as names one asset: get those ids one at a time") } else if a.rest.len() > 1 && a.value("--from").is_some() { fail wrong("--from is one asset's file: get those ids one at a time") },
         _ => {}
     }
     a

@@ -62,6 +62,7 @@
     "./set-kit": "./src/set-kit.ts",
     "./canvas": "./src/canvas.ts",
     "./vehicle-rig": "./src/vehicle-rig.ts",
+    "./joints": "./src/joints.ts",
     "./orbit": "./src/orbit.ts",
     "./eyelids": "./src/eyelids.ts",
     "./eye-dive": "./src/eye-dive.ts",

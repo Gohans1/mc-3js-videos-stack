@@ -50,6 +50,7 @@ priv fn picture_url(haven_base: str, door: Option<Door>, no_door: str, id: str) 
             let shown = js.json.list(js.json.get(fab_listing(name)?, "thumbnails"))
             if shown.is_empty() { .None } else { picture(js.json.get(shown[0], "images")) }
         },
+        "simready" => .Some(simready_url("thumbs/$name.webp")),
         _ => .None,
     }
     found ?? ""

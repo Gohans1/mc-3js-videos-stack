@@ -5,7 +5,7 @@ const KEY_ID: str = "<key id from bun run film lights.list>"
 
 /// `polyhaven:Barrel_01` and the like; Unity's flipbooks are not kept in the catalogue.
 priv fn is_shelf_id(word: str) -> bool {
-    for source in ["polyhaven:", "ambientcg:", "sketchfab:", "fab:", "mixamo:"] { if word.starts_with(source) { return true } }
+    for source in ["polyhaven:", "ambientcg:", "sketchfab:", "fab:", "simready:", "mixamo:"] { if word.starts_with(source) { return true } }
     false
 }
 
