@@ -50,6 +50,12 @@ const answers: Record<string, (ask: any) => unknown> = {
       }),
     );
   },
+  "exr-to-hdr": async ({ path, to }) => {
+    writeFileSync(to, (await import("./convert")).exrToHdr(new Uint8Array(readFileSync(path))));
+  },
+  "turn-green": async ({ path }) => {
+    writeFileSync(path, await (await import("./convert")).turnGreen(new Uint8Array(readFileSync(path))));
+  },
   parts: async ({ path }) => (await import("./parts")).modelParts(path),
   "check-model": async ({ path, ...opts }) => (await import("./check")).checkModel(path, opts),
   "check-surface": async ({ folder }) => (await import("./check")).inspectSurfaceDir(folder),

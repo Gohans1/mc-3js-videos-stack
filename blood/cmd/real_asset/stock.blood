@@ -61,6 +61,7 @@ priv fn stock_one(d: Desk, mut browser: Browser, item: std.json.Value) -> str
     }
     let (site, id) = site_and_id(target)?
     if site == "unity" { fail broken("$target: the Unity zips are stocked by url, see scripts/real-asset/stock/files.json") }
+    if site == "3dassets" { fail broken("$target: finds of 3Dassets.one are not stocked, get brings them into the film") }
     let res = js.json.str(item, "res")
     if !(js.json.get(item, "res") is .Null) && res_rank(res ?? "") == 0 { fail broken("$target: res takes ${std.text.join([one.clone() for one in RESOLUTIONS], ", ")}") }
     if site == "mixamo" {

@@ -268,6 +268,12 @@ priv fn get_haven(d: Desk, id: str, wish: Wish, held: std.json.Value, want: str,
     got
 }
 
+const SKY_BACKDROP: str = "backdrop \"grounded\" puts the set on the photo's ground, \"sphere\" for a far sky, \"none\" indoors where walls hide it"
+
+priv fn sky_next(load_path: str, backdrop: str) -> str {
+    "put \"$load_path\" in the loadSky call of src/world.ts (film-stage/assets: $backdrop), then set the lights.json key from the sun line"
+}
+
 priv fn haven_sky(d: Desk, id: str, wish: Wish, p: Plan, dir: str, folder: str, name: str, keep: bool) -> Got
     needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let file = "${name}_${p.res}.hdr"
@@ -282,10 +288,10 @@ priv fn haven_sky(d: Desk, id: str, wish: Wish, p: Plan, dir: str, folder: str, 
     if bare is .Some(advice) { notes.push(advice.clone()) } else if one_of(p.res, "1k 2k") && p.categories.contains("outdoor") {
         notes.push("${p.res}: fine for light and a \"sphere\" sky, but a \"grounded\" backdrop smears below 4k: get it again with --res 4k for one")
     }
-    let backdrop = if bare.is_some() { "backdrop \"sphere\" over your own ground, since this sky has none" } else { "backdrop \"grounded\" puts the set on the photo's ground, \"sphere\" for a far sky, \"none\" indoors where walls hide it" }
+    let backdrop = if bare.is_some() { "backdrop \"sphere\" over your own ground, since this sky has none" } else { SKY_BACKDROP }
     Got {
         id: "polyhaven:$id", kind: "hdri", license: "CC0 1.0", res: p.res.clone(), files: ["assets/public/$load_path"], came, notes
-        next: "put \"$load_path\" in the loadSky call of src/world.ts (film-stage/assets: $backdrop), then set the lights.json key from the sun line", load_path
+        next: sky_next(load_path, backdrop), load_path
     }
 }
 

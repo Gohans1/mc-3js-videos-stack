@@ -1,0 +1,363 @@
+/// 3Dassets.one: one search over many small shops. It lists; the files lie at each shop, under that
+/// shop's own licence, so only the shops of `SHOPS` are shown.
+namespace real_asset
+
+const INDEX: str = "https://3dassets.one/api/v2/assets"
+const TEXTURE_CAN: str = "https://www.texturecan.com"
+const INDEX_CREDIT: str = "Search results powered by 3Dassets.one"
+/// The most rows the index gives at once.
+const INDEX_MOST: u64 = 500
+
+/// A shop whose licence page was read (December 2026) and lets a monetised video show its assets.
+/// None asks for a credit; `credits` names a licence that has "attribution" or "CC BY" in its name.
+pub struct Shop {
+    /// Its name in the index.
+    slug: str
+    name: str
+    license: str
+    terms: str
+    /// Why a person has to download; empty when `get` may.
+    by_hand: str
+    /// The raw files may not be shared, so they stay out of git.
+    guarded: bool
+}
+
+const SHOPS: [Shop; 9] = [
+    Shop { slug: "texturecan", name: "Texture Can", license: "CC0 1.0", terms: "https://www.texturecan.com/terms/", by_hand: "", guarded: false }
+    Shop { slug: "openhdri", name: "OpenHDRI", license: "CC0 1.0", terms: "https://openhdri.org/license", by_hand: "", guarded: false }
+    Shop { slug: "sharetextures", name: "Share Textures", license: "CC0, own terms: not for hateful, violent or illegal content", terms: "https://www.sharetextures.com/p/license", by_hand: "its terms forbid automatic downloads", guarded: false }
+    Shop { slug: "3d-textures", name: "3D Textures", license: "CC0 1.0", terms: "https://3dtextures.me/about/", by_hand: "its maps lie in a Google Drive folder", guarded: false }
+    Shop { slug: "cgbookcase", name: "CG Bookcase", license: "CC0 1.0", terms: "https://www.cgbookcase.com/textures", by_hand: "its own page hands out the zip", guarded: false }
+    Shop { slug: "pbr-px", name: "PBRPX", license: "CC0 1.0", terms: "https://pbrpx.com/license", by_hand: "its API is free for non-profit use only", guarded: false }
+    Shop { slug: "poliigon", name: "Poliigon", license: "Poliigon Free License: raw files never shared", terms: "https://help.poliigon.com/en/articles/8749749-asset-use-licensing", by_hand: "it needs a free account", guarded: true }
+    Shop { slug: "cgmood", name: "CGMood", license: "CGMood Customer License: raw files never shared", terms: "https://cgmood.com/customer-license", by_hand: "it needs a free account", guarded: true }
+    Shop { slug: "ambientcg", name: "ambientCG", license: "CC0 1.0", terms: "https://docs.ambientcg.com/license/", by_hand: "get knows only its textures", guarded: false }
+]
+
+/// Shops that are not shown, as (slug, name, why). A shop in neither list is not shown either.
+const REFUSED: [(str, str, str); 8] = [
+    ("noemotionhdrs", "NoEmotion HDRs", "CC BY-ND, no changed copies"), ("rawcatalog", "RawCatalog", "revocable licence with an income limit")
+    ("textures-com", "Textures.com", "licence with an income limit, unclear about AI tools"), ("three-d-scans", "Three D Scans", "its site states no licence")
+    ("location-textures", "Location Textures", "free packs are for non-commercial use"), ("twinbru", "Twinbru", "pictures only to promote its fabrics")
+    ("lightbeans", "Lightbeans", "revocable licence, automatic access forbidden"), ("gpuopen-matlib", "GPUOpen MaterialX", "licence differs for each material and is not in the index")
+]
+
+
+/// The kinds of `--type`, and what the index calls them.
+const INDEX_KINDS: [(str, str); 3] = [("texture", "pbr-material"), ("hdri", "hdri"), ("model", "3d-model")]
+
+priv fn shop_of(slug: str) -> Option<Shop> {
+    for shop in SHOPS { if shop.slug == slug { return .Some(shop.clone()) } }
+    .None
+}
+
+/// Whether a source of its own searches this already: all of Poly Haven, and ambientCG's textures.
+priv fn is_wired(slug: str, kind: str) -> bool { slug == "polyhaven" || (slug == "ambientcg" && kind == "texture") }
+
+/// The name of a shop that is not shown, and why.
+priv fn why_refused(slug: str) -> (str, str) {
+    for (known, name, why) in REFUSED { if known == slug { return (name.clone(), why.clone()) } }
+    (slug.clone(), "licence not read yet")
+}
+
+/// One question, asked once: the index is an extra, nobody waits long for it.
+priv fn ask_index(query: str) -> Vec<std.json.Value> needs { web.Net } fails { args.Halt } {
+    let ask = web.Ask { url: "$INDEX?$query", headers: agent(), timeout_ms: 10000, to: .None }
+    let answer = web.Net.ask(ask) catch { web.Down { why } => fail broken("3Dassets.one did not answer: $why") }
+    if !answer.ok() { fail broken("3Dassets.one answered ${answer.status} ${answer.reason}") }
+    js.json.list(std.json.Value.parse(answer.body) catch { bad => fail broken("3Dassets.one gave no list: ${bad.format()}") })
+}
+
+/// Share Textures ends its titles with ` | Wood Textures | ShareTextures`.
+priv fn index_title(a: std.json.Value) -> str { (js.json.str(a, "title") ?? "").split(" | ")[0].trim().clone() }
+
+/// The asset's page, without the mark that says where the visitor came from.
+priv fn index_page(a: std.json.Value) -> str { (js.json.str(a, "url") ?? "").replace("?source=3dassets.one", "") }
+
+priv fn index_kind(a: std.json.Value) -> str {
+    let given = js.json.str(a, "type") ?? ""
+    for (kind, theirs) in INDEX_KINDS { if given == theirs { return kind.clone() } }
+    ""
+}
+
+pub struct IndexFound {
+    rows: Vec<std.json.Value>
+    /// `3 left out: 2 Twinbru (why), 1 x (why)`; empty when none was.
+    left_out: str
+    /// Hits of shops that are searched directly.
+    wired: u64
+}
+
+priv fn search_3dassets(query: str, kind: str, n: u64) -> IndexFound needs { web.Net } fails { args.Halt } {
+    let theirs = ""
+    for (ours, name) in INDEX_KINDS { if ours == kind { theirs = name.clone() } }
+    let words = std.text.join([encoded(word) for word in std.text.split_whitespace(query)], ",")
+    let fetched: Vec<std.json.Value> = []
+    let by_hand: Vec<std.json.Value> = []
+    let refused: Vec<(str, u64)> = []
+    let wired: u64 = 0
+    for a in ask_index("type%5B%5D=$theirs&q=$words&limit=$INDEX_MOST&sort=popular&thumbnail-format=256-JPG-FFFFFF")? {
+        let creator = js.json.str(a, "creator") ?? ""
+        if is_wired(creator, kind) { wired += 1; continue }
+        let .Some(shop) = shop_of(creator) else {
+            if refused.find_index({ one => one.0 == creator }) is .Some(i) { refused[i].1 += 1 } else { refused.push((creator.clone(), 1)) }
+            continue
+        }
+        // Texture Can's pages without a name are empty.
+        if slug(index_title(a)).is_empty() { continue }
+        let r = row_of("3dassets:${js.json.text(a, "id")}")
+        r.text("name", .Some(index_title(a)))
+        r.text("type", .Some(kind.clone()))
+        r.text("license", .Some(shop.license.clone()))
+        r.text("licenseUrl", .Some(shop.terms.clone()))
+        r.text("author", .Some(shop.name.clone()))
+        r.text("kind", .Some(if shop.by_hand.is_empty() { "get downloads it" } else { "by hand: ${index_page(a)}" }))
+        r.text("url", .Some(index_page(a)))
+        r.take("thumb", a, "thumbnail")
+        if shop.by_hand.is_empty() { fetched.push(r.data) } else { by_hand.push(r.data) }
+    }
+    for one in by_hand { fetched.push(one.clone()) }
+    let rows = [fetched[i].clone() for i in 0..std.num.min(n, fetched.len())]
+    refused.sort_by { a, b => b.1.cmp(a.1).then(a.0.cmp(b.0)) }
+    let all: u64 = 0
+    let parts: Vec<str> = []
+    for (slug, count) in refused {
+        let (name, why) = why_refused(slug)
+        all += count
+        parts.push("$count $name ($why)")
+    }
+    IndexFound { rows, left_out: if all == 0 { "" } else { "$all left out: ${std.text.join(parts, ", ")}" }, wired }
+}
+
+/// What is said beside the rows, on stderr so that `--json` stays clean.
+priv fn index_notes(found: IndexFound, kind: str) -> Vec<str> {
+    let notes: Vec<str> = [INDEX_CREDIT.clone()]
+    if !found.rows.is_empty() { notes.push("every row may be used in a monetised video, no credit needed") }
+    if !found.left_out.is_empty() { notes.push(found.left_out.clone()) }
+    if found.wired > 0 { notes.push("${found.wired} more at ${if kind == "texture" { "Poly Haven and ambientCG" } else { "Poly Haven" }}, searched directly: the same search without --source") }
+    notes
+}
+
+/// The asset `id` of the index and its shop, when a film may use it.
+priv fn index_asset(id: str) -> (std.json.Value, Shop) needs { web.Net } fails { args.Halt } {
+    let found = ask_index("id%5B%5D=$id")?
+    if found.is_empty() { fail wrong("3Dassets.one has no $id: bun run real-asset search <words> --source 3dassets") }
+    let a = found[0].clone()
+    let creator = js.json.str(a, "creator") ?? ""
+    let kind = index_kind(a)
+    if is_wired(creator, kind) {
+        fail wrong("${index_title(a)} is from ${if creator == "polyhaven" { "Poly Haven" } else { "ambientCG" }}, which is searched directly: bun run real-asset search \"${index_title(a)}\" --source $creator --type $kind")
+    }
+    let .Some(shop) = shop_of(creator) else {
+        let (name, why) = why_refused(creator)
+        fail wrong("${index_title(a)} is from $name, not for a film here: $why")
+    }
+    if kind.is_empty() { fail wrong("${index_title(a)} is no texture, HDRI or model: ${index_page(a)}") }
+    (a, shop)
+}
+
+priv fn how_by_hand(id: str, a: std.json.Value, shop: Shop) -> str {
+    let what = match index_kind(a) { "texture" => "that zip, or the folder of its maps", "hdri" => "that .hdr or .exr", _ => "that model as .glb" }
+    "${shop.name} is downloaded by hand (${shop.by_hand}): save it from ${index_page(a)}, then bun run real-asset get 3dassets:$id --from <$what>"
+}
+
+priv fn index_info(target: str, id: str) -> Told needs { web.Net } fails { args.Halt } {
+    let (a, shop) = index_asset(id)?
+    let r = row_of(target)
+    r.text("name", .Some(index_title(a)))
+    r.text("type", .Some(index_kind(a)))
+    r.text("license", .Some(shop.license.clone()))
+    r.text("licenseUrl", .Some(shop.terms.clone()))
+    r.text("author", .Some(shop.name.clone()))
+    r.take("tags", a, "tags")
+    r.text("url", .Some(index_page(a)))
+    r.text("note", .Some(if shop.by_hand.is_empty() { INDEX_CREDIT } else { how_by_hand(id, a, shop) }))
+    Told { info: r, get: if shop.by_hand.is_empty() { .Some(target.clone()) } else { .None } }
+}
+
+/// The zips a page of Texture Can links to, by resolution.
+priv fn zips_on(page: str) -> std.json.Value {
+    let out = std.json.Value.Null
+    for part in page.split("href=\"") {
+        let link = part[..part.find("\"") ?? 0].clone()
+        if !link.starts_with("/downloads/") || !link.ends_with(".zip") { continue }
+        for res in RESOLUTIONS { if link.contains("_${res}_") { out = js.json.set(out, res, .Str("$TEXTURE_CAN$link")) } }
+    }
+    out
+}
+
+priv fn page_text(url: str) -> str needs { web.Net } fails { args.Halt } {
+    let answer = web.Net.ask(web.Ask { url: url.clone(), headers: agent(), timeout_ms: 30000, to: .None }) catch { web.Down { why } => fail broken("$url: $why") }
+    if !answer.ok() { fail broken("$url answered ${answer.status} ${answer.reason}") }
+    answer.body
+}
+
+/// What a file of a set is: the ending `surface_of` knows it by, and for a normal map which way its
+/// green goes, `gl`, `dx` or nothing when the name does not say.
+pub struct MapOf { role: str, way: str }
+
+const MAP_WORDS: [(str, str); 9] = [
+    ("Color", "color colour basecolor albedo diffuse diff col"), ("NormalGL", "normal normalgl normaldx nrm nor"), ("Roughness", "roughness rough"), ("AmbientOcclusion", "ao ambientocclusion occlusion")
+    ("Metalness", "metalness metallic"), ("Opacity", "opacity alpha"), ("Displacement", "displacement disp height"), ("Emission", "emission emissive"), ("ORM", "orm arm")
+]
+
+priv fn role_of(word: str) -> str {
+    for (role, words) in MAP_WORDS { if one_of(word, words) { return role.clone() } }
+    ""
+}
+
+priv fn map_of(name: str) -> Option<MapOf> {
+    let low = std.text.lower(js.path.name(name))
+    if low.starts_with(".") { return .None }
+    let dot = low.rfind(".") ?? low.len()
+    if !one_of(low[dot..], ".jpg .jpeg .png .webp") { return .None }
+    let words = [word.clone() for word in slug(low[..dot]).split("-")]
+    if words.contains("preview") { return .None }
+    let last = words.len() - 1
+    // Poliigon ends every map of a set with its workflow: Oak_COL_2K_METALNESS.
+    if last >= 2 && one_of(words[last], "metalness specular") && res_rank(words[last - 1]) > 0 && !role_of(words[last - 2]).is_empty() { last -= 2 }
+    let i = last + 1
+    while i > 0 {
+        i -= 1
+        let role = role_of(words[i])
+        if role.is_empty() { continue }
+        let way = if role != "NormalGL" { "" } else if words.any({ word => one_of(word, "gl opengl normalgl") }) { "gl" } else if words.any({ word => one_of(word, "dx directx normaldx") }) { "dx" } else { "" }
+        return .Some(MapOf { role, way })
+    }
+    .None
+}
+
+const TURNED: str = "normal map turned from DirectX to OpenGL (green flipped)"
+
+priv fn turn_green(d: Desk, path: str) needs { std.sys.Process } fails { args.Halt } {
+    let _ = ask_host(d.v.root, "turn-green", js.json.set(.Null, "path", .Str(path.clone())))?
+}
+
+/// Copies the maps in `from` into the film as one surface; their names, and what a film maker has to know of them.
+priv fn take_maps(d: Desk, from: str, at: str, name: str, url: str) -> (Vec<str>, Vec<str>)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let all = files.walk(from) catch { e => fail unread(e) }
+    let maps: Vec<(str, MapOf)> = []
+    for file in all {
+        let .Some(map) = map_of(file) else { continue }
+        match maps.find_index({ one => one.1.role == map.role }) {
+            .None => maps.push((file.clone(), map)),
+            .Some(i) => if map.way == "gl" { maps[i] = (file.clone(), map) },
+        }
+    }
+    if !maps.any({ one => one.1.role == "Color" }) { fail wrong("no colour map in it, only ${std.text.join(all, ", ")}: its maps must end in names such as _Color, _Normal, _Roughness and _AO") }
+    let part = stage(at, url)?
+    let names: Vec<str> = []
+    let notes: Vec<str> = ["no real size is known: pass { repeat }, or write \"tile\": [<metres>, <metres>] into its surface.json"]
+    for (file, map) in maps {
+        let ending = std.text.lower(file[file.rfind(".") ?? file.len()..])
+        let to = js.path.join(part, "${name}_${map.role}$ending")
+        files.copy(js.path.join(from, file), to) catch { e => fail unread(e) }
+        if map.role == "NormalGL" && map.way == "dx" {
+            turn_green(d, to)?
+            notes.push(TURNED.clone())
+        }
+        if map.role == "NormalGL" && map.way.is_empty() { notes.push("the file does not say whether its normal map is OpenGL or DirectX: if bumps look pressed in, set material.normalScale.y *= -1") }
+        names.push("${name}_${map.role}$ending")
+    }
+    let _ = write_surface(part, names, .None, false)?
+    commit(part, at)?
+    (names, notes)
+}
+
+/// The ledger's row.
+priv fn index_row(id: str, a: std.json.Value, shop: Shop, res: str, changes: str) -> std.json.Value {
+    let row = std.json.object()
+    row.push("title", .Str("${index_title(a)}${if res.is_empty() { "" } else { ", $res" }}"))
+    row.push("author", .Str(shop.name.clone()))
+    row.push("url", .Str(index_page(a)))
+    row.push("license", .Str(shop.license.clone()))
+    row.push("licenseUrl", .Str(shop.terms.clone()))
+    row.push("id", .Str("3dassets:$id"))
+    if !changes.is_empty() { row.push("changes", .Str(changes.clone())) }
+    row.finish()
+}
+
+/// Gets an asset from its shop, or from what a person saved from there (`wish.from`).
+priv fn get_3dassets(d: Desk, id: str, wish: Wish) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let (a, shop) = index_asset(id)?
+    let kind = index_kind(a)
+    let page = index_page(a)
+    let saved = wish.from.clone() ?? ""
+    if saved.is_empty() && !shop.by_hand.is_empty() { fail wrong(how_by_hand(id, a, shop)) }
+    if !saved.is_empty() && !is_there(saved) { fail wrong("no $saved") }
+    let is_set = is_folder(saved) || saved.ends_with(".zip")
+    if !saved.is_empty() && !(match kind { "texture" => is_set, "hdri" => saved.ends_with(".hdr") || saved.ends_with(".exr"), _ => saved.ends_with(".glb") }) {
+        fail wrong("$saved is not what --from takes for a $kind: ${match kind { "texture" => "a .zip, or the folder its maps are unpacked in", "hdri" => "a .hdr or .exr", _ => "a .glb" }}")
+    }
+    let folder = folder_name(wish.dir, match kind { "texture" => "textures", "hdri" => "hdri", _ => "models" })?
+    let dir = js.path.join(js.path.join(wish.film, "assets/public"), folder)
+    let plain = slug(index_title(a))
+    let name = asset_name(wish.name, if plain.is_empty() { id } else { plain })?
+    let passing = web.beside(js.path.join(dir, name), ".saved") catch { e => fail unread(e) }
+    defer files.remove_quiet(passing)
+    let g = Got { id: "3dassets:$id", kind: kind.clone(), license: shop.license.clone(), files: [], came: true, load_path: "", notes: [], next: "" }
+    if kind == "texture" {
+        let at = js.path.join(dir, name)
+        check_slot(dir, name, "$folder/$name", page)?
+        if shop.guarded { need_untracked(wish.film, at, "${shop.name} files")? }
+        let offered = if saved.is_empty() { zips_on(page_text(page)?) } else { std.json.Value.Null }
+        if saved.is_empty() { g.res = pick_res(offered, usual_res(g.id, wish.res, .None, false))? }
+        let row = index_row(id, a, shop, g.res, "")
+        g.load_path = "$folder/$name/"
+        g.next = surface_next(g.load_path)
+        let had = js.json.str(js.json.get(book_of(dir)?, name), "title") == js.json.str(row, "title") && is_there(js.path.join(at, "surface.json"))
+        if saved.is_empty() && had {
+            g.came = false
+            g.files = ["assets/public/${g.load_path}"]
+            return g
+        }
+        let zip = if saved.is_empty() { fetch(js.json.str(offered, g.res) ?? "", passing, .None)?; passing.clone() } else { saved.clone() }
+        let open = web.beside(js.path.join(dir, name), ".unpacked") catch { e => fail unread(e) }
+        defer { std.sys.Fs.remove_tree(open) ?? () }
+        if !is_folder(zip) { let _ = unpack.to_folder(zip, open, zip) catch { unpack.Bad { why } => fail broken(why), io => fail unread(io) } }
+        let (names, notes) = take_maps(d, if is_folder(zip) { zip } else { open }, at, name, page)?
+        g.files = ["assets/public/${g.load_path}$file" for file in names]
+        g.notes = notes
+        write_row(dir, name, row)?
+        let ask = js.json.set(.Null, "folder", .Str(at.clone()))
+        if (try ask_host(d.v.root, "check-surface", ask)) is .Ok(found) {
+            for one in js.json.list(js.json.get(found, "warnings")) {
+                let code = js.json.str(one, "code") ?? ""
+                // Texture Can ships DirectX maps named opengl; measured against the set's own height map, the name does not count.
+                if code == "directx-normal-y" && names.any({ file => file.contains("_Displacement.") }) {
+                    for file in names { if file.contains("_NormalGL.") { turn_green(d, js.path.join(at, file))? } }
+                    if g.notes.contains(TURNED) { g.notes.retain { note => note != TURNED } } else { g.notes.push(TURNED.clone()) }
+                } else { g.notes.push("warn ($code): ${js.json.str(one, "message") ?? ""}") }
+            }
+        }
+        if g.notes.contains(TURNED) { note_change(dir, name, TURNED)? }
+        return g
+    }
+    if kind == "hdri" && saved.is_empty() {
+        g.res = usual_res(g.id, wish.res, .None, true)
+        if g.res == "16k" { fail wrong("16k is over 1 GB at ${shop.name}: take --res 8k or less") }
+    }
+    let file = "$name${if g.res.is_empty() { "" } else { "_${g.res}" }}.${if kind == "hdri" { "hdr" } else { "glb" }}"
+    let to = js.path.join(dir, file)
+    g.load_path = "$folder/$file"
+    check_slot(dir, file, g.load_path, page)?
+    if shop.guarded { need_untracked(wish.film, to, "${shop.name} files")? }
+    g.came = !saved.is_empty() || !is_there(to)
+    let is_exr = saved.is_empty() || saved.ends_with(".exr")
+    if g.came {
+        if saved.is_empty() { fetch("https://dl.openhdri.org/file/openexr/${js.path.name(page)}_${std.text.upper(g.res)}.exr", passing, .None)? }
+        if kind == "hdri" && is_exr {
+            let ask = js.json.set(.Null, "path", .Str(if saved.is_empty() { passing.clone() } else { saved.clone() }))
+            let _ = ask_host(d.v.root, "exr-to-hdr", js.json.set(ask, "to", .Str(to.clone())))?
+        } else { files.copy(saved, to) catch { e => fail unread(e) } }
+    }
+    write_row(dir, file, index_row(id, a, shop, g.res, if kind == "hdri" && is_exr { "EXR re-encoded as Radiance HDR" } else { "" }))?
+    g.files = ["assets/public/${g.load_path}"]
+    if kind == "hdri" {
+        g.notes = [sun_lines(sun_in(to)?, film_key(wish.film))]
+        g.next = sky_next(g.load_path, SKY_BACKDROP)
+    } else { g.next = stand_next(g.load_path, index_title(a)) }
+    g
+}

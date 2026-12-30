@@ -7530,7 +7530,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "real-asset",
     category: "daily",
     summary:
-      "Search, inspect and download photoreal models, HDRIs and PBR textures (Poly Haven CC0, ambientCG CC0 materials/decals/atlases, Sketchfab CC0/BY/BY-SA via SKETCHFAB_API_TOKEN, free Fab Megascans, NVIDIA SimReady CC BY 4.0 GLBs in real metres) and Mixamo motions into the film with a SOURCES.json license ledger; Fab downloads and Mixamo drive a logged-in Chrome on CDP 9334.",
+      "Search, inspect and download photoreal models, HDRIs and PBR textures (Poly Haven CC0, ambientCG CC0 materials/decals/atlases, Sketchfab CC0/BY/BY-SA via SKETCHFAB_API_TOKEN, free Fab Megascans, NVIDIA SimReady CC BY 4.0 GLBs in real metres, small free shops through 3Dassets.one) and Mixamo motions into the film with a SOURCES.json license ledger; Fab downloads and Mixamo drive a logged-in Chrome on CDP 9334.",
     runner: "bun-script",
     target: "real-asset",
     cwdModes: ["root", "film"],
@@ -7597,6 +7597,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
               "simready",
               "mixamo",
               "unity",
+              "3dassets",
               "all",
             ],
           },
@@ -7677,6 +7678,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             key: "--dir",
             flag: "--dir",
             label: "Folder under assets/public",
+            type: "string",
+          },
+          {
+            key: "--from",
+            flag: "--from",
+            label: "File or folder saved by hand (3dassets ids)",
             type: "string",
           },
           {

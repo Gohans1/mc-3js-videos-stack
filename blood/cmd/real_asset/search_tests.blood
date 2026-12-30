@@ -26,7 +26,8 @@ test "a source is searched only for what it has" {
     assert of("unity", "hdri") == "Unity Labs flipbooks are textures only"
     assert of("", "motion") == "--type takes model, hdri or texture, got motion"
     assert of("", "prop") == "--type takes model, hdri or texture, got prop"
-    assert of("x", "") == "--source takes polyhaven, ambientcg, sketchfab, fab, simready, mixamo, unity, all, got x"
+    assert of("x", "") == "--source takes polyhaven, ambientcg, sketchfab, fab, simready, mixamo, unity, 3dassets, all, got x"
+    assert of("3dassets", "") == "3dassets texture" && of("3dassets", "hdri") == "3dassets hdri" && of("3dassets", "model") == "3dassets model"
 }
 
 test "Poly Haven rows are ranked, and only a row with a picture brings the look hint" {

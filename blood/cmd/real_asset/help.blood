@@ -8,7 +8,8 @@ const HELP: str = """
     Sources: Poly Haven (CC0 models, HDRIs, PBR textures; no key), ambientCG (CC0 materials, decals and leaf/foliage
     atlases; no key), Sketchfab (GLB; SKETCHFAB_API_TOKEN in the root .env.local), Fab (free Quixel Megascans scans,
     glTF), NVIDIA SimReady (2,595 GLBs in real metres, CC BY 4.0, many with parts that open; no key), Mixamo (character
-    motions, FBX) and Unity Labs VFX flipbooks (CC0, get unity:<effect>). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
+    motions, FBX), Unity Labs VFX flipbooks (CC0, get unity:<effect>) and 3Dassets.one (an index of small shops, for what
+    the others lack; only shops whose licence was read; no key). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
     9334, profile ~/.agent-browser/profiles/assets), launched and closed for you; log in there once per machine.
     REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port, the profile and the Chrome executable.
 
@@ -30,6 +31,9 @@ const HELP: str = """
       bun run real-asset search "drunk walk" --source mixamo
       bun run real-asset get mixamo:<uuid> --in-place
       bun run real-asset get unity:Explosion02HD
+      bun run real-asset search "wood planks" --source 3dassets --look
+      bun run real-asset get 3dassets:<number>
+      bun run real-asset get 3dassets:<number> --from <saved zip or folder>
       bun run real-asset shelf rock
       bun run real-asset shelf "office chair" --look
       bun run real-asset shelf sneak --type motion
@@ -55,7 +59,10 @@ const HELP: str = """
                         glTF download (only Quixel Megascans, the listings get can read); SimReady matches id, name and
                         everyday words in the list of its set; Mixamo (only with --source
                         mixamo) lists motions and whether an in-place
-                        version exists. Ids print as source:id.
+                        version exists. Ids print as source:id. 3Dassets.one (only with --source 3dassets, so that it
+                        never holds up the others) matches tags, every word has to fit: one or two plain words. It shows
+                        only shops a monetised video may use, counts the hits left out and why, and says for each row
+                        whether get downloads it or a person has to.
                         Without a Sketchfab token a model search leaves Sketchfab out.
     info <id>           License, author, real-world size, polycount and the resolutions on offer; for SimReady also
                         the parts that move and how far (it shelves the model to read them).
@@ -94,6 +101,11 @@ const HELP: str = """
                         Unity Labs VFX flipbooks (unity:<effect>, CC0; search explosion|fire|smoke|cloud finds them, shelf lists the
                         downloaded ones): vfx/<effect>_<cols>x<rows>.webp,
                         played by createFlipbook from film-stage/flipbook. No --res.
+                        3Dassets.one: Texture Can surfaces (<dir>/<title>/ with surface.json, up to 4k) and OpenHDRI skies
+                        (EXR turned into .hdr, up to 8k) are downloaded. The other shops forbid it or want an account: get names
+                        the page, and --from <file> brings in what a person saved there (a zip or folder of maps, a .hdr or .exr,
+                        a .glb) with the same SOURCES.json row. Maps are told by the words in their names, a DirectX normal map
+                        is turned into OpenGL. Never shelved: get asks the shop again.
                         Multi-file assets stage into <name>.part and rename into place once complete, before writing
                         SOURCES.json; files already at the expected size are kept, so a rerun resumes an interrupted get.
                         A name already recorded for a different asset, or a file there that no ledger records, is refused;
@@ -179,9 +191,9 @@ const HELP: str = """
                         --used keeps only what the film's code names, by the same rule as unused, then lists under
                         "may be used" the CC BY ones unused calls "cannot tell", each with why.
 
-    --source <s>        polyhaven, ambientcg, sketchfab, fab, simready, mixamo, unity or all (search, or shelf without all; search default all for
-                        models and textures, polyhaven for HDRIs; all leaves Mixamo out).
-    --type <t>          (alias --kind) model, hdri, texture or motion (search: default model, ambientcg -> texture, mixamo -> motion, with
+    --source <s>        polyhaven, ambientcg, sketchfab, fab, simready, mixamo, unity, 3dassets or all (search, or shelf without 3dassets and all; search default all for
+                        models and textures, polyhaven for HDRIs; all leaves Mixamo and 3dassets out).
+    --type <t>          (alias --kind) model, hdri, texture or motion (search: default model, ambientcg and 3dassets -> texture, mixamo -> motion, with
                         --type motion only for --source mixamo; shelf: default every type). Sketchfab and SimReady have models only,
                         ambientCG textures only, Fab both (texture: Megascans surfaces, decals and atlases), Mixamo motion
                         clips only.
@@ -195,6 +207,7 @@ const HELP: str = """
     --as <name>         File or folder name: letters, digits, dot, dash, underscore (get; default the asset id,
                         or the model name for Sketchfab; not for Mixamo, whose name carries the clip id).
     --dir <dir>         Folder under assets/public, such as models/street (get; default models, hdri or textures by type).
+    --from <path>       What a person saved from the page of a 3dassets id (get), or the film to copy from (pack export).
     --allow-share-alike Include CC BY-SA Sketchfab models in search, and let get download one.
     --in-place          get a Mixamo clip that stays on the spot instead of travelling.
     --slim              get a model lighter (Poly Haven, Sketchfab, Fab, SimReady): weld, simplify within 0.1% of its size,

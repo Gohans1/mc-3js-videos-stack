@@ -1,0 +1,89 @@
+namespace real_asset
+
+priv const PLANKS: str = "https://www.texturecan.com/details/591/"
+
+priv fn hit(id: u64, title: str, kind: str, creator: str, url: str) -> str {
+    "{\"id\":$id,\"creatorGivenId\":null,\"title\":\"$title\",\"url\":\"$url\",\"type\":\"$kind\",\"creator\":\"$creator\",\"tags\":[\"wood\"],\"thumbnail\":\"https://3dassets.one/thumbnail/256-PNG/$id.png\"}"
+}
+
+test "only shops whose licence was read are shown, and the rest are counted with the reason" {
+    let list = "[${std.text.join([
+        hit(1, "Oak", "pbr-material", "polyhaven", "https://polyhaven.com/a/oak"), hit(2, "Planks", "pbr-material", "ambientcg", "https://ambientcg.com/a/Planks1")
+        hit(3, "Long Planks (Wood 0066)", "pbr-material", "texturecan", PLANKS), hit(4, "()", "pbr-material", "texturecan", "https://www.texturecan.com/details/532/")
+        hit(5, "Teak 4 | Wood Textures | ShareTextures ", "pbr-material", "sharetextures", "https://www.sharetextures.com/textures/wood/teak-4")
+        hit(6, "Bark", "pbr-material", "twinbru", "https://t"), hit(7, "Bark 2", "pbr-material", "twinbru", "https://t"), hit(8, "New", "pbr-material", "shop-of-tomorrow", "https://n")
+    ], ",")}]"
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(answers([("3dassets.one", list)])) } {
+        let found = search_3dassets("wood  planks", "texture", 8)?
+        assert ids(found.rows) == ["3dassets:3", "3dassets:5"]
+        assert search_line(found.rows[0]) == "3dassets:3 | Long Planks (Wood 0066) | CC0 1.0 | Texture Can | get downloads it"
+        assert search_line(found.rows[1]) == "3dassets:5 | Teak 4 | CC0, own terms: not for hateful, violent or illegal content | Share Textures | by hand: https://www.sharetextures.com/textures/wood/teak-4"
+        assert found.left_out == "3 left out: 2 Twinbru (pictures only to promote its fabrics), 1 shop-of-tomorrow (licence not read yet)"
+        assert found.wired == 2
+        assert web.Asked.asked() == ["https://3dassets.one/api/v2/assets?type%5B%5D=pbr-material&q=wood,planks&limit=500&sort=popular&thumbnail-format=256-JPG-FFFFFF User-Agent: mc-films-real-asset"]
+    }
+}
+
+test "ambientCG's skies are shown, after those get can download" {
+    let list = "[${hit(1, "Day Sky 001", "hdri", "ambientcg", "https://ambientcg.com/a/DaySky001")},${hit(2, "Noon", "hdri", "polyhaven", "https://polyhaven.com/a/noon")},${hit(3, "Quarry", "hdri", "openhdri", "https://openhdri.org/h/quarry")}]"
+    provide { web.Net.Recorded(answers([("3dassets.one", list)])), std.sys.MemFs } {
+        let found = search_3dassets("sky", "hdri", 8)?
+        assert ids(found.rows) == ["3dassets:3", "3dassets:1"] && found.wired == 1
+    }
+}
+
+test "a dead 3Dassets.one fails its own search in one line, and all never asks it" {
+    let replies: Vec<web.Reply> = [web.Reply { url: "3dassets.one", status: 0, body: "The operation timed out." }, web.Reply { url: "ambientcg.com", status: 200, body: "{\"assets\":[]}" }, web.Reply { url: "polyhaven", status: 200, body: "{}" }, web.Reply { url: "fab.com", status: 200, body: "{}" }]
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(replies) } {
+        assert said(["search", "wood", "--type", "texture"])? == "nothing for \"wood\": try fewer or broader words, or the smaller shops with --source 3dassets\n"
+        assert !web.Asked.asked().any({ line => line.contains("3dassets.one") })
+        assert said(["search", "wood", "--source", "3dassets"])? == "1 3Dassets.one did not answer: The operation timed out.\n"
+        assert [line.clone() for line in web.Asked.asked() if line.contains("3dassets.one")].len() == 1
+    }
+}
+
+test "get refuses a shop a film may not use, and says how a file comes in by hand" {
+    let one: fn(u64, str) -> (str, str) = { (id: u64, creator: str) -> (str, str) => ("=$id", "[${hit(id, "Thing", "pbr-material", creator, "https://shop.test/$id?source=3dassets.one")}]") }
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(answers([one(11, "noemotionhdrs"), one(12, "new-shop"), one(13, "ambientcg"), one(14, "cgbookcase"), ("=15", "[]")])) } {
+        let d = desk_with([])?
+        let why: Vec<str> = []
+        for id in ["11", "12", "13", "14", "15"] { why.push(match try get_3dassets(d, id, Wish { film: "C:\\f" }) { .Ok(_) => "", .Err(h) => "${h.code} ${h.err.trim()}" }) }
+        assert why[0] == "2 Thing is from NoEmotion HDRs, not for a film here: CC BY-ND, no changed copies"
+        assert why[1] == "2 Thing is from new-shop, not for a film here: licence not read yet"
+        assert why[2] == "2 Thing is from ambientCG, which is searched directly: bun run real-asset search \"Thing\" --source ambientcg --type texture"
+        assert why[3] == "2 CG Bookcase is downloaded by hand (its own page hands out the zip): save it from https://shop.test/14, then bun run real-asset get 3dassets:14 --from <that zip, or the folder of its maps>"
+        assert why[4] == "2 3Dassets.one has no 15: bun run real-asset search <words> --source 3dassets"
+    }
+}
+
+test "maps saved by hand become a surface with its row in the ledger" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(answers([("=21", "[${hit(21, "Rock 14", "pbr-material", "cgbookcase", "https://www.cgbookcase.com/textures/rock-14?source=3dassets.one")}]")])) } {
+        let maps: Vec<str> = ["Rock14_4K_BaseColor.png", "Rock14_4K_Normal.png", "Rock14_4K_Roughness.png", "Rock14_4K_AO.png", "Rock14_4K_Preview.png", "readme.txt"]
+        let d = desk_with([("C:\\dl\\Rock14\\$map", map.clone()) for map in maps])?
+        let g = get_3dassets(d, "21", Wish { film: "C:\\f", from: .Some("C:\\dl\\Rock14") })?
+        assert g.load_path == "textures/rock-14/" && g.came && g.license == "CC0 1.0"
+        let at = "C:\\f\\assets\\public\\textures"
+        let surface = read_json("$at\\rock-14\\surface.json")?
+        assert [js.json.str(surface, key) ?? "" for key in ["map", "normalMap", "roughnessMap", "aoMap"]] == ["rock-14_Color.png", "rock-14_NormalGL.png", "rock-14_Roughness.png", "rock-14_AmbientOcclusion.png"]
+        assert std.sys.Fs.read_text("$at\\rock-14\\rock-14_Color.png")? == "Rock14_4K_BaseColor.png"
+        assert g.notes.any({ note => note.contains("does not say whether its normal map is OpenGL or DirectX") })
+        let row = js.json.get(book_of(at)?, "rock-14")
+        assert [js.json.str(row, key) ?? "" for key in ["title", "author", "url", "license", "licenseUrl", "id"]] == ["Rock 14", "CG Bookcase", "https://www.cgbookcase.com/textures/rock-14", "CC0 1.0", "https://www.cgbookcase.com/textures", "3dassets:21"]
+    }
+}
+
+priv fn map_text(name: str) -> str { if map_of(name) is .Some(m) { "${m.role}${m.way}" } else { "" } }
+
+test "a map is told by the words in its name" {
+    assert [map_text(name) for name in ["wood_0066_color_1k.jpg", "wood_0066_normal_opengl_1k.png", "wood_0066_normal_directx_1k.png", "wood_0066_height_1k.png", "wood_0066_preview.jpg"]] == ["Color", "NormalGLgl", "NormalGLdx", "Displacement", ""]
+    assert [map_text(name) for name in ["Wood_013_ambientOcclusion.jpg", "Wood_013_normal.jpg", "Paper_basecolor.jpg", "Rock14_4K_AO.png", "a_metallic.jpg"]] == ["AmbientOcclusion", "NormalGL", "Color", "AmbientOcclusion", "Metalness"]
+    // A zip packed on a Mac holds a stub of each file.
+    assert map_text("__MACOSX/._concrete_0019_normal_opengl_1k.png").is_empty()
+    // Poliigon ends every map of a set with its workflow, METALNESS.
+    assert [map_text(name) for name in ["Oak_COL_2K_METALNESS.jpg", "Oak_NRM_2K_METALNESS.png", "Oak_2K_METALNESS.jpg", "color.txt"]] == ["Color", "NormalGL", "Metalness", ""]
+}
+
+test "Texture Can's page names its zips by size" {
+    let page = "<a href=\"/downloads/wood_0066/wood_0066_1k_HoQeAg.zip\">1K</a><a href=\"/downloads/wood_0066/wood_0066_4k_x.zip\"><a href=\"/downloads/wood_0066/wood_0066.sbsar\"><a href=\"https://evil.test/a_2k_b.zip\">"
+    assert js.stringify(zips_on(page), 0)? == "{\"1k\":\"https://www.texturecan.com/downloads/wood_0066/wood_0066_1k_HoQeAg.zip\",\"4k\":\"https://www.texturecan.com/downloads/wood_0066/wood_0066_4k_x.zip\"}"
+}

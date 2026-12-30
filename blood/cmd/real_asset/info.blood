@@ -169,6 +169,7 @@ priv fn info_command(a: Asked, d: Desk) -> str
         "fab" => fab_info(target, id)?,
         "sketchfab" => sketchfab_info(d, target, id)?,
         "simready" => simready_info(d, target, id)?,
+        "3dassets" => index_info(target, id)?,
         "mixamo" => return mixamo_info(a, d, target, id)?,
         _ => fail wrong("info is not for unity: bun run real-asset get unity:<effect> names the grid; effects: ${std.text.join([zip.name.clone() for zip in unity_zips(d)?], ", ")}"),
     }

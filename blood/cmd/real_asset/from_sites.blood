@@ -88,6 +88,10 @@ priv fn size_note(bounds: glb.Bounds) -> str {
     "as exported: ${std.text.join([short(size[k], 3) for k in 0..3], " x ")} units (x y z, y up)$far"
 }
 
+priv fn stand_next(load_path: str, title: str) -> str {
+    "in src/world.ts, standModel(await loadModel(\"$load_path\", \"$title\"), <real height in metres>) (film-stage/assets) sizes it, stands it on y=0 and centres it in a group you position"
+}
+
 priv fn get_sketchfab(d: Desk, uid: str, wish: Wish, held: std.json.Value) -> Got
     needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let from_shelf = is_ready(d, held, .None)
@@ -146,7 +150,7 @@ priv fn get_sketchfab(d: Desk, uid: str, wish: Wish, held: std.json.Value) -> Go
     let entry: Option<std.json.Value> = if from_shelf || !keep { .None } else { .Some(sketchfab_entry(uid, f, size_of_file(js.path.join(d.shelf, piece.key))?)) }
     Got {
         id: "sketchfab:$uid", kind: "model", license: f.license.clone(), files: ["assets/public/$load_path (${js.fixed(bytes.to_f64() / 1000000.0, 1)} MB, $faces faces)"], came, notes, entry
-        next: "in src/world.ts, standModel(await loadModel(\"$load_path\", \"${f.title}\"), <real height in metres>) (film-stage/assets) sizes it, stands it on y=0 and centres it in a group you position", load_path
+        next: stand_next(load_path, f.title), load_path
     }
 }
 
