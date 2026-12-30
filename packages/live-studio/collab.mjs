@@ -270,7 +270,7 @@ try {
     process.exitCode = 1;
   } else if (error?.code === "ENOENT" || error?.code === "ECONNREFUSED") {
     console.error(
-      "collab: Studio is unavailable for this film. Run bun run studio --detach from the film directory.",
+      "collab: Studio is unavailable for this film. Pass --offline to work on its files.",
     );
     process.exitCode = 1;
   } else {

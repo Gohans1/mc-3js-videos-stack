@@ -58,7 +58,7 @@ Renders on an ordinary workstation are bounded by WebGL frame capture and readba
 
 **Spend heavy passes once.**
 
-- **Iterate in Live Studio & short excerpts.** Scrub live in `bun run studio` and render short `--span <from>,<to>` clips during look-dev (`references/review-loop.md` §1).
+- **Iterate on short excerpts.** Render short `--span <from>,<to>` clips during look-dev (`references/review-loop.md` §1).
 - **Run full masters in the background** when rendering long 60 fps timelines, and prepare audio credits or delivery notes meanwhile.
 - **Re-render only changed act ranges** and splice on clean act boundaries (§7) when fixing a single late shot.
 

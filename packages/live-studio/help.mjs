@@ -20,7 +20,7 @@ const GROUPS = [
     "Make the film",
     {
       studio:
-        "the live studio: preview, timeline, notes, Compare mode (press V; auto-loads renders/reference/*_vs_*.mp4) (bun run studio --detach; --status, --stop, --lan)",
+        "archived, use studio:lite: the older JavaScript studio with the live 3D scene, timeline and Compare; it still starts, but gets no more work (bun run studio --detach; --status, --stop, --lan)",
       "studio:lite":
         "watch the rendered videos and write notes in Blood Studio, on the computer or the phone (zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
       "blood-studio":

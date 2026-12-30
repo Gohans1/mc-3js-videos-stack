@@ -17,7 +17,7 @@ Read [AGENTS.md](AGENTS.md) for repo instructions. Run `bun run help` for comman
 
 For legacy Minecraft films, run `bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip>`.
 
-Run `bun run studio:lite --detach` (or `bun run studio --detach` for the full 3D Studio) from the film folder, and verify liveness with `bun run studio:lite --status` on Windows. Check the picture and sound, and open the rendered frames before reporting completion.
+Run `bun run studio:lite --detach` from the film folder, and verify liveness with `bun run studio:lite --status` on Windows. Check the picture and sound, and open the rendered frames before reporting completion.
 
 ## Resources
 

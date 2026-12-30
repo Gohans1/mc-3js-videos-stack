@@ -727,7 +727,7 @@ if (isMain) {
     built:
       "bun run beats fit renders/live/voice_map.json (retimes the built picture to this take; safe to run again), then bun run check and render the changed span",
     voice:
-      "bun run voice:cues for the second of every line and word; hear it: bun run studio. The draft video gets the new voice through bun run render clip (the picture follows the voice, so every chunk) then bun run mix renders/draft_video.mp4",
+      "bun run voice:cues for the second of every line and word; hear it: bun run listen. The draft video gets the new voice through bun run render clip (the picture follows the voice, so every chunk) then bun run mix renders/draft_video.mp4",
   }[res.follows];
   const replaces = res.byHand.length
     ? ` (that replaces every change made by hand to the narration clips: ${res.byHand.join(", ")})`

@@ -6,7 +6,7 @@ const VOICES_HELP: str = """
       bun run setup:voices         download & index English voices into vault/voices/shared-en.json
     Uses ElevenLabs when ELEVENLABS_API_KEY is set, otherwise GenVoice via GENVOICE_API_KEY (ELEVENLABS_API_BASE / GENVOICE_API_BASE override endpoints).
     Free catalog sync (spends no voice credits); usually finishes in seconds to a minute.
-    Next: pick a voice in a film's studio (cd films/<name> && bun run studio), or set "voice" in src/edit.json and run bun run voice:gen.
+    Next: bun run voice:playground lists and auditions them; set "voice" in src/edit.json and run bun run voice:gen.
     """
 
 const PAGE_SIZE: u64 = 100
@@ -62,7 +62,7 @@ priv fn setup_voices(argv: Vec<str>)
     if is_cut {
         fail told_next("Voice sync stopped early before upstream exhaustion (page limit or repeating pages); some English voices may be omitted from $cache.", "check your endpoint/network and run bun run setup:voices again")
     }
-    say("next: pick a voice in a film's studio (cd films/<name> && bun run studio), or set \"voice\" in src/edit.json and run bun run voice:gen")
+    say("next: bun run voice:playground lists and auditions them; set \"voice\" in src/edit.json and run bun run voice:gen")
 }
 
 priv fn told_next(why: str, next: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why\nnext: $next\n" } }

@@ -9444,7 +9444,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "studio",
     category: "dev",
     summary:
-      "Launch a film's Live Studio dev server (guarded in Live Studio UI; --help is safe).",
+      "Archived, use studio:lite: launch the older JavaScript Live Studio of a film (guarded in Live Studio UI; --help is safe).",
     runner: "bun-script",
     target: "studio",
     cwdModes: ["film"],
