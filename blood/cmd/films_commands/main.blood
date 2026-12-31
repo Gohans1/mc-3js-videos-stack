@@ -15,7 +15,7 @@ const HELP: str = """
 
 const KEPT: str = "package.before-mc.json"
 
-/// One script line of a film: `from` becomes `to`, or `to` is a new line behind the one of `behind`, which stays `from`.
+/// One script line of a film: `from` becomes `to`, or `to` is a new line behind the one of `behind`, which by then says `from`.
 priv struct Change { script: str, from: str, to: str, behind: Option<str> }
 
 /// The line of `one` in JSON, as it was and as it becomes: `colon` and `next` as the text spaces them.
@@ -38,7 +38,7 @@ priv fn changes(doc: std.json.Value, table: Vec<Moved>) -> Vec<Change> {
         }
         if js.json.text(js.json.get(doc, "scripts"), "options").is_empty() {
             let note = js.json.text(js.json.get(doc, "scripts"), "note")
-            if !note.is_empty() { out.push(Change { script: "options", from: note, to: "../../dist/bin/mc.exe options", behind: .Some("note") }) }
+            if !note.is_empty() { out.push(Change { script: "options", from: moved_line(note, table), to: "../../dist/bin/mc.exe options", behind: .Some("note") }) }
         }
     }
     out

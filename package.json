@@ -4,7 +4,8 @@
   "workspaces": {
     "packages": [
       "packages/*",
-      "films/*"
+      "films/*",
+      "!films/_*"
     ],
     "catalog": {
       "@abeall/fracture": "0.1.0",
