@@ -71,6 +71,8 @@ test "what is offered follows what is typed, and nothing is in words, paths and 
     assert offered("/image 1", " x") == "0-8 1 10 > `/image 1`"
     assert offered("/quality ", "") == "0-9 draft* high final max > `/quality draft` "
     assert offered("a `/image ", "3` b") == "2-12 3* 5 10 20 > `/image 3`"
+    assert offered("`/im", "age 5` b") == "0-10 /image > /image "
+    assert offered("`/image 5", " of the hat, `/quality high`") == "0-9 5 > `/image 5`"
     assert offered("/10", "") == "0-3 /image 10 /video 10 > `/image 10` "
     for whole in ["`/image 3`", "`/image 3` ", "a/", "https:/", "/image x", "/image 3 ", "/nothing", "/\n", "no"] { assert offered(whole, "").is_empty() }
 }

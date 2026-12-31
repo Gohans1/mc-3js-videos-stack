@@ -216,8 +216,11 @@ pub fn offers(before: str, after: str) -> Option<notes.Offers> {
     let typed = before[slash..]
     let is_quoted = slash > 1 && before.byte(slash - 2) == '`'
     let rest = word_end(after, 0)
-    let close: u64 = after.find("`") ?? after.len()
-    if is_quoted && close < std.num.min(after.find("\n") ?? after.len(), after.len()) { rest = close + 1 }
+    if is_quoted {
+        let has_value = typed.contains(" ") || rest == after.len() || after.byte(rest) != ' '
+        let close = if has_value { rest } else { word_end(after, rest + 1) }
+        if close < after.len() && after.byte(close) == '`' { rest = close + 1 }
+    }
     let gap = if rest < after.len() && is_space(after.byte(rest)) { "" } else { " " }
     let list: Vec<notes.Offer> = []
     let end = word_end(typed, 0)
