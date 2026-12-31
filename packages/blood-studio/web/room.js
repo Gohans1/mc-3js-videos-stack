@@ -105,6 +105,8 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     words.setSelectionRange(words.value.length, words.value.length)
   }
 
+  // host.js takes the press and the focus from everything but an <input>.
+  words.addEventListener('pointerdown', event => event.stopPropagation())
   words.addEventListener('input', () => field && tell({ Wrote: { id: field.id, text: words.value } }))
   words.addEventListener('keydown', event => {
     if (event.isComposing || !field) return
