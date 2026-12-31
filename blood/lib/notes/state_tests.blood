@@ -67,6 +67,17 @@ test "a reference cue is never repaired" {
     for step in ["{\"claim\":true}", "{\"fix\":{}}", "{\"done\":true}", OPTIONS] { assert why(n, step, "t1").contains("reference cue") }
 }
 
+test "what the creator likes and a rule hold no work until they are notes to fix again" {
+    for name in ["keep", "rule"] {
+        let n = after(after(after(door(), "{\"wantsOptions\":2}", "t0"), "{\"claim\":true}", CLAIMED), "{\"purpose\":\"$name\"}", "t1")
+        assert kind_of(n).name() == name && state_of(n) == .Open && wanted(n).is_none() && !js.json.has(n, "claimedAt")
+        for step in ["{\"claim\":true}", "{\"fix\":{}}", "{\"done\":true}", "{\"wantsOptions\":2}", OPTIONS] { assert why(n, step, "t2").contains("nothing to fix") }
+        assert js.json.text(after(n, "{\"text\":\"louder\"}", "t2"), "purpose") == name
+        assert state_of(fixed(after(n, "{\"purpose\":\"feedback\"}", "t3"), "{\"fix\":{}}", "t4")) == .Done
+    }
+    assert why(door(), "{\"purpose\":\"reference\"}", "t").contains("on a reference") && why(door(), "{\"purpose\":\"law\"}", "t").contains("purpose takes")
+}
+
 test "a question waits for its answer" {
     let n = after(door(), "{\"fix\":{\"what\":\"the iron door?\",\"ask\":true}}", "t1")
     for step in ["{\"fix\":{}}", "{\"done\":true}", OPTIONS] { assert why(n, step, "t2").contains("answer") }
@@ -159,4 +170,42 @@ test "a camera that makes no sense is left out of a fix" {
     assert member(n, "fixes").contains("\"cam\":{\"p\":[0,1,2],\"l\":[0,1,0],\"fov\":8.6,\"roll\":1.5}")
     n = fixed(door(), "{\"fix\":{\"cam\":{\"p\":[0,1,2],\"l\":[0,1,0],\"fov\":0.05,\"roll\":3.5}}}", "t1")
     assert member(n, "fixes").contains("\"cam\":{\"p\":[0,1,2],\"l\":[0,1,0]}")
+}
+
+/// The note that keeps what came out of `row`, and `row` after that.
+priv fn parted(row: std.json.Value) -> (std.json.Value, std.json.Value) {
+    match kept_from(row, "t9") { .Some(pair) => (pair.0.clone(), pair.1.clone()), .None => { assert false; (row.clone(), .Null) } }
+}
+
+test "a note that is done stays as it is while a new one keeps how the fix shows it" {
+    let row = json("{\"id\":\"a\",\"text\":\"darker\",\"t\":3,\"time\":\"0:03\",\"shot\":2,\"range\":[3,4],\"img\":\"notes/img/a.jpg\"}")
+    assert why(row, "{\"keep\":{\"id\":\"k\"}}", "t1").contains("only what is done")
+    let done = fixed(row, "{\"fix\":{\"what\":\"lamp down\",\"after\":\"notes/img/a_fix0.webp\",\"t\":5}}", "t1")
+    assert kept_from(done, "t2") is .None
+    let (source, kept) = parted(after(done, "{\"keep\":{\"id\":\"k\",\"text\":\" the dark \"}}", "t2"))
+    assert js.stringify(source, 0) == js.stringify(done, 0)
+    let .Some(n) = Note.read(kept) else { assert false; return }
+    assert n.id == "k" && n.kind == .Keep && n.state == .Open && n.text == "the dark" && n.t == 5.0 && n.shot == .Some(2) && n.range is .None
+    assert n.frame == "notes/img/a_fix0.webp" && n.from == .Some(From { note: "a", fix: "t1" })
+    let .Some(from) = n.from else { return }
+    assert !from.has_changed(source) && from.has_changed(after(source, "{\"done\":false}", "t3"))
+    assert from.has_changed(after(source, "{\"fix\":{\"amend\":true,\"what\":\"lower\"}}", "t3"))
+}
+
+test "a choice to keep waits for the AI to finish, and another choice drops it" {
+    let sent = after(json("{\"id\":\"a\",\"text\":\"darker\",\"t\":3,\"time\":\"0:03\",\"shot\":2}"), OPTIONS, "t1")
+    assert why(sent, "{\"pick\":{\"round\":\"t1\",\"picked\":[],\"keep\":{\"id\":\"k\"}}}", "t2").contains("choose the option")
+    let n = after(sent, "{\"pick\":{\"round\":\"t1\",\"picked\":[2],\"keep\":{\"id\":\"k\"}}}", "t2")
+    assert state_of(n) == .Open && kept_from(n, "t2") is .None
+    assert !js.json.has(after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[1,2]}}", "t3"), "keep")
+    let (_, kept) = parted(fixed(n, "{\"fix\":{\"after\":\"notes/img/a_fix0.jpg\"}}", "t4"))
+    assert js.json.text(kept, "img") == "notes/img/a_fix0.jpg" && js.json.text(kept, "text") == "Keep this as it is"
+    // The first option is in the film already.
+    let (_, first) = parted(after(sent, "{\"pick\":{\"round\":\"t1\",\"picked\":[1],\"keep\":{\"id\":\"k\"}}}", "t2"))
+    assert js.json.text(first, "img") == "notes/img/a_o0_1.webp"
+}
+
+test "a rule written for the whole film cannot become a note about a moment" {
+    let rule = json("{\"id\":\"a\",\"text\":\"no text on screen\",\"t\":0,\"time\":\"0:00\",\"shot\":null,\"purpose\":\"rule\"}")
+    for name in ["keep", "feedback"] { assert why(rule, "{\"purpose\":\"$name\"}", "t").contains("no moment") }
 }

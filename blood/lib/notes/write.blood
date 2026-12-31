@@ -37,6 +37,7 @@ pub struct Draft {
     pub text: str
     /// How many options the creator wants, as `Note.wants` says it.
     pub wants: Option<u64>
+    pub kind: notes.Kind
     pub pin: Option<notes.Pin>
     pub source: Option<notes.Source>
     pub marks: Vec<ink.Mark>
@@ -61,8 +62,10 @@ pub fn shot_of(source: Option<notes.Source>, shots: Vec<notes.Shot>, duration: f
 
 /// The note as the file keeps it.
 pub fn Draft.json(d: notes.Draft, shots: Vec<notes.Shot>, duration: f64) -> std.json.Value {
-    let t = js.rounded(std.num.max(d.t, 0.0), 3)
-    let place = shot_of(d.source, shots, duration, d.t)
+    // A rule holds in the whole film: it has words and no moment.
+    let has_moment = d.kind != .Rule
+    let t = if has_moment { js.rounded(std.num.max(d.t, 0.0), 3) } else { 0.0 }
+    let place = if has_moment { shot_of(d.source, shots, duration, d.t) } else { Option<notes.Place>.None }
     let out = std.json.object()
     out.push("id", .Str(d.id.clone()))
     out.push("at", .Str(d.at.clone()))
@@ -83,14 +86,14 @@ pub fn Draft.json(d: notes.Draft, shots: Vec<notes.Shot>, duration: f64) -> std.
         shot.push("into", js.json.of(p.into))
         context.push("shot", shot.finish())
     } else { out.push("shot", .Null) }
-    if d.pin is .Some(p) {
+    if has_moment && d.pin is .Some(p) {
         let pin = std.json.object()
         pin.push("x", js.json.of(p.at.x))
         pin.push("y", js.json.of(p.at.y))
         pin.push("what", .Str(p.what.clone()))
         out.push("pin", pin.finish())
     } else { out.push("pin", .Null) }
-    if d.source is .Some(s) {
+    if has_moment && d.source is .Some(s) {
         let video = std.json.object()
         video.push("path", .Str(s.path.clone()))
         video.push("category", .Str(s.sides.category.clone()))
@@ -108,9 +111,11 @@ pub fn Draft.json(d: notes.Draft, shots: Vec<notes.Shot>, duration: f64) -> std.
     context.push("view", view_of.finish())
     out.push("context", context.finish())
     let text = d.text.trim()
-    out.push("text", .Str(if text.is_empty() && d.wants.is_some() { ONLY_OPTIONS } else { text }))
+    out.push("text", .Str(if text.is_empty() { unsaid(d.kind, d.wants) } else { text }))
+    if d.kind != .Fix { out.push("purpose", .Str(d.kind.name())) }
     if d.wants is .Some(n) { out.push("wantsOptions", js.json.of(n)) }
     out.push("done", .Bool(false))
+    if !has_moment { return out.finish() }
     if !d.marks.is_empty() { out.push("marks", js.json.array([m.json() for m in d.marks])) }
     if ink.span(d.marks) is .Some(r) && r.1 - r.0 > 1.0 / ink.FPS { out.push("range", two((js.rounded(r.0, 3), js.rounded(r.1, 3)))) }
     out.finish()
@@ -129,6 +134,13 @@ pub struct Arrived {
     pub frames: Vec<(f64, str)> = []
     /// Pictures the creator added.
     pub refs: Vec<str> = []
+}
+
+/// An id for a note made at `ms`, in milliseconds since 1970: that time in base 36.
+pub fn id_at(ms: u64) -> str {
+    let (n, out) = (ms, "")
+    while n > 0 { out = "${"0123456789abcdefghijklmnopqrstuvwxyz"[n % 36..n % 36 + 1]}$out"; n /= 36 }
+    out
 }
 
 pub fn is_id(id: str) -> bool {
@@ -152,6 +164,7 @@ priv fn check_note(note: std.json.Value) fails { notes.Refused } {
     if js.json.has(note, "text") && js.json.str(note, "text").is_none() { fail Refused { why: "the words of a note are text" } }
     let known: Vec<(str, bool)> = [
         ("wantsOptions", wanted(note) is .Some(n) && (n == 0 || n >= FEWEST_OPTIONS && n <= MOST_OPTIONS))
+        ("purpose", Kind.named(js.json.text(note, "purpose")).is_some())
         ("staleBuild", js.json.get(note, "staleBuild") is .Bool(_))
     ]
     for pair in known { if js.json.has(note, pair.0) && !pair.1 { fail Refused { why: "${pair.0} is not what a note takes" } } }
@@ -162,17 +175,17 @@ priv fn check_note(note: std.json.Value) fails { notes.Refused } {
     }
 }
 
-/// The words of a note that is nothing but the wish for options.
-const ONLY_OPTIONS: str = "Show me options"
+/// The words of a note nobody wrote any on; empty where it needs some.
+priv fn unsaid(kind: notes.Kind, wants: Option<u64>) -> str { if kind == .Keep { "Keep this as it is" } else if wants.is_some() { "Show me options" } else { "" } }
 
-/// `POST /notes`: the wish for options needs no words.
+/// `POST /notes`
 pub fn Arrived.read(body: std.json.Value) -> notes.Arrived fails { notes.Refused } {
     let note = js.json.get(body, "note")
     check_note(note)?
     let text = js.json.text(note, "text").trim()
     if text.is_empty() {
-        if wanted(note).is_none() { fail Refused { why: "Write a note first" } }
-        text = ONLY_OPTIONS
+        text = unsaid(kind_of(note), wanted(note))
+        if text.is_empty() { fail Refused { why: "Write a note first" } }
     }
     let frames: Vec<(f64, str)> = []
     for item in js.json.list(js.json.get(body, "frames")) {

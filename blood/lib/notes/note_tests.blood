@@ -72,7 +72,7 @@ test "rounds are read with what was chosen" {
 }
 
 priv fn draft(source: Option<Source>, t: f64) -> notes.Draft {
-    Draft { id: "m1", at: "2026-01-01T12:00:00.000Z", t, text: " Check it ", wants: .Some(8), pin: .None, source: source.clone(), marks: [], playing: true, rate: 1.0, muted: false, volume: 0.5, canvas: (1080.0, 960.0), screen: (390.0, 844.0), phone: true }
+    Draft { id: "m1", at: "2026-01-01T12:00:00.000Z", t, text: " Check it ", wants: .Some(8), kind: .Fix, pin: .None, source: source.clone(), marks: [], playing: true, rate: 1.0, muted: false, volume: 0.5, canvas: (1080.0, 960.0), screen: (390.0, 844.0), phone: true }
 }
 
 test "a new note says where in the film it is, and a reference has no shot" {
@@ -85,7 +85,7 @@ test "a new note says where in the film it is, and a reference has no shot" {
     let reference = Source { path: "references/ref.mp4", sides: ink.Sides { category: "reference", layout: "single" }, duration: 49.5 }
     let row = draft(.Some(reference.clone()), 47.926).json(shots, 18.201)
     assert is_note(row) && js.json.get(row, "shot") is .Null && !js.json.has(js.json.get(row, "context"), "shot")
-    assert Note.read(row) is .Some(n) && n.source == .Some(reference) && !n.is_reference && n.t == 47.926
+    assert Note.read(row) is .Some(n) && n.source == .Some(reference) && n.kind == .Fix && n.t == 47.926
 }
 
 priv fn arrives(note: str) -> Result<notes.Arrived, notes.Refused> {
@@ -98,6 +98,13 @@ test "a note that arrives is checked, and the wish for options alone is enough" 
     for bad in ["{\"id\":\"a1\",\"t\":1}", "{\"id\":\"../a\",\"t\":1,\"text\":\"x\"}", "{\"id\":\"a\",\"text\":\"x\"}", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"wantsOptions\":21}", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"compareVideo\":{\"path\":\"renders/../x.mp4\",\"category\":\"render\",\"layout\":\"single\"}}"] {
         assert arrives(bad) is .Err(_)
     }
+}
+
+test "something liked needs no words, a rule does" {
+    assert arrives("{\"id\":\"a1\",\"t\":1,\"purpose\":\"keep\"}") is .Ok(a) && js.json.text(a.note, "text") == "Keep this as it is"
+    assert arrives("{\"id\":\"a1\",\"t\":1,\"purpose\":\"rule\"}") is .Err(_) && arrives("{\"id\":\"a1\",\"t\":1,\"text\":\"x\",\"purpose\":\"law\"}") is .Err(_)
+    let kept = Draft { kind: .Keep, wants: .None, ..draft(.None, 1.0) }
+    assert Note.read(kept.json([], 15.0)) is .Some(n) && n.kind == .Keep && n.text == "Check it"
 }
 
 test "only videos people look at are named" {

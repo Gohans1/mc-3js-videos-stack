@@ -51,7 +51,12 @@ priv fn Book.after(mut b: room.Book, mut rows: Vec<std.json.Value>, parcel: room
     }
     let .Some(i) = at else { return }
     if has_taken(rows[i], parcel.id) { return }
-    if (try notes.change(rows[i], what, parcel.at)) is .Ok(next) { rows[i] = next }
+    let .Ok(next) = (try notes.change(rows[i], what, parcel.at)) else { return }
+    rows[i] = next
+    if notes.kept_from(next, parcel.at) is .Some(pair) {
+        rows[i] = pair.0
+        if place_of(rows, id_of(pair.1)).is_none() { rows.push(pair.1) }
+    }
 }
 
 /// Puts the notes together again after anything changed.
@@ -89,6 +94,9 @@ pub fn Book.settle(mut b: room.Book, parcel: room.Parcel) {
 }
 
 pub fn Book.find(b: room.Book, id: str) -> Option<u64> { b.notes.find_index { n => n.id == id } }
+
+/// Whether the note a liked moment came out of changed since; `.None` when it is gone.
+pub fn Book.source_of(b: room.Book, from: notes.From) -> Option<bool> { .Some(from.has_changed(b.now[b.find(from.note) ?? return .None])) }
 
 /// Why a change cannot be made to a note now; empty when it can.
 pub fn Book.refusal(b: room.Book, id: str, what: std.json.Value, at: str) -> str {

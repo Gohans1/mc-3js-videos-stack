@@ -3,7 +3,7 @@ namespace app
 
 /// What a state of a note is told with, besides its words.
 @derive(Copy, Eq)
-pub enum Tone { Plain, Choose, Ask, Open, Fixing, Done, Bad }
+pub enum Tone { Plain, Choose, Ask, Open, Fixing, Done, Bad, Keep }
 
 @derive(Copy)
 priv struct Tint { ink: u32, ground: u32 }
@@ -18,6 +18,7 @@ priv fn tint(light: bool, tone: app.Tone) -> Tint {
             .Fixing => Tint { ink: CYAN_800, ground: CYAN_50 }
             .Done => Tint { ink: GREEN_800, ground: GREEN_50 }
             .Bad => Tint { ink: RED_700, ground: RED_50 }
+            .Keep => Tint { ink: MAGENTA_800, ground: MAGENTA_50 }
         }
     }
     match tone {
@@ -28,11 +29,22 @@ priv fn tint(light: bool, tone: app.Tone) -> Tint {
         .Fixing => Tint { ink: CYAN_300, ground: CYAN_950 }
         .Done => Tint { ink: GREEN_300, ground: GREEN_950 }
         .Bad => Tint { ink: RED_300, ground: RED_950 }
+        .Keep => Tint { ink: MAGENTA_300, ground: MAGENTA_950 }
     }
 }
 
 pub fn tone_of(state: notes.State) -> app.Tone {
     match state { .Choosing => .Choose, .Asking => .Ask, .Open => .Open, .Fixing => .Fixing, .Done => .Done }
+}
+
+/// A note that is back after a fix is told apart from a new one.
+pub fn note_tone(n: notes.Note) -> app.Tone {
+    match n.kind {
+        .Keep => .Keep
+        .Rule => .Plain
+        .Reference => if n.state == .Open { .Plain } else { tone_of(n.state) }
+        .Fix => if n.state == .Open && !n.fixes.is_empty() { .Bad } else { tone_of(n.state) }
+    }
 }
 
 pub struct RoomLook {

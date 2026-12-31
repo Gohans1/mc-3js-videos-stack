@@ -15,7 +15,7 @@ pub struct Shown {
 /// it is a note on the film.
 pub fn Note.is_on(n: notes.Note, path: str) -> bool {
     if !n.video().is_empty() { return n.video() == path }
-    path.is_empty() || !n.is_reference
+    path.is_empty() || n.kind != .Reference
 }
 
 /// Whether its pin and marks lie right on a picture with these sides.

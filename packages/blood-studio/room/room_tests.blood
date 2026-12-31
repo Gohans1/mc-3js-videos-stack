@@ -272,6 +272,76 @@ test "a choice goes out with its words, and the note is the AI's again" {
     assert r.look == .Nothing && r.book.notes[0].state == .Open && r.words.lookup("picks/c3").is_none()
 }
 
+test "something liked is saved without words, stays off the picture, and can become a note to fix" {
+    let r = ready()
+    r.act(.NewNote)
+    r.act(.Kind { kind: .Keep })
+    r.act(.Save)
+    let _ = r.hear(.Captured { id: r.saving.clone(), frame: "", crop: "", more: [] })
+    let sent = std.json.Value.parse((went(taken(mut r)) ?? ("", "")).1) ?? .Null
+    assert js.json.text(js.json.get(sent, "note"), "purpose") == "keep"
+    let i = r.book.notes.find_index({ n => n.kind == .Keep }) ?? 99
+    let id = r.book.notes[i].id.clone()
+    assert r.count(.Standing) == 1 && r.count(.Open) == 1 && !r.on_stage().any({ one => one.id == id })
+    r.act(.List { list: List { tab: .Standing } })
+    assert r.on_stage().any({ one => one.id == id })
+    r.act(.Edit { id: id.clone() })
+    r.act(.Kind { kind: .Fix })
+    r.act(.Save)
+    assert r.count(.Standing) == 0 && r.count(.Open) == 2
+}
+
+test "a slash in a rule asks for nothing" {
+    let r = ready()
+    r.act(.NewNote)
+    let _ = r.hear(.Wrote { id: "note", text: "cars / trucks have drivers" })
+    r.act(.Kind { kind: .Rule })
+    assert r.writer.wants().is_none() && r.writer.said() == "cars / trucks have drivers"
+    assert Writer.read(r.writer.kept()) is .Some(back) && back.kind == .Rule
+}
+
+test "a rule is saved with its words alone, at once" {
+    let r = ready()
+    r.act(.NewNote)
+    r.act(.Kind { kind: .Rule })
+    let _ = r.hear(.Wrote { id: "note", text: "no text on screen" })
+    r.act(.Save)
+    let orders = taken(mut r)
+    assert r.writer.mode == .Closed && !orders.any({ order => order is .Capture { .. } })
+    let note = js.json.get(std.json.Value.parse((went(orders) ?? ("", "")).1) ?? .Null, "note")
+    assert js.json.text(note, "purpose") == "rule" && js.json.get(note, "shot") is .Null && !js.json.has(note, "compareVideo")
+}
+
+test "what a done note became is kept at once in a note of its own, with words of its own" {
+    let r = ready()
+    r.act(.Praise { id: "b2" })
+    let _ = r.hear(.Wrote { id: "keep/b2", text: "the slow push" })
+    let _ = r.hear(.Pressed { id: "keep/b2", key: "Enter" })
+    let i = r.book.notes.find_index({ n => n.kind == .Keep }) ?? 99
+    let n: view notes.Note = r.book.notes[i]
+    assert n.text == "the slow push" && n.from is .Some(from) && from.note == "b2" && r.book.source_of(from) == .Some(false)
+    assert r.words.is_empty() && r.count(.Done) == 1
+    r.act(.Reopen { id: "b2" })
+    assert r.book.notes[i].from is .Some(from) && r.book.source_of(from) == .Some(true)
+    r.act(.Delete { id: "b2" })
+    assert r.count(.Standing) == 1 && r.book.source_of(notes.From { note: "b2", fix: "" }) is .None
+}
+
+test "an option is chosen to be kept with one press, and the note is kept when the AI is done" {
+    let r = ready()
+    let _ = r.hear(with_options(ROUND, 7))
+    r.act(.OpenOptions { id: "c3" })
+    r.act(.LookClose { option: 6 })
+    r.act(.PickToKeep { option: 6 })
+    assert looked(r).picked == [6] && looked(r).keep && !looked(r).large
+    let _ = r.hear(.Wrote { id: "keep/c3", text: "the haze" })
+    let _ = taken(mut r)
+    r.act(.SendPicks { id: "c3" })
+    let pick = js.json.get(std.json.Value.parse((went(taken(mut r)) ?? ("", "")).1) ?? .Null, "pick")
+    assert js.json.text(js.json.get(pick, "keep"), "text") == "the haze" && notes.is_id(js.json.text(js.json.get(pick, "keep"), "id"))
+    assert r.count(.Standing) == 0 && r.book.notes[0].is_to_keep && r.words.is_empty()
+}
+
 test "without a choice only other options can be asked for" {
     let r = ready()
     let _ = r.hear(with_options(ROUND, 3))

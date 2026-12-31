@@ -4,6 +4,7 @@ const HELP: str = """
     Work on a creator's note inside the film. ID: the id or number listed by bun run notes.
       bun run note list [args...]               alias for bun run notes (list/filter notes)
       bun run note claim ID [ID ...]            claim before working; starts the fixing timer (supports multiple IDs)
+                                                and tells what the creator likes close by and the rules of the film
       bun run note release ID [ID ...]          return unfinished fixes to open (supports multiple IDs)
       bun run note done ID [ID ...]             hand in the fix, which closes the note: check your own work first, for nobody
                                                 scores it. The After picture is the frame of renders/draft_video.mp4,
@@ -30,6 +31,13 @@ const HELP: str = """
                                                 lasting rule you drew and where you kept it (this film: src or lessons/,
                                                 every film: ../../lessons/, nested .md ok), shown on their note
       bun run note restore NOTE_ID              recover a deleted note using its stable ID from bun run notes --deleted
+    What the creator likes (keep) and the rules of the film (rule) are theirs. Change them only when they ask you to:
+      bun run note keep ID ["what they like"]   keep what a done note became: a keep of its own, with the After picture
+      bun run note keep --t <seconds|mm:ss> "what they like"
+                                                keep a moment of the film that has no note (without a picture)
+      bun run note rule "what must hold"        a rule for the whole film
+      bun run note edit ID "new words"          other words for a keep or a rule (the old ones stay in its history)
+      bun run note delete ID                    delete a keep or a rule (bun run note restore ID brings it back)
     Options for done / edit (ask also accepts --after, --cam, --t):
       --after <path>                            After proof picture copied into notes/img/ alongside the note's Before shot
                                                 (done without it takes the draft's or a span's frame)
@@ -53,13 +61,15 @@ const LIST_HELP: str = """
                                     blur, clipping, acting, lighting, emotion, assets-sets; repeat to require all selected topics
       --rating SCORE                exact original feedback rating or reference priority (integer 1–10)
       --ai-rating SCORE             exact AI self-rating of an older note (integer 0–10)
-      --purpose feedback|reference  repair feedback or reference focus
+      --purpose feedback|reference|keep|rule
+                                    repair feedback, reference focus, what the creator likes in the film, or its rules
       --ref-template NAME           reference template (match-transition, match-framing, match-movement, match-acting, match-assets, match-lighting, match-focus, match-sound, match-timing)
       --video PATH                  exact recorded video path, as shown in JSON compareVideo.path
       --review-rating SCORE         exact creator's score of an older note (integer 1–10)
       --ref-direction more|less|none  closer to ref, further from ref, or unset
       --key-action yes|no           filter narration timing markers
-      --state open|fixing|check|done  to claim, being fixed (alias: claimed; includes elapsed time), waiting for the creator's choice or answer, or done
+      --state open|fixing|check|done  to claim, being fixed (alias: claimed; includes elapsed time), waiting for the creator's choice or answer, or done;
+                                    what they like and the rules have no state
       --grep TEXT                   case-insensitive search across note text, replies/asks/fixes, id, and tags
       --from TIME / --to TIME      inclusive recorded playback bounds (seconds or mm:ss)
       --near TIME [--within SEC]    within SEC seconds of recorded playback TIME (default ±2s)

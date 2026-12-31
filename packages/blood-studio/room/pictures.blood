@@ -22,7 +22,8 @@ pub fn Room.media(r: room.Room, n: notes.Note) -> room.Media {
         if !parcel.note.is_empty() || parcel.about() != n.id { continue }
         return Media { before: parcel.frame.clone(), crop: parcel.crop.clone(), refs: parcel.refs.clone() }
     }
-    if n.has_frame { out.before = r.address("${n.id}.jpg") }
+    if n.kind == .Rule { return out }
+    if !n.frame.is_empty() { out.before = r.address(js.path.name(n.frame)) }
     if n.has_crop { out.crop = r.address("${n.id}_crop.jpg") }
     for file in n.refs { out.refs.push(r.address(js.path.name(file))) }
     if n.proof() is .Some(fix) {

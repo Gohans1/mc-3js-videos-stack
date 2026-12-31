@@ -130,8 +130,8 @@ priv fn time_line(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
         let filter: view notes.Filter = s.room.list.filter
         for n in s.room.book.notes {
             if !n.is_on(s.room.tape.path) || !filter.takes(n) || n.t < start - 0.01 || n.t > start + long + 0.01 { continue }
-            if !s.room.list.tab.takes(n.state) { continue }
-            marks.push((std.num.clamp((n.t - start) / long, 0.0, 1.0).to_f32() * w, ink_of(s, app.tone_of(n.state))))
+            if !s.room.list.tab.takes(n.kind, n.state) || n.kind == .Rule { continue }
+            marks.push((std.num.clamp((n.t - start) / long, 0.0, 1.0).to_f32() * w, ink_of(s, app.note_tone(n))))
         }
     }
     v.stack("line", ui.Box { w: .Fixed(w), h: .Fixed(h) }, |mut v| {

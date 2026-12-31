@@ -57,6 +57,8 @@ priv fn entry_tags(row: std.json.Value, now: i64) -> Vec<str> {
     if asked > 0 { tags.push("asked ${asked}x") }
     let answers = js.json.list(js.json.get(row, "asks")).len()
     if answers > 0 { tags.push("creator answered ${answers}x") }
+    if notes.From.read(js.json.get(row, "from")) is .Some(from) { tags.push("kept from ${from.note}") }
+    if js.json.has(row, "keep") { tags.push("to keep once done") }
     if !(js.json.get(row, "remember") is .Null) { tags.push("remember") }
     let state = state_tag(row, now)
     if !state.is_empty() { tags.push(state) }
@@ -71,7 +73,8 @@ priv fn entry(one: Listed, now: i64) -> str {
     let time = js.json.str(row, "time") ?? "${figure(row, "t")}s"
     let shot = if js.json.get(row, "shot") is .Null { "" } else { " shot ${figure(row, "shot")}" }
     let at = js.json.text(row, "at")
-    let out = "$number${js.json.text(row, "id")} $time$shot${if at.is_empty() { "" } else { " · written $at" }}${if tags.is_empty() { "" } else { " [${std.text.join(tags, ", ")}]" }} ${js.json.text(row, "text")}\n"
+    let place = if notes.kind_of(row) == .Rule { "" } else { " $time$shot" }
+    let out = "$number${js.json.text(row, "id")}$place${if at.is_empty() { "" } else { " · written $at" }}${if tags.is_empty() { "" } else { " [${std.text.join(tags, ", ")}]" }} ${js.json.text(row, "text")}\n"
     let turns = notes.turns(row)
     for i in 1..turns.len() {
         let turn: view notes.Turn = turns[i]

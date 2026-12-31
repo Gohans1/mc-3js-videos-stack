@@ -70,6 +70,7 @@ priv fn claim_or_release(dir: str, asked: Asked) -> u8 needs { Work } fails { ar
     let keys = keys_in(asked.words.slice(1, asked.words.len()))
     if keys.is_empty() || has_options(asked) { fail wrong("Usage: bun run note $step ID [ID ...] (takes note IDs or numbers only)") }
     let code: u8 = 0
+    let taken: Vec<std.json.Value> = []
     for key in keys {
         let (one, row) = try {
             let hit = find(dir, key)?
@@ -77,10 +78,16 @@ priv fn claim_or_release(dir: str, asked: Asked) -> u8 needs { Work } fails { ar
             hit
         } catch { Refused { why } => { complain(key, keys.len() > 1, why); code = 2; continue } }
         std.sys.Stdio.write_out("#${one.n} ${one.id}: ${if step == "claim" { "fixing (timer started)" } else { "released to open" }}\n")?
+        taken.push(notes.shown(row))
+        if step == "claim" && js.json.has(row, "keep") {
+            let words = js.json.text(js.json.get(row, "keep"), "text")
+            std.sys.Stdio.write_out("  the creator already chose to keep what comes out of it${if words.is_empty() { "" } else { ": \"$words\"" }}. It is kept by itself when you hand in the fix\n")?
+        }
         if step == "claim" && notes.wanted(row) is .Some(count) {
             std.sys.Stdio.write_out("  the creator wants ${if count == 0 { "several" } else { "$count" }} pictures to choose from: build the one you would take into the film, then bun run options ${one.id} <list.json> (bun run options --help)\n")?
         }
     }
+    if step == "claim" && !taken.is_empty() { std.sys.Stdio.write_out(reminders(dir, load(dir, films.numbers(dir)?, false)?, taken))? }
     code
 }
 
@@ -156,7 +163,7 @@ priv fn done(dir: str, asked: Asked) -> u8 needs { Work } fails { args.Halt, std
         handed = true
     }
     if handed && !is_edit {
-        let left = [row.clone() for row in films.rows(dir)? if notes.is_note(row) && js.json.text(row, "purpose") != "reference" && notes.state_of(row) == .Open].len()
+        let left = [row.clone() for row in films.rows(dir)? if notes.is_note(row) && notes.kind_of(row) == .Fix && notes.state_of(row) == .Open].len()
         if left > 0 { std.sys.Stdio.eprintln("note: $left open note${if left == 1 { "" } else { "s" }} remaining (run \"bun run notes --state open\")") }
     }
     code
@@ -194,13 +201,19 @@ priv fn run(argv: Vec<str>) -> u8 needs { Work, std.tasks.Tasks, web.Net } fails
     let after = given.argv.get_cloned(0) ?? ""
     if after == "list" || after == "ls" { list(given.argv.slice(1, given.argv.len()), given.film)?; return 0 }
     let asked = read_words(given.argv)?
+    if asked.words.len() > 1 && asked.words[0] == "edit" {
+        let hit = (try find(dir, asked.words[1])).ok()
+        if hit is .Some(pair) && notes.kind_of(pair.1).stands() { reword(dir, asked, pair.0, pair.1)?; return 0 }
+    }
     match asked.words.get_cloned(0) ?? "" {
         "restore" => { restore(dir, asked)?; 0 }
         "claim" | "release" => claim_or_release(dir, asked)?
         "done" | "edit" => done(dir, asked)?
+        "keep" | "rule" => { write_standing(dir, asked)?; 0 }
+        "delete" => { delete(dir, asked)?; 0 }
         "ask" | "learned" => { say_on(dir, asked)?; 0 }
         "" => fail wrong("say list, claim, release, done, edit, ask or learned: bun run note done ID [--after <image> | --no-after \"<reason>\"] (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)")
-        other => fail wrong("\"$other\" is no command here: list, claim, release, done, edit, ask, learned or restore (--help for all)")
+        other => fail wrong("\"$other\" is no command here: list, claim, release, done, edit, ask, learned, keep, rule, delete or restore (--help for all)")
     }
 }
 

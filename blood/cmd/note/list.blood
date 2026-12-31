@@ -34,7 +34,7 @@ priv fn fresh(before: Vec<std.json.Value>, now: Vec<std.json.Value>) -> Vec<std.
         marks.insert(js.json.text(row, "id"), mark_of(row))
         if notes.state_of(row) == .Choosing { offered.insert(js.json.text(row, "id")) }
     }
-    [row.clone() for row in now if marks.lookup(js.json.text(row, "id")) != Option.Some(mark_of(row)) && (notes.state_of(row) == .Open && js.json.text(row, "purpose") != "reference" || notes.state_of(row) == .Done && offered.contains(js.json.text(row, "id")))]
+    [row.clone() for row in now if marks.lookup(js.json.text(row, "id")) != Option.Some(mark_of(row)) && (notes.state_of(row) == .Open && notes.kind_of(row) == .Fix || notes.state_of(row) == .Done && offered.contains(js.json.text(row, "id")))]
 }
 
 priv fn names(all: Vec<std.json.Value>, called: Vec<films.Called>) -> str {
@@ -137,7 +137,7 @@ priv fn after_the_fix(dir: str, row: std.json.Value) -> str needs { std.sys.Env,
     "$done --after <a picture you draw> or --no-after \"<reason>\", since $why"
 }
 
-priv fn is_to_fix(row: std.json.Value) -> bool { notes.state_of(row) == .Fixing || notes.state_of(row) == .Open && js.json.text(row, "purpose") != "reference" }
+priv fn is_to_fix(row: std.json.Value) -> bool { notes.state_of(row) == .Fixing || notes.state_of(row) == .Open && notes.kind_of(row) == .Fix }
 
 /// What to do next about the notes shown in full.
 priv fn next_step(dir: str, shown: Vec<Listed>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
@@ -149,7 +149,7 @@ priv fn next_step(dir: str, shown: Vec<Listed>) -> str needs { std.sys.Env, std.
         return "next: bun run at $id locates the feedback. After the fix, ${after_the_fix(dir, row)}."
     }
     if shown.find_index({ one => notes.is_to_learn(one.row) }) is .Some(i) { return "next: keep the rule as said above, then bun run note learned ${js.json.text(shown[i].row, "id")} \"the rule, where\"" }
-    let what = if shown.any({ one => notes.state_name(one.row) == "check" }) { "these notes wait for the creator" } else if shown.all({ one => js.json.text(one.row, "purpose") == "reference" }) { "these notes describe the reference" } else { "these notes are done" }
+    let what = if shown.any({ one => notes.state_name(one.row) == "check" }) { "these notes wait for the creator" } else if shown.all({ one => notes.kind_of(one.row) == .Reference }) { "these notes describe the reference" } else if shown.all({ one => notes.kind_of(one.row).stands() }) { "there is nothing to fix here, only to keep in mind" } else { "these notes are done" }
     "next: $what; to-fix notes: bun run notes --purpose feedback --state open"
 }
 
@@ -171,7 +171,7 @@ priv fn show_whole(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64) needs
     if is_paged { std.sys.Stdio.write_out("${p.info()}\n")? }
     let shared = std.sys.Env.var("MC_LESSONS") ?? js.path.join((try repo.root()).ok() ?? "", "lessons")
     let pool = all_lessons(dir, shared)?
-    let asked = [one.row.clone() for one in p.shown if !w.given.has("--no-lessons") && (notes.state_of(one.row) == .Open || notes.state_of(one.row) == .Fixing || notes.is_to_learn(one.row))]
+    let asked = [one.row.clone() for one in p.shown if !w.given.has("--no-lessons") && !notes.kind_of(one.row).stands() && (notes.state_of(one.row) == .Open || notes.state_of(one.row) == .Fixing || notes.is_to_learn(one.row))]
     let found = lessons_for(dir, asked, pool)?
     let (version, learn) = (films.made_from(dir), how_to_keep(pool))
     let picked: Vec<u64> = []
@@ -267,6 +267,6 @@ test "the wait ends with what the creator wrote, gave back or kept, not with a n
     let before: Vec<std.json.Value> = [row("old", "open", ""), row("a", "check", options), row("b", "open", "")]
     assert fresh(before, before).is_empty()
     assert ids(fresh(before, [row("old", "open", ""), row("new", "open", "")])) == ["new"]
-    assert ids(fresh(before, [row("a", "open", answered), row("ref", "open", ",\"purpose\":\"reference\"")])) == ["a"]
+    assert ids(fresh(before, [row("a", "open", answered), row("ref", "open", ",\"purpose\":\"reference\""), row("liked", "open", ",\"purpose\":\"keep\"")])) == ["a"]
     assert ids(fresh(before, [row("a", "done", answered), row("b", "done", "")])) == ["a"]
 }

@@ -178,7 +178,7 @@ priv fn keep_picture(dir: str, name: str, url: str) -> std.json.Value needs { st
 }
 
 /// What only later steps write; a new note has none of it.
-const LATER: [str; 16] = ["crop", "strip", "frames", "refs", "fixes", "edits", "done", "state", "claimedAt", "asks", "_appliedOperations", "approved", "remember", "learned", "rounds", "img"]
+const LATER: [str; 18] = ["keep", "from", "crop", "strip", "frames", "refs", "fixes", "edits", "done", "state", "claimedAt", "asks", "_appliedOperations", "approved", "remember", "learned", "rounds", "img"]
 
 /// Adds a note with its pictures. One that is there already, or was deleted, stays as it is.
 pub fn add(dir: str, arrived: notes.Arrived) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
@@ -318,6 +318,10 @@ pub fn change(dir: str, id: str, asked: std.json.Value, operation: str) needs { 
         let row = step(all[i], named)?
         for one in pictures { let _ = keep_picture(dir, one.0, one.1)? }
         all[i] = with_operation(with_proof(dir, row, js.json.get(asked, "fix"))?, operation)
+        if notes.kept_from(all[i], now_iso()) is .Some(pair) {
+            all[i] = pair.0
+            if !all.any({ one => id_of(one) == id_of(pair.1) }) { all.push(pair.1) }
+        }
         write_rows(dir, all)?
     })?
 }

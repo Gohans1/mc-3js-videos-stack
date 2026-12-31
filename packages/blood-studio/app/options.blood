@@ -220,13 +220,13 @@ priv fn options_beside(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette,
 
 priv fn numbers_of(picked: Vec<u64>) -> str { if picked.len() > 4 { "${picked.len()} picks" } else { std.text.join(["$n" for n in picked], ", ") } }
 
-priv fn send_label(answer: Option<room.Answer>) -> str {
+priv fn send_label(answer: Option<room.Answer>, keep: bool) -> str {
     let .Some(a) = answer else { return "Send" }
-    if a.keeps { KEEP } else { "Send ${numbers_of(a.picked)}" }
+    "${if a.ends { USE_FIRST } else { "Send ${numbers_of(a.picked)}" }}${if keep { " + Keep" } else { "" }}"
 }
 
 /// Ends the note: the film holds the first option already.
-pub const KEEP: str = "Keep 1"
+pub const USE_FIRST: str = "Use 1"
 
 const NONE_OF_THESE: str = "None of these, try again"
 
@@ -235,10 +235,27 @@ priv fn foot_words(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own
     words_field(s, mut v, look, own, place, "Anything to change? “3, but darker”", s.room.words.lookup(place) ?? "", w, h, .Comment { id: id.clone() })
 }
 
+/// What the creator likes about the choice, which the AI keeps in mind once it has made it.
+priv fn praise_field(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, id: str, w: f32, h: f32) {
+    let place = "keep/$id"
+    words_field(s, mut v, look, own, place, room.PRAISE, s.room.words.lookup(place) ?? "", w, h, .Praise { id: id.clone() })
+}
+
+const KEEP_TOO: str = "Keep it"
+
+priv fn keep_switch(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, on: bool, h: f32) {
+    v.row("keep", ui.Box { w: .Fixed(s.fonts.width(KEEP_TOO, app.BODY) + 44.0), h: .Fixed(h), align: .Center, gap: 6.0, pad: insets(10.0, 0.0, 8.0, 0.0), style: if on { look.row_on } else { look.button } }, |mut v| {
+        v.on_click(.Film(.KeepChoice { on: !on }))
+        v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, "Keep what comes out of this choice, and remind the AI of it")
+        if on { sign_view(mut v, "sign", .Check, 16.0, own.ink) }
+        v.text_box("label", KEEP_TOO, .Fill, .Fixed(18.0), look.body)
+    })
+}
+
 /// `room` points for both; the first takes what the second leaves on a phone.
 priv fn foot_buttons(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, c: Choosing, room: f32, h: f32) {
     let answer = s.room.answer(c.seen)
-    let send = send_label(answer)
+    let send = send_label(answer, c.seen.keep)
     let send_w = s.fonts.width(send, app.STRONG) + 32.0
     let none_w = s.fonts.width(NONE_OF_THESE, app.BODY) + 28.0
     maybe_button(mut v, look, "send", send, if c.frame.wide { send_w } else { std.num.max(send_w, room - none_w - PHONE_GAP) }, h, s.room.can_write && answer.is_some(), .Film(.SendPicks { id: c.seen.id.clone() }))
@@ -250,13 +267,19 @@ priv fn options_foot(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
     put_at(mut v, "foot", r, own.clear, |mut v| {
         if c.frame.wide {
             v.row("line", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
-                foot_words(s, mut v, look, own, c.seen.id, std.num.min(640.0, r.w * 0.4), 36.0)
+                foot_words(s, mut v, look, own, c.seen.id, std.num.min(640.0, r.w * (if c.seen.keep { 0.22 } else { 0.4 })), 36.0)
+                keep_switch(s, mut v, look, own, c.seen.keep, 36.0)
+                if c.seen.keep { praise_field(s, mut v, look, own, c.seen.id, std.num.min(520.0, r.w * 0.22), 36.0) }
                 foot_buttons(s, mut v, look, c, r.w, 36.0)
             })
             return
         }
         v.col("lines", ui.Box { gap: PHONE_GAP }, |mut v| {
-            v.row("words", ui.Box { h: .Fixed(TOUCH) }, |mut v| { foot_words(s, mut v, look, own, c.seen.id, r.w, TOUCH) })
+            v.row("words", ui.Box { h: .Fixed(TOUCH), gap: PHONE_GAP }, |mut v| {
+                foot_words(s, mut v, look, own, c.seen.id, r.w - PHONE_GAP - s.fonts.width(KEEP_TOO, app.BODY) - 44.0, TOUCH)
+                keep_switch(s, mut v, look, own, c.seen.keep, TOUCH)
+            })
+            if c.seen.keep { v.row("praise", ui.Box { h: .Fixed(TOUCH) }, |mut v| { praise_field(s, mut v, look, own, c.seen.id, r.w, TOUCH) }) }
             v.row("buttons", ui.Box { h: .Fixed(TOUCH), gap: PHONE_GAP }, |mut v| { foot_buttons(s, mut v, look, c, r.w, TOUCH) })
         })
     })
@@ -288,7 +311,8 @@ priv fn options_head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
 
 /// All options on a phone.
 priv fn options_scroll(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing) {
-    let foot_h = TOUCH * 2.0 + PHONE_GAP * 3.0
+    let rows: f32 = if c.seen.keep { 3.0 } else { 2.0 }
+    let foot_h = (TOUCH + PHONE_GAP) * rows + PHONE_GAP
     let y = c.area.y + OPTIONS_HEAD
     let last = c.frame.tiles[c.frame.tiles.len() - 1]
     put_at(mut v, "all", rect(0.0, y, c.area.w, c.area.h - OPTIONS_HEAD - foot_h), own.clip, |mut v| {
@@ -367,9 +391,10 @@ priv fn option_alone(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
             }
             let picked = c.seen.picked.contains(at)
             v.button_box("pick", if picked { "Picked $at" } else { "Pick $at" }, .Fill, .Fill, if picked { look.row_on } else { look.accent }, .Film(.PickOption { option: at }))
+            v.button_box("pick and keep", "Pick + Keep", .Fixed(s.fonts.width("Pick + Keep", app.BODY) + 20.0), .Fill, look.button, .Film(.PickToKeep { option: at }))
             let answer = s.room.answer(c.seen)
             if !c.seen.picked.is_empty() || at == 1 && answer.is_some() {
-                let send = send_label(answer)
+                let send = send_label(answer, c.seen.keep)
                 maybe_button(mut v, look, "send", send, s.fonts.width(send, app.STRONG) + 28.0, TOUCH, s.room.can_write, .Film(.SendPicks { id: c.seen.id.clone() }))
             }
         })

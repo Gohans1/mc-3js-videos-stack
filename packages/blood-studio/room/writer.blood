@@ -27,6 +27,9 @@ pub struct Writer {
     pub t: f64 = 0.0
     pub path: str = ""
     pub words: str = ""
+    pub kind: notes.Kind = .Fix
+    /// What the note was for before its words were opened.
+    pub was_kind: notes.Kind = .Fix
     pub pin: Option<notes.Pin> = .None
     pub marks: Vec<ink.Mark> = []
     pub refs: Vec<str> = []
@@ -43,6 +46,7 @@ pub fn Writer.is_new(w: room.Writer) -> bool { w.mode == .New || w.mode == .Savi
 
 /// How many options it asks for, as `notes.Note.wants` says it.
 pub fn Writer.wants(w: room.Writer) -> Option<u64> {
+    if w.kind.stands() { return .None }
     let slash = notes.wish(w.words).count
     match w.asks { .BySlash => slash, .Yes => .Some(slash ?? w.wanted ?? 0), .No => .None }
 }
@@ -65,7 +69,7 @@ pub fn Writer.is_dirty(w: room.Writer) -> bool {
     let words = w.words.trim()
     match w.mode {
         .Closed => false
-        .Edit => !w.said().is_empty() && w.said() != w.was.trim() || w.wants() != w.wanted
+        .Edit => !w.said().is_empty() && w.said() != w.was.trim() || w.wants() != w.wanted || w.kind != w.was_kind
         .New | .Saving => !words.is_empty() || !w.marks.is_empty() || !w.refs.is_empty() || w.wants().is_some()
     }
 }
@@ -79,6 +83,8 @@ pub fn Writer.kept(w: room.Writer) -> str {
     out.push("t", js.json.of(w.t))
     out.push("path", .Str(w.path.clone()))
     out.push("words", .Str(w.words.clone()))
+    out.push("kind", .Str(w.kind.name()))
+    out.push("was_kind", .Str(w.was_kind.name()))
     if w.pin is .Some(pin) {
         let at = std.json.object()
         at.push("x", js.json.of(pin.at.x))
@@ -104,6 +110,8 @@ pub fn Writer.read(kept: str) -> Option<room.Writer> {
         t: js.json.number(v, "t") ?? 0.0
         path: js.json.text(v, "path")
         words: js.json.text(v, "words")
+        kind: notes.Kind.named(js.json.text(v, "kind")) ?? .Fix
+        was_kind: notes.Kind.named(js.json.text(v, "was_kind")) ?? .Fix
         marks
         asks: match js.json.text(v, "asks") { "yes" => .Yes, "no" => .No, _ => .BySlash }
         wanted: if js.json.number(v, "wanted") is .Some(n) && n >= 0.0 { .Some(n.to_u64()) } else { .None }
@@ -133,7 +141,7 @@ pub fn Room.edit(mut r: room.Room, id: str) {
     r.pause()
     r.put_aside("Note discarded")
     let n: view notes.Note = r.book.notes[i]
-    r.writer = Writer { mode: .Edit, id: n.id.clone(), was: n.text.clone(), words: n.text.clone(), t: n.t, path: r.tape.path.clone(), was_playing, resume: was_playing, wanted: n.wants, asks: if n.wants.is_some() { .Yes } else { .BySlash } }
+    r.writer = Writer { mode: .Edit, id: n.id.clone(), was: n.text.clone(), words: n.text.clone(), kind: n.kind, was_kind: n.kind, t: n.t, path: r.tape.path.clone(), was_playing, resume: was_playing, wanted: n.wants, asks: if n.wants.is_some() { .Yes } else { .BySlash } }
     r.focus_on("note")
 }
 
@@ -249,7 +257,8 @@ pub fn Room.save(mut r: room.Room) {
         .Closed | .Saving => {}
         .Edit => r.save_edit()
         .New => {
-            if r.writer.said().is_empty() && r.writer.wants().is_none() {
+            if r.writer.kind == .Rule && !r.writer.said().is_empty() { r.write_down(r.note_id(), "", "", []); return }
+            if r.writer.said().is_empty() && r.writer.wants().is_none() && r.writer.kind != .Keep {
                 r.warn("Write a note first", "")
                 return
             }
@@ -279,7 +288,11 @@ priv fn Room.save_edit(mut r: room.Room) {
     let old = std.mem.replace(mut r.writer, Writer {})
     if old.is_dirty() {
         let (text, wants) = (old.said(), old.wants())
-        if wants != old.wanted && r.book.find(old.id).is_some() {
+        if old.kind != old.was_kind && r.book.find(old.id).is_some() {
+            if !r.change(old.id, step_of("purpose", .Str(old.kind.name())), "") { r.writer = old; return }
+        }
+        // What stands wants no options, and lost the wish with the step above.
+        if !old.kind.stands() && wants != old.wanted && r.book.find(old.id).is_some() {
             let wish = std.json.object()
             wish.push("wantsOptions", if wants is .Some(n) { js.json.of(n) } else { .Null })
             if !r.change(old.id, wish.finish(), "") { r.writer = old; return }
@@ -303,6 +316,13 @@ priv fn Room.save_edit(mut r: room.Room) {
 /// The pictures came; the note goes on its way.
 pub fn Room.captured(mut r: room.Room, id: str, frame: str, crop: str, more: Vec<room.Taken>) {
     if r.writer.mode != .Saving || id != r.saving { return }
+    r.write_down(id, frame, crop, more)
+    if frame.is_empty() { r.warn("The note is saved without a picture of the video", "") }
+}
+
+/// Sends what is open as the new note `id`.
+priv fn Room.write_down(mut r: room.Room, id: str, frame: str, crop: str, more: Vec<room.Taken>) {
+    r.pen = ink.Pen.new()
     let old = std.mem.replace(mut r.writer, Writer {})
     let sides = r.sides()
     let pin: Option<notes.Pin> = if old.pin is .Some(p) { .Some(notes.Pin { at: p.at, what: sides.at(p.at) }) } else { .None }
@@ -310,6 +330,7 @@ pub fn Room.captured(mut r: room.Room, id: str, frame: str, crop: str, more: Vec
         id: id.clone(), at: r.now_iso(), t: old.t
         text: old.said()
         wants: old.wants()
+        kind: old.kind
         pin
         marks: [m.on(sides) for m in old.marks]
         source: .Some(notes.Source { path: old.path.clone(), sides, start: r.tape.start, duration: r.tape.duration })
@@ -317,8 +338,7 @@ pub fn Room.captured(mut r: room.Room, id: str, frame: str, crop: str, more: Vec
         canvas: (r.tape.width, r.tape.height), screen: (r.screen_w, r.screen_h), phone: r.phone
     }
     let what = std.json.encode(draft.json(r.shots(), if r.film.duration > 0.0 { r.film.duration } else { r.tape.duration }))
-    let parcel = Parcel { id: r.post.name(), film: r.id.clone(), what, at: draft.at.clone(), frame: frame.clone(), crop: crop.clone(), frames: more.clone(), refs: old.refs.clone() }
+    let parcel = Parcel { id: r.post.name(), film: r.id.clone(), what, at: draft.at.clone(), frame: frame.clone(), crop: crop.clone(), frames: more.clone(), refs: if old.kind == .Rule { [] } else { old.refs.clone() } }
     r.send(parcel)
-    if frame.is_empty() { r.warn("The note is saved without a picture of the video", "") }
     if old.resume { r.play() }
 }

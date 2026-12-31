@@ -30,6 +30,8 @@ pub enum Act {
     Tool { kind: Option<ink.Kind> }
     UndoMark
     ClearMarks
+    /// What the note being written is for.
+    Kind { kind: notes.Kind }
     /// Asks for options to choose from, or no longer.
     WantOptions
     Choose
@@ -49,6 +51,10 @@ pub enum Act {
     /// Puts the place for words where the answer goes.
     Answer { id: str }
     SendAnswer { id: str }
+    /// Puts the place for words where they say what the creator likes about a note that is done.
+    Praise { id: str }
+    /// Keeps what a note that is done became, with those words.
+    KeepIt { id: str }
     /// Shows the newest options of a note, as soon as the notes are there.
     OpenOptions { id: str }
     /// Another option in the view of options, by its number from 1.
@@ -63,6 +69,10 @@ pub enum Act {
     Swipe { hand: room.Hand, x: f64 }
     /// Chooses an option, or no longer.
     PickOption { option: u64 }
+    /// Chooses the option, and to keep what comes out of it.
+    PickToKeep { option: u64 }
+    /// Whether to keep what comes out of the choice.
+    KeepChoice { on: bool }
     /// Puts the place for words where those about the options go.
     Comment { id: str }
     SendPicks { id: str }
@@ -108,6 +118,8 @@ pub struct OptionsView {
     /// The option that is looked at, by its number from 1.
     pub at: u64 = 1
     pub picked: Vec<u64> = []
+    /// What the AI makes of the choice is to be kept.
+    pub keep: bool = false
     /// It fills the screen, where there is no room for all of them beside it.
     pub large: bool = false
     /// The film as it was shows in its place.
@@ -122,12 +134,20 @@ pub struct OptionsView {
 pub struct Answer {
     pub picked: Vec<u64>
     /// The film stays as the AI made it, and the note is done.
-    pub keeps: bool
+    pub ends: bool
 }
 
 /// The tabs over the notes.
 @derive(Copy, Eq, std.Show)
-pub enum Tab { All, Yours, Fixing, Open, Done }
+pub enum Tab {
+    All
+    Yours
+    Fixing
+    Open
+    /// What the creator likes, and the rules.
+    Standing
+    Done
+}
 
 @derive(Eq)
 pub struct List {
@@ -137,27 +157,31 @@ pub struct List {
 }
 
 /// The notes a tab shows: those of the person wait for a choice or an answer.
-pub fn Tab.takes(t: room.Tab, state: notes.State) -> bool {
-    match t { .All => true, .Yours => state == .Choosing || state == .Asking, .Fixing => state == .Fixing, .Open => state == .Open, .Done => state == .Done }
+pub fn Tab.takes(t: room.Tab, kind: notes.Kind, state: notes.State) -> bool {
+    if kind.stands() { return t == .All || t == .Standing }
+    match t { .All => true, .Yours => state == .Choosing || state == .Asking, .Fixing => state == .Fixing, .Open => state == .Open, .Standing => false, .Done => state == .Done }
 }
 
-/// The notes of one group of the list; those on a reference are a group of their own, for nobody
-/// fixes them.
-pub fn Room.group(r: room.Room, state: notes.State, reference: bool) -> Vec<u64> {
-    [i for i in notes.listed(r.book.notes, state, r.list.filter, r.list.order) if r.book.notes[i].is_reference == reference]
+/// The notes of one kind and state that the filter lets through.
+pub fn Room.group(r: room.Room, kind: notes.Kind, state: notes.State) -> Vec<u64> {
+    [i for i in notes.listed(r.book.notes, state, r.list.filter, r.list.order) if r.book.notes[i].kind == kind]
 }
 
 /// How many notes a tab has, whatever the filter.
 pub fn Room.count(r: room.Room, tab: room.Tab) -> u64 {
     let n: u64 = 0
-    for note in r.book.notes { if tab == .All || tab.takes(note.state) && !note.is_reference { n += 1 } }
+    for note in r.book.notes { if tab == .All || tab.takes(note.kind, note.state) && note.kind != .Reference { n += 1 } }
     n
+}
+
+/// Whether the picture may show a note. What stands for good would cover the film at every pass, so it shows only where
+/// somebody looks for it.
+pub fn Room.may_show(r: room.Room, n: notes.Note) -> bool {
+    r.list.tab.takes(n.kind, n.state) && (r.list.tab == .Standing || !n.kind.stands()) && r.list.filter.takes(n)
 }
 
 /// The notes on the picture now.
 pub fn Room.on_stage(r: room.Room) -> Vec<notes.Shown> {
     if !r.settings.show_notes { return [] }
-    let tab = r.list.tab
-    let (path, filter) = (r.tape.path.clone(), r.list.filter.clone())
-    notes.on_stage(r.book.notes, { n => tab.takes(n.state) && n.is_on(path) && filter.takes(n) }, r.sides(), r.tape.t)
+    notes.on_stage(r.book.notes, { n => n.is_on(r.tape.path) && r.may_show(n) }, r.sides(), r.tape.t)
 }

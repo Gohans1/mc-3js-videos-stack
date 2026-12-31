@@ -7,11 +7,13 @@ const PART_GAP: f32 = 10.0
 
 priv enum Part {
     Head
+    /// To fix, to keep, or a rule.
+    Kinds
     Words
     Tools
     Marks { line: str }
     Pictures
-    /// What the wish for options means.
+    /// What becomes of the note.
     Wish { line: str }
     Ends
 }
@@ -20,15 +22,24 @@ priv fn wish_line(wants: u64) -> str {
     if wants == 0 { "The AI sends several pictures and you choose. /10 asks for ten." } else { "The AI sends $wants pictures and you choose." }
 }
 
+priv fn kinds_of(r: room.Writer) -> Vec<app.Choice> {
+    let all: Vec<(notes.Kind, str)> = [(.Fix, "Fix"), (.Keep, "Keep"), (.Rule, "Rule")]
+    [Choice { label: pair.1.clone(), on: r.kind == pair.0, act: .Kind { kind: pair.0 } } for pair in all]
+}
+
 priv fn composer_parts(s: app.Model, frame: app.FilmFrame) -> Vec<Part> {
     let r: view room.Writer = s.room.writer
     let marks = ink.summary(r.marks)
     // On a small screen the picture has to be seen while somebody draws on it.
     if !frame.wide && r.tool.is_some() { return if marks.is_empty() { [.Tools, .Ends] } else { [.Tools, .Marks { line: marks }, .Ends] } }
-    let out: Vec<Part> = [.Head, .Words, .Tools]
+    if r.kind == .Rule { return [.Head, .Kinds, .Words, .Wish { line: "For the whole film, words only. The AI hears it at every note." }, .Ends] }
+    let out: Vec<Part> = if r.kind == .Reference { [.Head, .Words, .Tools] } else { [.Head, .Kinds, .Words, .Tools] }
     if !marks.is_empty() { out.push(.Marks { line: marks }) }
     if !r.refs.is_empty() { out.push(.Pictures) }
-    if r.wants() is .Some(n) { out.push(.Wish { line: wish_line(n) }) }
+    match r.kind {
+        .Keep => out.push(.Wish { line: "The AI is reminded when it works close to this moment." })
+        .Fix | .Reference | .Rule => if r.wants() is .Some(n) { out.push(.Wish { line: wish_line(n) }) }
+    }
     out.push(.Ends)
     out
 }
@@ -36,6 +47,7 @@ priv fn composer_parts(s: app.Model, frame: app.FilmFrame) -> Vec<Part> {
 priv fn part_h(s: app.Model, part: Part) -> f32 {
     match part {
         .Head => 24.0
+        .Kinds => choice_h(s)
         .Words => 84.0
         .Tools | .Marks { .. } | .Ends => icon_size(s)
         .Pictures => 60.0
@@ -86,9 +98,11 @@ pub fn composer(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: a
 
 priv fn composer_title(s: app.Model) -> str {
     let r: view room.Writer = s.room.writer
+    let title = if r.mode == .Edit { "Editing note" } else { "New note" }
+    if r.kind == .Rule { return title }
     let shot = ""
     if s.room.sides().category != "reference" { for i in 0..s.room.film.shots.len() { if s.room.film.shots[i].t <= r.t + 0.001 { shot = joined(["Shot $i", s.room.film.shots[i].name.clone()]) } } }
-    joined([if r.mode == .Edit { "Editing note" } else { "New note" }, ink.clock(r.t), shot])
+    joined([title, ink.clock(r.t), shot])
 }
 
 priv fn composer_ends(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette) {
@@ -120,6 +134,7 @@ priv fn composer_tools(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette,
         }
         v.spacer("rest", .Fill, .Fill)
         if r.mode != .Edit && r.refs.len() < room.MOST_PICTURES { sign_button(mut v, "picture", .Picture, "Add pictures", size, look.quiet, own.ink, .Film(.Choose)) }
+        if r.kind.stands() { return }
         v.row("options", ui.Box { w: .Fixed(s.fonts.width(label, app.BODY) + 40.0), h: .Fixed(size), align: .Center, gap: 6.0, pad: insets(8.0, 0.0, 6.0, 0.0), style: if wants.is_some() { look.row_on } else { look.button } }, |mut v| {
             v.on_click(.Film(.WantOptions))
             v.describe(ui.SELECTABLE | if wants.is_some() { ui.SELECTED } else { 0u8 }, "Let the AI send options to choose from")
@@ -153,8 +168,13 @@ priv fn part_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                 sign_button(mut v, "close", .Close, "Close the note", 24.0, look.quiet, own.soft, .CloseNote)
             })
         }
+        .Kinds => choices(s, mut v, look, "kinds", kinds_of(r), w)
         .Words => {
-            let hint = if r.mode == .Edit { "What should change? / asks for options" } else { "Write a note. / asks for options, /10 for ten" }
+            let hint = match r.kind {
+                .Keep => "What do you like here?"
+                .Rule => "What must hold in this film?"
+                .Fix | .Reference => if r.mode == .Edit { "What should change? / asks for options" } else { "Write a note. / asks for options, /10 for ten" }
+            }
             words_field(s, mut v, look, own, "note", hint, r.words, w, 84.0, .Write)
         }
         .Tools => composer_tools(s, mut v, look, own)

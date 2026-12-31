@@ -101,7 +101,7 @@ priv fn marks_now(s: app.Model, w: f32, h: f32) -> Vec<ink.Item> {
     let sides = r.sides()
     if r.settings.show_notes && r.writer.mode != .New {
         for n in r.book.notes {
-            if n.marks.is_empty() || n.state != .Open || !n.is_on(r.tape.path) || !n.fits(sides) || !r.list.filter.takes(n) { continue }
+            if n.marks.is_empty() || n.state != .Open || !n.is_on(r.tape.path) || !n.fits(sides) || !r.may_show(n) { continue }
             let .Some(span) = ink.span(n.marks) else { continue }
             let fade = ink.fade_between(span.0, span.1, r.tape.t)
             if fade <= 0.0 { continue }

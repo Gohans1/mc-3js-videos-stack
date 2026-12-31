@@ -6,7 +6,7 @@ const NOTES_BAR_H: f32 = 46.0
 priv fn tabs_of(s: app.Model) -> Vec<app.Choice> {
     let r: view room.Room = s.room
     let out: Vec<app.Choice> = []
-    let tabs: Vec<(room.Tab, str)> = [(.All, "All"), (.Yours, "Needs you"), (.Fixing, "Fixing"), (.Open, "To fix"), (.Done, "Done")]
+    let tabs: Vec<(room.Tab, str)> = [(.All, "All"), (.Yours, "Needs you"), (.Fixing, "Fixing"), (.Open, "To fix"), (.Standing, "Keep & rules"), (.Done, "Done")]
     for tab in tabs {
         let count = r.count(tab.0)
         let on = r.list.tab == tab.0
@@ -88,6 +88,7 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                     v.text_box("since", long, .Fixed(s.fonts.width(long, app.SMALL) + 4.0), .Fixed(16.0), look.small)
                 }
                 v.spacer("middle", .Fill, .Fill)
+                if clock.is_empty() { return }
                 let clock_w = s.fonts.width(clock, app.BODY) + 14.0
                 v.col("time", ui.Box { w: .Fixed(clock_w), h: .Fill, justify: .Center, style: look.quiet }, |mut v| {
                     v.on_click(.Film(.Visit { id: id.clone(), t }))
@@ -130,6 +131,11 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                         for i in lines[k] { v.button_box(list[i].label, list[i].label, .Fixed(widths[i]), .Fill, if i < main { look.accent } else { look.button }, .Film(list[i].act.clone())) }
                     })
                 }
+            })
+        }
+        .Links { list } => {
+            v.row("links", ui.Box { h: .Fill, gap: 6.0 }, |mut v| {
+                for link in list { v.button_box(link.1, link.0, .Fixed(button_w(s, link.0)), .Fill, look.quiet, .ShowNote(link.1.clone())) }
             })
         }
         .Field { place, hint, act } => words_field(s, mut v, look, own, place, hint, s.room.words.lookup(place) ?? "", w, step.h, act)

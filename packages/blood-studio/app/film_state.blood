@@ -98,8 +98,8 @@ priv fn show_note(mut model: app.Model, id: str) {
     if frame.notes.w <= 0.0 { model.room.act(.Look { look: .Card { id: id.clone() } }); return }
     model.films.near = id.clone()
     let i = model.room.book.find(id) ?? return
-    let state = model.room.book.notes[i].state
-    if !model.room.list.tab.takes(state) || model.room.list.filter.count() > 0 { model.room.act(.List { list: room.List { order: model.room.list.order } }) }
+    let (kind, state) = (model.room.book.notes[i].kind, model.room.book.notes[i].state)
+    if !model.room.list.tab.takes(kind, state) || model.room.list.filter.count() > 0 { model.room.act(.List { list: room.List { order: model.room.list.order } }) }
     if state == .Done && !model.room.open.contains("Done") { model.room.act(.Toggle { part: "Done" }) }
     renew_rows(mut model, frame.notes.w)
     let y: f32 = 0.0

@@ -192,6 +192,12 @@ priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64
     let row = one.row.clone()
     let (id, t) = (js.json.text(row, "id"), js.json.number(row, "t") ?? 0.0)
     let tags = notes.tags(row)
+    let turns = notes.turns(row)
+    if notes.kind_of(row) == .Rule {
+        let lines: Vec<str> = ["\n## #${one.n ?? 0} $id [${std.text.join(tags, ", ")}]", "RULE for the whole film: ${js.json.text(row, "text")}", "written at ${stamped(js.json.text(row, "at"))}"]
+        for i in 1..turns.len() { lines.append_cloned(turn_lines(dir, turns[i])) }
+        return "${std.text.join(lines, "\n")}\n"
+    }
     let title = "\n## #${one.n ?? 0} $id ${js.json.text(row, "time")}"
     if js.json.number(row, "srcT") is .Some(scene) && (scene - t).abs() > 0.01 { title.push(" (scene ${clock(scene)})") }
     let has_frame = js.json.number(row, "frame").is_some()
@@ -223,7 +229,7 @@ priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64
         out.push("said about version: $made${if made == version || version.is_empty() { "" } else { " (differs from current $version)" }}${if at.is_empty() { "" } else { ", at $at" }}")
     } else if !at.is_empty() { out.push("written at $at") }
     if js.json.get(row, "staleBuild") is .Bool(true) { out.push("⚠ captured on an older Studio build before reload") }
-    let turns = notes.turns(row)
+    if notes.From.read(js.json.get(row, "from")) is .Some(from) { out.push("kept from note ${from.note}: bun run notes ${from.note} tells what was done there") }
     for i in 1..turns.len() { out.append_cloned(turn_lines(dir, turns[i])) }
     let (learned, asked) = (js.json.get(row, "learned"), js.json.text(js.json.get(row, "remember"), "scope"))
     let kept = js.json.text(learned, "scope")

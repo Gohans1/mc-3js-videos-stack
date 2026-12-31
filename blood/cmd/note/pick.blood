@@ -66,7 +66,7 @@ priv fn read_wanted(argv: Vec<str>) -> Wanted needs { std.sys.Fs, std.sys.Proces
     options.append_cloned(SWITCHES.to_vec())
     let given = args.read(args.Rules { help: LIST_HELP, options }, argv)?
     choice(given, "--type", TYPES.to_vec())?
-    choice(given, "--purpose", ["feedback", "reference"])?
+    choice(given, "--purpose", ["feedback", "reference", "keep", "rule"])?
     choice(given, "--ref-template", TEMPLATES.to_vec())?
     choice(given, "--ref-direction", ["more", "less", "none"])?
     choice(given, "--key-action", ["yes", "no"])?
@@ -134,10 +134,10 @@ priv fn takes(w: Wanted, one: Listed) -> bool {
     for name in g.values("--type") { if name == "normal" && !types.is_empty() || name != "normal" && !types.contains(name) { return false } }
     let state = last(g, "--state")
     if state == Option.Some("claimed") { state = .Some("fixing") }
-    if !is_named(state, notes.state_name(row)) { return false }
+    if !is_named(state, notes.state_name(row)) || state.is_some() && notes.kind_of(row).stands() { return false }
     if !is_score(last(g, "--shot"), js.json.number(row, "shot")) || !is_score(last(g, "--rating"), js.json.number(row, "rating")) { return false }
     if !is_score(last(g, "--ai-rating"), newest_score(row, false)) || !is_score(last(g, "--review-rating"), newest_score(row, true)) { return false }
-    if !is_named(last(g, "--purpose"), js.json.str(row, "purpose") ?? "feedback") || !is_named(last(g, "--ref-template"), js.json.text(row, "refTemplate")) { return false }
+    if !is_named(last(g, "--purpose"), notes.kind_of(row).name()) || !is_named(last(g, "--ref-template"), js.json.text(row, "refTemplate")) { return false }
     if !is_named(last(g, "--ref-direction"), js.json.str(row, "refDirection") ?? "none") { return false }
     if !is_named(last(g, "--key-action"), if js.json.get(row, "keyAction") is .Bool(true) { "yes" } else { "no" }) { return false }
     if last(g, "--video") is .Some(path) && js.path.posix(path) != js.json.text(js.json.get(row, "compareVideo"), "path") { return false }

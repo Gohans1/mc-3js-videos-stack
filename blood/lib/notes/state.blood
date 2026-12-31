@@ -19,6 +19,8 @@ pub struct Refused { pub why: str }
 
 const REFERENCE: str = "this reference cue guides matching the source and cannot be marked fixed"
 
+const STANDS: str = "the creator likes this or made it a rule: there is nothing to fix, only to keep in mind"
+
 /// How many pictures the AI may send for one note at a time.
 pub const FEWEST_OPTIONS: u64 = 2
 pub const MOST_OPTIONS: u64 = 20
@@ -51,6 +53,9 @@ pub fn state_of(row: std.json.Value) -> notes.State {
     }
 }
 
+/// A rule that was written as one is about no moment.
+priv fn is_everywhere(row: std.json.Value) -> bool { kind_of(row) == .Rule && js.json.get(row, "shot") is .Null && !js.json.has(row, "compareVideo") }
+
 /// `done` tells programs that know nothing else to leave the note alone.
 priv fn turned(row: std.json.Value, state: notes.State) -> std.json.Value {
     let name = match state { .Open => "open", .Fixing => "fixing", .Choosing | .Asking => "check", .Done => "done" }
@@ -79,7 +84,8 @@ pub fn moment(at: str) -> Option<i64> {
 
 /// Why `fix` cannot be handed in now; empty when it can.
 pub fn fix_issue(row: std.json.Value, fix: std.json.Value) -> str {
-    if js.json.text(row, "purpose") == "reference" { return REFERENCE }
+    if kind_of(row) == .Reference { return REFERENCE }
+    if kind_of(row).stands() { return STANDS }
     let ask = js.json.truthy(js.json.get(fix, "ask"))
     let state = state_of(row)
     if js.json.truthy(js.json.get(fix, "amend")) {
@@ -177,7 +183,7 @@ priv fn with_better_fix(row: std.json.Value, fix: std.json.Value, at: str) -> st
 
 /// Pictures the AI made for the creator to choose from; the first is the one it would take.
 priv fn with_options(row: std.json.Value, sent: std.json.Value, at: str) -> std.json.Value fails { notes.Refused } {
-    if js.json.text(row, "purpose") == "reference" { fail Refused { why: REFERENCE } }
+    if kind_of(row) == .Reference { fail Refused { why: REFERENCE } }
     if state_of(row) == .Done { fail Refused { why: "this note is done: it is yours again when the creator reopens it" } }
     if state_of(row) == .Asking { fail Refused { why: "this note waits for the creator's answer to your question" } }
     let options: Vec<std.json.Value> = []
@@ -230,7 +236,11 @@ priv fn with_picks(row: std.json.Value, pick: std.json.Value, at: str) -> std.js
     let words = js.json.text(pick, "text").trim()
     let round = js.json.set(js.json.set(rounds[last], "picked", js.json.array([js.json.of(n) for n in picked])), "answeredAt", .Str(at.clone()))
     rounds[last] = if words.is_empty() { js.json.without(round, ["words"]) } else { js.json.set(round, "words", .Str(words.clone())) }
-    let out = added(js.json.set(row, "rounds", js.json.array(rounds)), "asks", said(choice(options, picked, words), at))
+    let out = js.json.without(added(js.json.set(row, "rounds", js.json.array(rounds)), "asks", said(choice(options, picked, words), at)), ["keep"])
+    if js.json.has(pick, "keep") {
+        if picked.is_empty() { fail Refused { why: "choose the option to keep" } }
+        out = with_keep(out, js.json.get(pick, "keep"))?
+    }
     if words.is_empty() && picked == [1] && Round.read(offered).is_built() {
         let fix = std.json.object()
         fix.push("what", js.json.get(options[0], "did"))
@@ -242,14 +252,63 @@ priv fn with_picks(row: std.json.Value, pick: std.json.Value, at: str) -> std.js
     turned(out, .Open)
 }
 
+/// The creator likes what this note is or becomes: `{ id, text }` of the note that says so.
+priv fn with_keep(row: std.json.Value, asked: std.json.Value) -> std.json.Value fails { notes.Refused } {
+    let id = js.json.text(asked, "id")
+    if !is_id(id) { fail Refused { why: "what is kept needs an id of small letters and digits" } }
+    let out = std.json.object()
+    out.push("id", .Str(id))
+    out.push("text", .Str(js.json.text(asked, "text").trim()))
+    js.json.set(row, "keep", out.finish())
+}
+
+/// Once a note is done whose outcome the creator wants to keep: the note without that wish, and a new one that shows
+/// the moment as it is after the fix. Whoever stores a change stores both.
+pub fn kept_from(row: std.json.Value, at: str) -> Option<(std.json.Value, std.json.Value)> {
+    if !js.json.has(row, "keep") || state_of(row) != .Done { return .None }
+    let note = Note.read(row) ?? return .None
+    let wish = js.json.get(row, "keep")
+    let (t, picture) = if note.proof() is .Some(fix) { (fix.t ?? note.t, fix.after.clone()) } else { (note.t, "") }
+    let text = js.json.text(wish, "text")
+    let from = std.json.object()
+    from.push("note", .Str(note.id.clone()))
+    from.push("fix", js.json.get(last_fix(row), "at"))
+    let out = std.json.object()
+    out.push("id", js.json.get(wish, "id"))
+    out.push("at", .Str(at.clone()))
+    out.push("t", js.json.of(t))
+    out.push("time", .Str(ink.stamp(t)))
+    out.push("frame", js.json.of(js.round(t * ink.FPS)))
+    out.push("text", .Str(if text.is_empty() { unsaid(.Keep, .None) } else { text }))
+    out.push("purpose", .Str(Kind.Keep.name()))
+    out.push("from", from.finish())
+    out.push("done", .Bool(false))
+    if !picture.is_empty() { out.push("img", .Str(picture)) }
+    for key in ["shot", "shotName", "compareVideo"] { if js.json.has(row, key) { out.push(key, js.json.get(row, key)) } }
+    if t == note.t && js.json.has(row, "range") { out.push("range", js.json.get(row, "range")) }
+    let seen = js.json.get(js.json.get(row, "context"), "view")
+    if !(seen is .Null) {
+        let context = std.json.object()
+        context.push("view", seen)
+        out.push("context", context.finish())
+    }
+    let made = js.json.text(last_fix(row), "checkpoint")
+    if !made.is_empty() { out.push("version", .Str(made)) }
+    .Some((js.json.without(row, ["keep"]), out.finish()))
+}
+
+/// The steps of a repair, and the wish to keep what comes out of it.
+const WORK: [str; 7] = ["claim", "fix", "done", "options", "pick", "wantsOptions", "keep"]
+
 /// Every step, by its key in a change: the note as it is afterwards. `at` is now.
 pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.Value fails { notes.Refused } {
     let keys = [pair.0.clone() for pair in js.json.entries(change)]
     let step = if keys.len() == 1 { keys[0].clone() } else { "" }
     let value = js.json.get(change, step)
     let state = state_of(row)
-    let reference = js.json.text(row, "purpose") == "reference"
+    let reference = kind_of(row) == .Reference
     let on = value is .Bool(true)
+    if kind_of(row).stands() && WORK.any({ one => one == step }) { fail Refused { why: STANDS } }
     match step {
         "claim" => {
             if !on { fail Refused { why: "claim must be true" } }
@@ -279,6 +338,10 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
         }
         "options" => with_options(row, value, at)?
         "pick" => with_picks(row, value, at)?
+        "keep" => {
+            if reference || state != .Done { fail Refused { why: "only what is done can be kept" } }
+            with_keep(row, value)?
+        }
         "wantsOptions" => {
             if value is .Null { return js.json.without(row, ["wantsOptions"]) }
             let n = js.json.number(change, "wantsOptions") ?? -1.0
@@ -301,6 +364,13 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
             }
             turned(js.json.set(out, "text", .Str(words.clone())), .Open)
         }
+        "purpose" => {
+            let .Some(kind) = Kind.named(if value is .Str(name) { name.clone() } else { "" }) else { fail Refused { why: "purpose takes \"feedback\", \"keep\" or \"rule\"" } }
+            if reference || kind == .Reference { fail Refused { why: "a note on a reference stays one, and no other becomes one" } }
+            if kind != .Rule && is_everywhere(row) { fail Refused { why: "this rule has no moment in the film: write a new note where you mean it" } }
+            let out = js.json.without(row, if kind.stands() { ["purpose", "wantsOptions"] } else { ["purpose"] })
+            turned(if kind.stands() { js.json.set(out, "purpose", .Str(kind.name())) } else { out }, .Open)
+        }
         "remember" => {
             if value is .Null { return js.json.without(row, ["remember"]) }
             let scope = if value is .Str(text) { text.clone() } else { "" }
@@ -321,6 +391,6 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
             kept.push("at", .Str(at.clone()))
             js.json.set(row, "learned", kept.finish())
         }
-        _ => fail Refused { why: "one of claim, release, fix, done, options, pick, wantsOptions, again, text, remember, learned, got ${std.text.join(keys, ", ")}" }
+        _ => fail Refused { why: "one of claim, release, fix, done, options, pick, wantsOptions, keep, again, text, purpose, remember, learned, got ${std.text.join(keys, ", ")}" }
     }
 }
