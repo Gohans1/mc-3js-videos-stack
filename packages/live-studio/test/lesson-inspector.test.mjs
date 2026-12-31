@@ -121,7 +121,7 @@ test("output templates customize selected files, headings and the no-run message
 test("full note preview is verbatim CLI detail and a valid CLI cache prevents live calls", async () => {
   const root = mkdtempSync(join(tmpdir(), "lesson-cli-"));
   try {
-    const dir = join(root, "lessons");
+    const dir = join(root, "shared");
     mkdirSync(dir);
     mkdirSync(join(root, "notes"));
     writeFileSync(join(dir, "camera.md"), "# Camera\n");
@@ -141,6 +141,7 @@ test("full note preview is verbatim CLI detail and a valid CLI cache prevents li
     );
     await lessonsFor([note], {
       dir,
+      projectDir: join(root, "lessons"),
       cache: join(root, "notes/lessons-cache.json"),
       judge: async (_words, pool) => [[1, pool[0], 0.8]],
     });
@@ -149,6 +150,7 @@ test("full note preview is verbatim CLI detail and a valid CLI cache prevents li
       {
         root,
         dir,
+        projectDir: join(root, "lessons"),
         notes: [note],
         judge: () => {
           throw new Error("cache should avoid live");

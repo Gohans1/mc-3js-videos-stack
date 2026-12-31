@@ -68,8 +68,8 @@ priv fn entry(one: Listed, now: i64) -> str {
     let row = one.row.clone()
     let tags = entry_tags(row, now)
     let number = if one.n is .Some(n) { "#$n " } else { "" }
-    let time = js.json.str(row, "time") ?? "${js.json.text(row, "t")}s"
-    let shot = if js.json.get(row, "shot") is .Null { "" } else { " shot ${js.json.text(row, "shot")}" }
+    let time = js.json.str(row, "time") ?? "${figure(row, "t")}s"
+    let shot = if js.json.get(row, "shot") is .Null { "" } else { " shot ${figure(row, "shot")}" }
     let at = js.json.text(row, "at")
     let out = "$number${js.json.text(row, "id")} $time$shot${if at.is_empty() { "" } else { " · written $at" }}${if tags.is_empty() { "" } else { " [${std.text.join(tags, ", ")}]" }} ${js.json.text(row, "text")}\n"
     let turns = notes.turns(row)
@@ -77,7 +77,7 @@ priv fn entry(one: Listed, now: i64) -> str {
         let turn: view notes.Turn = turns[i]
         let label = if turn.reworded { "creator reworded it, it was" } else if !turn.by_ai { "creator answered" } else if turn.ask { "you asked" } else { "tried" }
         let words = turn.text.clone()
-        if turn.by_ai && !turn.ask && js.json.has(turn.fix, "rating") { words = "AI ${js.json.text(turn.fix, "rating")}/10${if words.is_empty() { "" } else { " · $words" }}" }
+        if turn.by_ai && !turn.ask && js.json.has(turn.fix, "rating") { words = "AI ${figure(turn.fix, "rating")}/10${if words.is_empty() { "" } else { " · $words" }}" }
         out.push("  $label: $words${if notes.worked(turn.fix) is .Some(time) { " · work $time" } else { "" }}\n")
         if notes.approval(turn.fix) is .Some(line) { out.push("  $line\n") }
     }

@@ -7,6 +7,9 @@ const WORD_NEAR: f64 = 1.5
 /// `0.25` as `25%`.
 priv fn percent(x: f64) -> str { "${js.number(js.round(x * 100.0) + 0.0)}%" }
 
+/// The number `v[key]` as text; `js.json.text` gives nothing for a 0.
+priv fn figure(v: std.json.Value, key: str) -> str { js.json.shown(js.json.get(v, key)) }
+
 /// `[1.5, 2, -3]`
 priv fn spelled(v: std.json.Value) -> str { "[${std.text.join([js.json.shown(item) for item in js.json.list(v)], ", ")}]" }
 
@@ -31,7 +34,7 @@ priv fn drawn(mark: std.json.Value) -> str {
     let hits = js.json.list(js.json.get(mark, "hits"))
     let hit = [if i < hits.len() { hits[i].clone() } else { std.json.Value.Null } for i in 0..std.num.max(pts.len(), std.num.max(hits.len(), 5))]
     let kind = js.json.text(mark, "kind")
-    let t = js.json.text(mark, "t")
+    let t = figure(mark, "t")
     if pts.is_empty() { return "$kind at ${t}s" }
     let last = pts[pts.len() - 1]
     match kind {
@@ -125,8 +128,8 @@ priv fn moment_lines(row: std.json.Value) -> Vec<str> {
     let out: Vec<str> = []
     let c = js.json.get(row, "context")
     let shot = js.json.get(c, "shot")
-    if !(shot is .Null) { out.push("in shot: ${js.json.text(shot, "into")}s of ${js.json.text(shot, "from")}-${js.json.text(shot, "to")}s") }
-    if js.json.truthy(js.json.get(c, "playing")) { out.push("pressed while PLAYING at ${if js.json.has(c, "rate") { js.json.text(c, "rate") } else { "1" }}x: it may be about a moment earlier") }
+    if !(shot is .Null) { out.push("in shot: ${figure(shot, "into")}s of ${figure(shot, "from")}-${figure(shot, "to")}s") }
+    if js.json.truthy(js.json.get(c, "playing")) { out.push("pressed while PLAYING at ${if js.json.has(c, "rate") { figure(c, "rate") } else { "1" }}x: it may be about a moment earlier") }
     if js.json.truthy(js.json.get(c, "muted")) { out.push("heard: the studio was MUTED") } else if js.json.number(c, "volume") is .Some(x) { out.push("heard: the studio at ${percent(x)} volume") }
     let look = js.json.get(c, "view")
     let screen = [js.json.shown(side) for side in js.json.list(js.json.get(look, "screen"))]
@@ -166,7 +169,7 @@ priv fn turn_lines(dir: str, turn: notes.Turn) -> Vec<str> {
     if !turn.by_ai { return ["creator answered: ${turn.text}"] }
     let out: Vec<str> = []
     if turn.ask { out.push("you asked: ${turn.text}") } else if js.json.has(fix, "rating") {
-        out.push("AI self-score ${js.json.text(fix, "rating")}/10${if turn.text.is_empty() { "" } else { " · ${turn.text}" }}$build")
+        out.push("AI self-score ${figure(fix, "rating")}/10${if turn.text.is_empty() { "" } else { " · ${turn.text}" }}$build")
     } else { out.push("fixed: ${turn.text}$build") }
     if notes.worked(fix) is .Some(time) { out.push("work: $time") }
     if notes.approval(fix) is .Some(line) { out.push(line) }
@@ -191,10 +194,10 @@ priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64
     let tags = notes.tags(row)
     let title = "\n## #${one.n ?? 0} $id ${js.json.text(row, "time")}"
     if js.json.number(row, "srcT") is .Some(scene) && (scene - t).abs() > 0.01 { title.push(" (scene ${clock(scene)})") }
-    let frame = js.json.text(row, "frame")
-    if !frame.is_empty() { title.push(" frame $frame") }
+    let has_frame = js.json.number(row, "frame").is_some()
+    if has_frame { title.push(" frame ${figure(row, "frame")}") }
     let (shot, name) = (js.json.get(row, "shot"), js.json.text(row, "shotName"))
-    if !(shot is .Null) { title.push("${if frame.is_empty() { "" } else { "," }} shot ${js.json.shown(shot)}${if name.is_empty() { "" } else { ": $name" }}") }
+    if !(shot is .Null) { title.push("${if has_frame { "," } else { "" }} shot ${js.json.shown(shot)}${if name.is_empty() { "" } else { ": $name" }}") }
     if !tags.is_empty() { title.push(" [${std.text.join(tags, ", ")}]") }
     title.push(head(row))
     let out: Vec<str> = [title, "NOTE: ${js.json.text(row, "text")}"]
@@ -240,8 +243,16 @@ priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64
         let path = js.json.text(row, pair.1)
         if !path.is_empty() { out.push("${pair.0}: ${in_film(dir, path)}") }
     }
-    for picture in js.json.list(js.json.get(row, "frames")) { out.push("drawn at ${js.json.text(picture, "t")}s: ${in_film(dir, js.json.text(picture, "img"))}") }
+    for picture in js.json.list(js.json.get(row, "frames")) { out.push("drawn at ${figure(picture, "t")}s: ${in_film(dir, js.json.text(picture, "img"))}") }
     let refs = js.json.strs(js.json.get(row, "refs"))
     for i in 0..refs.len() { out.push("reference ${i + 1} (pasted by the creator, not the film): ${in_film(dir, refs[i])}") }
     "${std.text.join(out, "\n")}\n"
+}
+
+test "a note on the very first picture of a film shows its zeros" {
+    let row = std.json.Value.parse("{\"id\":\"a\",\"t\":0,\"time\":\"00:00.000\",\"frame\":0,\"shot\":0,\"text\":\"darker\",\"at\":\"2026-01-01\",\"context\":{\"shot\":{\"into\":0,\"from\":0,\"to\":2.5}}}")?
+    let one = Listed { row, n: .Some(1) }
+    assert detail("C:\\film", one, "", false, 0, [], "").contains("00:00.000 frame 0, shot 0\n")
+    assert detail("C:\\film", one, "", false, 0, [], "").contains("in shot: 0s of 0-2.5s\n")
+    assert entry(one, 0).starts_with("#1 a 00:00.000 shot 0 ")
 }

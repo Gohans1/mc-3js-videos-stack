@@ -77,7 +77,7 @@ priv fn outline(text: str) -> (str, Vec<(u64, str)>) {
 priv fn lessons_in(dir: str, is_film: bool) -> Vec<Lesson> needs { std.sys.Fs } fails { std.sys.IoError } {
     let out: Vec<Lesson> = []
     if !files.is_folder(dir) { return out }
-    let all = [js.path.posix(js.path.relative(dir, path)) for path in files.walk(dir)?]
+    let all = [js.path.posix(path) for path in files.walk(dir)?]
     all.sort()
     for rel in all {
         if !rel.ends_with(".md") || rel.split("/").any({ part => part.starts_with(".") }) { continue }
