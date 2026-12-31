@@ -11,6 +11,9 @@ const COALESCE_MS: u64 = 300
 const PATHS_PER_EVENT: u64 = 100
 /// How often films are looked for, and their notes.
 const FILMS_NS: i64 = 15_000_000_000
+/// Added folders can be a whole drive: a look through them comes again after at least this, and after a hundred times what it took.
+const FOLDERS_NS: i64 = 60_000_000_000
+const FOLDERS_REST: i64 = 100
 const NOTES_NS: i64 = 900_000_000
 
 @derive(std.Json)
@@ -30,11 +33,20 @@ priv struct SeenFilms {
     /// Size and time of the notes of each, in the same order.
     stamps: Vec<str> = []
     films_at: Option<i64> = .None
+    /// When the added folders are looked through again.
+    folders_next: i64 = 0
     notes_at: i64 = 0
 }
 
-priv fn SeenFilms.look(mut s: SeenFilms, repo: str, handle: http.ServerHandle) needs { std.sys.Fs, std.sys.Clock, http.SseHub } {
+priv fn SeenFilms.look(mut s: SeenFilms, repo: str, handle: http.ServerHandle) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, http.SseHub } {
     let now = std.sys.Clock.now().to_i64()
+    if now >= s.folders_next {
+        try { films.look_in_folders(repo)? } catch {
+            std.sys.IoError { kind, path, .. } => std.sys.Stdio.eprintln("blood-studio: what the added folders hold was not kept: $path: $kind")
+        }
+        let done = std.sys.Clock.now().to_i64()
+        s.folders_next = done + std.num.max(FOLDERS_NS, (done - now) * FOLDERS_REST)
+    }
     let is_first = s.films_at.is_none()
     if is_first || now - (s.films_at ?? 0) > FILMS_NS {
         let places = films.places(repo)
@@ -82,7 +94,7 @@ pub fn watch_task(
     library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
     stopping: std.sync.Shared<std.sync.Atomic<u64>>,
     handle: http.ServerHandle,
-) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub } {
+) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Random, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub } {
     let read = fill(config, library, stopping, handle)
     // A program starts only when there is something to draw.
     if reload(config, library, [], handle) || read { draw_pictures(config) }
@@ -119,13 +131,13 @@ priv fn watch_once(
     stopping: std.sync.Shared<std.sync.Atomic<u64>>,
     handle: http.ServerHandle,
     mut seen: SeenFilms,
-) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub }
+) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Random, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub }
     fails { std.sys.IoError }
 {
     let roots = roots_of(config, library)
     let settings = watch.Config.new()
     settings.coalesce_ms = COALESCE_MS
-    settings.ignore = ["node_modules", ".git", ".alive", "*.tmp"]
+    settings.ignore = ["node_modules", ".git", ".alive", ".codegraph", ".studio", "*.tmp"]
     let watcher = watch.Watch.open(move settings)?
     defer watch.Watch.close(move watcher)
     let attached: Map<u32, str> = Map.new()
@@ -149,13 +161,14 @@ priv fn watch_once(
             let _ = reload(config, library, below, handle)
         }
         if batch.is_empty() { continue }
-        take_in(config, library, batch, handle)
-        if roots_of(config, library) != roots { return }
+        // Asking for the roots stats every file of every source.
+        if take_in(config, library, batch, handle) && roots_of(config, library) != roots { return }
     }
 }
 
-/// Whether some source read one of `paths` or its folder, so the catalog may be stale.
-priv fn looked_at(library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>, paths: [str]) -> bool {
+/// Whether a file or folder that some source read is another one now, so far as `paths` tell. A film
+/// that renders writes beside such files all the time, and leaves them as they were.
+priv fn is_stale(library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>, paths: [str]) -> bool needs { std.sys.Fs } {
     let changed: Set<str> = Set.new()
     for i in 0..paths.len() {
         let _ = changed.insert(paths[i].clone())
@@ -167,31 +180,37 @@ priv fn looked_at(library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>, pat
     std.sync.Shared.with_mutex(library, { mut c =>
         for i in 0..c.sets.len() {
             for k in 0..c.sets[i].stamps.len() {
-                if changed.contains(c.sets[i].stamps[k].path.clone()) { return true }
+                let stamp: view catalog.Stamp = c.sets[i].stamps[k]
+                if changed.contains(stamp.path.clone()) && catalog.stamp_of(stamp.path) != stamp { return true }
             }
         }
         for k in 0..c.marks.stamps.len() {
-            if changed.contains(c.marks.stamps[k].path.clone()) { return true }
+            let stamp: view catalog.Stamp = c.marks.stamps[k]
+            if changed.contains(stamp.path.clone()) && catalog.stamp_of(stamp.path) != stamp { return true }
         }
         false
     })
 }
 
+/// Whether another catalog is served since.
 priv fn take_in(
     config: catalog.Config,
     library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
     batch: Vec<watch.Event>,
     handle: http.ServerHandle,
-) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
+) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
     let paths: Vec<str> = []
     for i in 0..batch.len() {
         let path = slashes(batch[i].path)
         paths.push(move path)
     }
-    let sources = looked_at(library, paths)
-    if !sources && !paths.contains(config.picture_index()) { return }
-    let _ = reload(config, library, paths.slice(0, std.num.min(paths.len(), PATHS_PER_EVENT)), handle)
+    let sources = is_stale(library, paths)
+    if !sources && !paths.contains(config.picture_index()) { return false }
+    let before = std.sync.Shared.with_mutex(library, { mut c => c.version() })
+    let _ = reload(config, library, paths, handle)
+    if std.sync.Shared.with_mutex(library, { mut c => c.version() }) == before { return false }
     if sources { draw_pictures(config) }
+    true
 }
 
 /// Reads the sources no cache has, one by one, and shows each as soon as it is there. One that
@@ -231,18 +250,21 @@ priv fn fill(
 priv fn reload(
     config: catalog.Config,
     library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
-    paths: [str],
+    paths: Vec<str>,
     handle: http.ServerHandle,
 ) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
     try {
         let fresh = catalog.open_with(config.clone(), .Fresh)?
         let version = fresh.version()
         let undrawn = fresh.undrawn() || !fresh.reread.is_empty()
-        // At the start the pages already show just this: nothing to tell them.
-        if paths.is_empty() && fresh.reread.is_empty() { return undrawn }
+        // A file that was only touched changes nothing: every page would read its folders again.
+        if fresh.reread.is_empty() && !paths.contains(config.picture_index()) {
+            let marks = fresh.marks.stamps.clone()
+            if paths.is_empty() || std.sync.Shared.with_mutex(library, { mut c => c.marks.stamps == marks }) { return undrawn }
+        }
         std.sync.Shared.with_mutex(library, { mut current => std.mem.swap(mut current, mut fresh) })
         let named: Vec<str> = []
-        for i in 0..paths.len() { named.push(paths[i].clone()) }
+        for i in 0..std.num.min(paths.len(), PATHS_PER_EVENT) { named.push(paths[i].clone()) }
         server.announce(handle, "catalog", std.json.encode(CatalogEvent { version, paths: move named }))
         undrawn
     } catch {

@@ -207,6 +207,9 @@ async function loadLinks() {
   try { push({ Links: { links: await (await fetch('api/links')).json() } }) } catch {}
 }
 
+const LINKS_EVERY_MS = 15000
+setInterval(() => { if (!document.hidden && location.hash === '#/films') loadLinks() }, LINKS_EVERY_MS)
+
 async function loadFilms() {
   loadLinks()
   try {

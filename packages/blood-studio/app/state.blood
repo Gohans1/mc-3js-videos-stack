@@ -312,7 +312,10 @@ pub fn plan(mut model: app.Model, width: f32, height: f32) {
     model.height = height
     tell_changes(mut model)
     plan_film(mut model, width, height)
-    if model.scope == .Films { return }
+    if model.scope == .Films {
+        if model.films.known { model.scroll = std.num.min(model.scroll, reach_now(model).most) }
+        return
+    }
     let grid = app.grid_in(model, width, height)
     if model.rows.known { model.scroll = grid.scroll }
     let (path, fav, noted) = match model.scope {
@@ -333,6 +336,13 @@ pub fn plan(mut model: app.Model, width: f32, height: f32) {
             limit: app.PAGE
         })
     }
+}
+
+/// How far the open list scrolls, and how much of it the window shows.
+priv fn reach_now(model: app.Model) -> app.Reach {
+    if model.scope == .Films { return app.film_places(model, app.frame_of(model, model.width), model.height).reach }
+    let grid = grid_now(model)
+    app.Reach { most: grid.max_scroll, view_h: grid.view_h }
 }
 
 priv fn grid_now(model: app.Model) -> app.Grid { app.grid_in(model, model.width, model.height) }
@@ -468,14 +478,11 @@ priv fn pick(mut model: app.Model, move scope: app.Scope) {
 
 pub fn update(mut model: app.Model, move msg: app.Msg) {
     match move msg {
-        .Scrolled(dy) => {
-            model.scroll += dy
-            model.scroll = grid_now(model).scroll
-        }
-        .ScrollTo(ratio) => { model.scroll = grid_now(model).max_scroll * std.num.clamp(ratio, 0.0, 1.0) }
+        .Scrolled(dy) => { model.scroll = std.num.clamp(model.scroll + dy, 0.0, reach_now(model).most) }
+        .ScrollTo(ratio) => { model.scroll = reach_now(model).most * std.num.clamp(ratio, 0.0, 1.0) }
         .Pages(count) => {
-            model.scroll += count * grid_now(model).view_h * 0.9
-            model.scroll = grid_now(model).scroll
+            let reach = reach_now(model)
+            model.scroll = std.num.clamp(model.scroll + count * reach.view_h * 0.9, 0.0, reach.most)
         }
         .Pick(scope) => {
             close(mut model)

@@ -285,7 +285,6 @@ priv fn form_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32
     if n.state == .Open && n.kind == .Fix { list.push(Choice { label: "Done", act: .Done { id: id.clone() } }) }
     // What was chosen can be chosen anew.
     if n.state != .Waiting && !n.rounds.is_empty() { list.push(Choice { label: "Options", act: .OpenOptions { id: id.clone() } }) }
-    if n.state == .Fixing { list.push(Choice { label: "Release", act: .Release { id: id.clone() } }) }
     if n.state == .Open && !n.kind.stands() && !n.fixes.is_empty() && s.room.focus != place { list.push(Choice { label: "Add to it", act: .Answer { id: id.clone() } }) }
     if n.state == .Done {
         let next = match n.remember { "film" => "all", "all" => "", _ => "film" }

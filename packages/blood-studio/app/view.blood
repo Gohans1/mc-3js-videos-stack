@@ -112,12 +112,12 @@ pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
                 if frame.side { app.sidebar(s, mut v, look, false) }
                 if !frame.alone {
                     v.col("main", ui.Box { w: .Fill, h: .Fill, style: look.screen }, |mut v| {
-                        if s.scope == .Films { app.film_list(s, mut v, look, frame); return }
+                        if s.scope == .Films { app.film_list(s, mut v, look, frame, height); return }
                         app.head(s, mut v, look, frame)
                         let grid = app.grid_of(s, frame, height)
                         v.stack("results", ui.Box.fill(), |mut v| {
                             app.cards(s, mut v, look, frame, grid)
-                            app.scrollbar(mut v, look, grid)
+                            app.scrollbar(mut v, look, app.Reach { most: grid.max_scroll, view_h: grid.view_h }, grid.scroll)
                             if grid.scroll > 0.0 { v.rect("edge", ui.Box { w: .Fill, h: .Fixed(1.0), style: look.line }) }
                         })
                     })

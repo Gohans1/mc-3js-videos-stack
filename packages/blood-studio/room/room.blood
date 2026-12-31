@@ -386,7 +386,6 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         }
         .Done { id } => { let _ = r.change(id, step_of("done", .Bool(true)), "Note at ${r.moment_of(id)} done") }
         .Reopen { id } => { let _ = r.change(id, step_of("done", .Bool(false)), "Note at ${r.moment_of(id)} moved back to To fix") }
-        .Release { id } => { let _ = r.change(id, step_of("release", .Bool(true)), "Note at ${r.moment_of(id)} moved back to To fix") }
         .Remember { id, scope } => {
             let said = match scope { "all" => "Remember for every film", "film" => "Remember for this film", _ => "No longer marked to remember" }
             let _ = r.change(id, step_of("remember", if scope.is_empty() { .Null } else { .Str(scope.clone()) }), said)

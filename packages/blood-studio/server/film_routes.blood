@@ -90,8 +90,10 @@ priv fn picture_cache(name: str) -> str { if name.contains("_fix") { "private, n
 
 /// `tailscale` is asked every time, for its addresses come and go while the server runs.
 priv fn links(port: u64) -> protocol.Links needs { std.sys.Process } {
-    let phone = (try tailnet.links(port)).ok() ?? []
-    protocol.Links { here: "http://127.0.0.1:$port", phone: phone.get_cloned(0) ?? "" }
+    let here = "http://127.0.0.1:$port"
+    let phone = try { tailnet.links(port)? } catch { tailnet.Refused { why } => return protocol.Links { here, phone_off: why } }
+    let .Some(address) = phone.get_cloned(0) else { return protocol.Links { here, phone_off: "No Tailscale address leads here." } }
+    protocol.Links { here, phone: address, phone_off: tailnet.trouble() }
 }
 
 priv fn at_home(gate: server.Gate, req: http.Request) -> bool { gate.at_home(req.header("host") ?? "", req.header("x-forwarded-for").is_some()) }

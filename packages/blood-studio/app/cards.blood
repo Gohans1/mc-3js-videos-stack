@@ -99,15 +99,22 @@ priv fn card(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, grid: app
     })
 }
 
-pub fn scrollbar(mut v: ui.View<app.Msg>, look: app.Palette, grid: app.Grid) {
-    if grid.max_scroll <= 0.0 { return }
+/// How far a list scrolls, and how much of it is seen at once.
+@derive(Copy)
+pub struct Reach {
+    pub most: f32
+    pub view_h: f32
+}
+
+pub fn scrollbar(mut v: ui.View<app.Msg>, look: app.Palette, reach: app.Reach, scroll: f32) {
+    if reach.most <= 0.0 { return }
     v.row("bar place", ui.Box { w: .Fill, h: .Fill, justify: .End }, |mut v| {
         v.col("bar", ui.Box { w: .Fixed(app.SCROLLBAR_W), h: .Fill, pad: ui.Insets.xy(4.0, 0.0) }, |mut v| {
             v.describe(0u8, "Scroll bar")
             // Before its children, or the grip would be what is dragged and has no name.
             v.on_drag(|ev| .Some(.ScrollTo((ev.y - ev.rect.y) / std.num.max(ev.rect.h, 1.0))))
-            let grip = std.num.max(grid.view_h * grid.view_h / (grid.view_h + grid.max_scroll), 32.0)
-            v.spacer("above", .Fill, .Fixed((grid.view_h - grip) * grid.scroll / grid.max_scroll))
+            let grip = std.num.max(reach.view_h * reach.view_h / (reach.view_h + reach.most), 32.0)
+            v.spacer("above", .Fill, .Fixed((reach.view_h - grip) * scroll / reach.most))
             v.rect("grip", ui.Box { w: .Fill, h: .Fixed(grip), style: look.grip })
         })
     })

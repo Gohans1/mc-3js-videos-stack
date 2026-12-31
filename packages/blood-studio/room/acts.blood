@@ -45,7 +45,6 @@ pub enum Act {
     Delete { id: str }
     Done { id: str }
     Reopen { id: str }
-    Release { id: str }
     /// `film`, `all`, or empty.
     Remember { id: str, scope: str }
     /// Puts the place for words where the answer goes.

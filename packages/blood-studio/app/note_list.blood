@@ -10,8 +10,6 @@ priv fn tabs_of(s: app.Model) -> Vec<app.Choice> {
     for tab in tabs {
         let count = r.count(tab.0)
         let on = r.list.tab == tab.0
-        // Nobody chooses what is empty.
-        if count == 0 && !on && tab.0 != .All { continue }
         out.push(Choice { label: "${tab.1} $count", on, act: .List { list: room.List { tab: tab.0, filter: r.list.filter.clone(), order: r.list.order } } })
     }
     out

@@ -42,6 +42,21 @@ pub fn links_in(status: str, port: u64) -> Vec<str> {
     out
 }
 
+/// Why nobody else in the network reaches this computer, from `tailscale status --json`; empty when they do.
+pub fn trouble_in(status: str) -> str {
+    let all = std.json.Value.parse(status) ?? .Null
+    match js.json.text(all, "BackendState") {
+        "Running" => if js.json.truthy(js.json.get(js.json.get(all, "Self"), "Online")) { "" } else { "Tailscale has no connection." }
+        "Stopped" => "Tailscale is off."
+        "NeedsLogin" => "Tailscale is signed out."
+        "Starting" => "Tailscale is starting."
+        _ => "Tailscale does not answer."
+    }
+}
+
+/// Why nobody else in the network reaches this computer now; empty when they do.
+pub fn trouble() -> str needs { std.sys.Process } { trouble_in(try { said(["status", "--json"])? } catch { Refused { why } => return why }) }
+
 /// The first HTTPS port that serves nothing yet.
 pub fn free_port(status: str) -> Option<u64> {
     let all = std.json.Value.parse(status) ?? .Null
@@ -76,6 +91,13 @@ test "the address of a port comes from the root of its site" {
     assert links_in(status, 5321) == ["https://pc.tail1.ts.net:8443"]
     assert links_in(status, 9000).is_empty() && links_in("{}", 8787).is_empty() && links_in("", 8787).is_empty()
     assert free_port(status) == .Some(8444) && free_port("{}") == .Some(8443)
+}
+
+test "the others reach this computer only while Tailscale runs and is connected" {
+    assert trouble_in(r#"{"BackendState":"Running","Self":{"Online":true}}"#) == ""
+    assert trouble_in(r#"{"BackendState":"Running","Self":{"Online":false}}"#) == "Tailscale has no connection."
+    assert trouble_in(r#"{"BackendState":"Stopped","Self":{"Online":false}}"#) == "Tailscale is off."
+    assert trouble_in("no tailscale") == "Tailscale does not answer."
 }
 
 test "this computer's name has no dot at its end" {

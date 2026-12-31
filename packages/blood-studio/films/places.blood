@@ -7,6 +7,8 @@ namespace films
 const SKIPPED: [str; 3] = ["node_modules", "renders", "vault"]
 /// Folders between an added folder and a film below it. Somebody may add a whole drive.
 const DEEPEST: u64 = 3
+/// At the top of a drive: no film lies there, and more folders than in all the rest.
+const OF_WINDOWS: [str; 5] = ["Windows", "Program Files", "Program Files (x86)", "ProgramData", "$$Recycle.Bin"]
 const MARK_LEN: u64 = 8
 
 @derive(Eq)
@@ -16,6 +18,12 @@ pub struct Place {
 }
 
 priv fn list_of(repo: str) -> str { "$repo/.studio/film-folders.json" }
+
+/// What [[look_in_folders]] found: for each added folder the films below it.
+priv fn found_of(repo: str) -> str { "$repo/.studio/film-folders-found.json" }
+
+/// The path of `path` below `root`, which may be a drive: `C:/`.
+priv fn below(root: str, path: str) -> str { if path.is_empty() { root.clone() } else if root.ends_with("/") { "$root$path" } else { "$root/$path" } }
 
 /// The folders the owner added, films themselves among them.
 pub fn folders(repo: str) -> Vec<str> needs { std.sys.Fs } { (try read_folders(repo)).ok() ?? [] }
@@ -52,25 +60,64 @@ pub fn folder(repo: str, id: str) -> Option<str> needs { std.sys.Fs } {
     }
     let path = rest.replace("~1", "/").replace("~0", "~")
     for name in path.split("/") { if is_hidden(name) { return .None } }
-    if is_film("$root/$path") { .Some("$root/$path") } else { .None }
+    let dir = below(root, path)
+    if is_film(dir) { .Some(dir) } else { .None }
 }
 
-priv fn walk(root: str, path: str, before: str, depth: u64, mut out: Vec<films.Place>) needs { std.sys.Fs } {
-    let dir = if path.is_empty() { root } else { "$root/$path" }
-    // `films/` itself is no film, whatever lies in it.
-    if (!path.is_empty() || !before.is_empty()) && is_film(dir) { out.push(Place { id: "$before${escaped(path)}", dir: dir.clone() }); return }
+/// The films below `root`, as paths from there; an empty one is `root` itself.
+priv fn walk(root: str, path: str, depth: u64, mut out: Vec<str>) needs { std.sys.Fs } {
+    let dir = below(root, path)
+    if is_film(dir) { out.push(path.clone()); return }
+    walk_below(root, path, depth, mut out)
+}
+
+priv fn walk_below(root: str, path: str, depth: u64, mut out: Vec<str>) needs { std.sys.Fs } {
     if depth > DEEPEST { return }
-    for entry in (try std.sys.Fs.list(dir)).ok() ?? [] {
-        if entry.kind is .File || is_hidden(entry.name) { continue }
-        walk(root, if path.is_empty() { entry.name.clone() } else { "$path/${entry.name}" }, before, depth + 1, mut out)
+    let is_drive = path.is_empty() && root.ends_with(":/")
+    for entry in (try std.sys.Fs.list(below(root, path))).ok() ?? [] {
+        if entry.kind is .File || is_hidden(entry.name) || is_drive && OF_WINDOWS.any({ name => name == entry.name }) { continue }
+        walk(root, if path.is_empty() { entry.name.clone() } else { "$path/${entry.name}" }, depth + 1, mut out)
     }
 }
 
-/// Every film there is now. One that two folders lead to counts once.
+priv fn films_below(root: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    walk(root, "", 0, mut out)
+    out
+}
+
+/// Looks through the added folders and keeps what is there for [[places]]. For a whole drive this takes seconds.
+pub fn look_in_folders(repo: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let found: Map<str, Vec<str>> = Map.new()
+    let seen: Set<str> = Set.new()
+    for root in folders(repo) {
+        // A link can lead to the same film by another path.
+        found.insert(root.clone(), [path.clone() for path in films_below(root) if seen.insert(same_text(files.real_of(below(root, path))))])
+    }
+    let text = std.json.encode(found)
+    if (try files.read(found_of(repo))).ok() == .Some(text.clone()) { return }
+    std.sys.Fs.make_dir_all("$repo/.studio")?
+    files.write(found_of(repo), text)?
+}
+
+priv fn text_of(v: std.json.Value) -> str { if v is .Str(text) { text.clone() } else { "" } }
+
+/// Every film there is now; below added folders those that [[look_in_folders]] found last. One that two folders lead to
+/// counts once.
 pub fn places(repo: str) -> Vec<films.Place> needs { std.sys.Fs } {
-    let all: Vec<films.Place> = []
-    walk("$repo/films", "", "", 0, mut all)
-    for root in folders(repo) { walk(root, "", "${mark(root)}~2", 0, mut all) }
+    let own: Vec<str> = []
+    // `films/` itself is no film, whatever lies in it.
+    walk_below("$repo/films", "", 0, mut own)
+    let all = [Place { id: escaped(path), dir: "$repo/films/$path" } for path in own]
+    let found = std.json.Value.parse((try files.read(found_of(repo))).ok() ?? "") ?? std.json.Value.Null
+    for root in folders(repo) {
+        let known = js.json.get(found, root)
+        let paths = if known is .Null { films_below(root) } else { [text_of(path) for path in js.json.list(known)] }
+        for path in paths {
+            let dir = below(root, path)
+            if is_film(dir) { all.push(Place { id: "${mark(root)}~2${escaped(path)}", dir }) }
+        }
+    }
     let seen: Set<str> = Set.new()
     [place.clone() for place in all if seen.insert(std.text.lower(place.dir))]
 }
@@ -105,9 +152,25 @@ pub fn remove_folder(repo: str, path: str) needs { std.sys.Clock, std.sys.Fs, st
     keep_folders(repo, [kept.clone() for kept in read_folders(repo)? if kept != path])?
 }
 
-/// The id of the film in the folder `dir`, when it is in the list.
+/// The id of the film in the folder `dir`, when it lies below `films/` or an added folder.
 pub fn film_at(repo: str, dir: str) -> Option<str> needs { std.sys.Fs } {
-    let own = same_text(files.real_of(dir))
-    for place in places(repo) { if same_text(files.real_of(place.dir)) == own { return .Some(place.id.clone()) } }
+    let real = js.path.posix(files.real_of(dir))
+    if !is_film(real) { return .None }
+    let own = below_root("$repo/films", real) ?? ""
+    if !own.is_empty() { return .Some(escaped(own)) }
+    for root in folders(repo) { if below_root(root, real) is .Some(path) { return .Some("${mark(root)}~2${escaped(path)}") } }
     .None
+}
+
+/// The path from `root` to the film `dir`, when [[walk]] comes there.
+priv fn below_root(root: str, dir: str) -> Option<str> needs { std.sys.Fs } {
+    let top = js.path.posix(files.real_of(root))
+    if same_text(top) == same_text(dir) { return .Some("") }
+    let start = if top.ends_with("/") { top } else { "$top/" }
+    if !same_text(dir).starts_with(same_text(start)) { return .None }
+    let path = dir[start.len()..].clone()
+    let names = path.split("/")
+    if names.len() > DEEPEST + 1 || names.any({ name => is_hidden(name) }) { return .None }
+    for i in 1..names.len() { if is_film(below(top, std.text.join(names[..i].to_vec(), "/"))) { return .None } }
+    .Some(path)
 }

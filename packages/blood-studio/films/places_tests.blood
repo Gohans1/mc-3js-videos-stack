@@ -33,6 +33,16 @@ test "films are found below films/ and below added folders, and an id leads back
         assert refused(repo, "more")? && refused(repo, "$top/nowhere")? && refused(repo, "")?
         let all = places(repo)
         assert all.len() == 7
+        look_in_folders(repo)?
+        assert places(repo) == all
+        film_in("$top/more/later")?
+        // Known at once to whoever stands in it, and in the list after the next look.
+        assert film_at(repo, "$top/more/later").is_some() && places(repo) == all
+        look_in_folders(repo)?
+        assert places(repo).len() == 8
+        std.sys.Fs.remove_tree("$top/more/later")?
+        assert places(repo) == all && film_at(repo, "$top/more/later") is .None
+        assert film_at(repo, "$repo/films/a/b/c/d/deep") is .None && film_at(repo, "$repo/films/one/renders/copy") is .None
         for place in all { assert folder(repo, place.id) == .Some(place.dir) }
         assert film_at(repo, "$top/more/one") != film_at(repo, "$repo/films/one")
         let three = film_at(repo, "$top/more/sub/three") ?? ""

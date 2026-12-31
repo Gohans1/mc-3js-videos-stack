@@ -115,6 +115,8 @@ pub struct Links {
     pub here: str
     /// On the other devices of the person, through Tailscale.
     pub phone: str = ""
+    /// Why the other devices cannot open it now; empty when they can.
+    pub phone_off: str = ""
 }
 
 @derive(std.Json, Eq)

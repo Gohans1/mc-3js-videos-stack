@@ -435,6 +435,7 @@ pub fn Catalog.watches(c: catalog.Catalog) -> Vec<protocol.Watch> needs { std.sy
         let dirs: Vec<str> = []
         for k in 0..c.sets[i].stamps.len() {
             let path: view str = c.sets[i].stamps[k].path
+            if catalog.covered(dirs, path) { continue }
             let is_dir = try { std.sys.Fs.stat(path)?.kind != .File } catch { std.sys.IoError { .. } => false }
             let dir = if is_dir { path.to_owned() } else { catalog.parent_dir(path).to_owned() }
             if !catalog.covered(dirs, dir) && catalog.stamp_of(dir).found { dirs.push(move dir) }
