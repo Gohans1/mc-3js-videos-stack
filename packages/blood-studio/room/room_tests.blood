@@ -231,7 +231,7 @@ priv fn whole(r: room.Room) -> str { "${std.text.join(["${n.id} ${n.state} ${n.t
 test "every step is taken back to what was there before it, with what was written and drawn" {
     let steps: Vec<(str, Vec<room.Act>)> = [
         ("sent", [.SendPicks { id: "c3" }]), ("deleted", [.Delete { id: "c3" }, .DeleteNow])
-        ("reworded", [.Edit { id: "c3" }, .Kind { kind: .Always }, .Save])
+        ("reworded", [.Edit { id: "c3" }, .Kind { kind: .Rule }, .Kind { kind: .Always }, .Save])
     ]
     for step in steps {
         let r = ready()
@@ -339,6 +339,7 @@ test "what must always be so is saved without words, stays off the picture, and 
     let r = ready()
     r.act(.NewNote)
     r.act(.Kind { kind: .Always })
+    r.act(.Kind { kind: .Fix })
     r.act(.Save)
     let _ = r.hear(.Captured { id: r.saving.clone(), frame: "", crop: "", more: [] })
     let sent = std.json.Value.parse((went(taken(mut r)) ?? ("", "")).1) ?? .Null
@@ -350,8 +351,42 @@ test "what must always be so is saved without words, stays off the picture, and 
     assert r.on_stage().any({ one => one.id == id })
     r.act(.Edit { id: id.clone() })
     r.act(.Kind { kind: .Fix })
+    r.act(.Kind { kind: .Always })
     r.act(.Save)
     assert r.count(.Standing) == 0 && r.count(.Open) == 2
+}
+
+test "Fix and Always go together, Rule stands alone, and one is always on" {
+    let w = Writer { mode: .New }
+    let seen: Vec<(notes.Kind, bool)> = []
+    for kind in [notes.Kind.Fix, .Always, .Rule, .Rule, .Always, .Always, .Fix, .Fix] { w.press(kind); seen.push((w.kind, w.keeps)) }
+    assert seen == [(.Fix, false), (.Fix, true), (.Rule, false), (.Rule, false), (.Always, false), (.Always, false), (.Fix, true), (.Always, false)]
+}
+
+test "a note to fix that must stay so is sent as one, and its Always follows new words of it" {
+    let r = ready()
+    r.act(.NewNote)
+    let _ = r.hear(.Wrote { id: "note", text: "softer" })
+    r.act(.Kind { kind: .Always })
+    assert Writer.read(r.writer.kept()) is .Some(back) && back.keeps
+    r.act(.Save)
+    let _ = r.hear(.Captured { id: r.saving.clone(), frame: "", crop: "", more: [] })
+    let note = js.json.get(std.json.Value.parse((went(taken(mut r)) ?? ("", "")).1) ?? .Null, "note")
+    assert !js.json.has(note, "purpose") && js.json.text(js.json.get(note, "always"), "text") == "softer"
+    let i = r.book.notes.find_index({ n => n.always_once_done }) ?? 99
+    let id = r.book.notes[i].id.clone()
+    assert r.count(.Standing) == 0 && r.book.notes[i].state == .Open
+    r.act(.Done { id: id.clone() })
+    r.act(.Edit { id: id.clone() })
+    let _ = r.hear(.Wrote { id: "note", text: "much softer" })
+    r.act(.Save)
+    r.act(.Done { id: id.clone() })
+    let made = r.always_of(id) ?? ""
+    assert r.count(.Standing) == 1 && r.book.notes[r.book.find(made) ?? 99].text == "much softer"
+    // While it is there it is what has to go for this to end.
+    r.act(.Edit { id: id.clone() })
+    r.act(.Kind { kind: .Always })
+    assert r.writer.keeps
 }
 
 test "a slash in a rule asks for nothing" {

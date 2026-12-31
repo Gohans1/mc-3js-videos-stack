@@ -36,7 +36,7 @@ priv struct Lasting { one: Listed, far: f64 }
 
 priv fn seconds(far: f64) -> str { "${js.fixed(far, 1)} s" }
 
-const THIS: str = "from this very note"
+const THIS: str = "from this very note, so it takes the new state when you hand in the fix"
 
 /// Where it came from, for somebody who wants to read what was done then.
 priv fn origin(row: std.json.Value, all: Vec<Listed>, about: Vec<std.json.Value>) -> str {
@@ -44,6 +44,13 @@ priv fn origin(row: std.json.Value, all: Vec<Listed>, about: Vec<std.json.Value>
     if about.any({ other => js.json.text(other, "id") == from.note }) { return THIS }
     let .Some(i) = all.find_index({ one => js.json.text(one.row, "id") == from.note }) else { return "" }
     "from note ${number_of(all[i])}${if from.has_changed(all[i].row) { ", which was worked on again since" } else { "" }}"
+}
+
+/// The note it came from, while the creator has that one open again: what it shows may be what they want changed.
+priv fn reopened(row: std.json.Value, all: Vec<Listed>) -> Option<Listed> {
+    let from = notes.From.read(js.json.get(row, "from")) ?? return .None
+    let source: view Listed = all[all.find_index({ one => js.json.text(one.row, "id") == from.note }) ?? return .None]
+    if notes.state_of(source.row) == .Done { .None } else { .Some(Listed { row: source.row.clone(), n: source.n }) }
 }
 
 /// How far away it is, and where it came from.
@@ -66,16 +73,22 @@ priv fn reminders(dir: str, all: Vec<Listed>, about: Vec<std.json.Value>) -> str
     }
     lasting.sort_by { (a: Lasting, b: Lasting) -> std.Ordering => a.far.cmp(b.far) }
     let close = ""
+    let shifting = ""
     let around: Vec<str> = []
     for l in lasting {
         let row = l.one.row.clone()
         if l.far <= CLOSE {
+            if reopened(row, all) is .Some(source) && !about.any({ other => js.json.text(other, "id") == js.json.text(source.row, "id") }) {
+                shifting.push("Do not protect ${number_of(l.one)} at ${js.json.text(row, "time")} (\"${js.json.text(row, "text")}\") as it is now: note ${number_of(source)}, which it came from, is being fixed again, and it takes the new state then\n")
+                continue
+            }
             let picture = js.json.text(row, "img")
             close.push("  ${number_of(l.one)} at ${js.json.text(row, "time")}, ${place_of(l, all, about)}: \"${js.json.text(row, "text")}\"${if picture.is_empty() { "" } else { " (${in_film(dir, picture)})" }}\n")
         } else if l.far <= AROUND { around.push("${number_of(l.one)} (${seconds(l.far)})") }
     }
     let out = ""
     if !close.is_empty() { out.push("Close by, this must always be so, unless the note says otherwise:\n$close") }
+    out.push(shifting)
     if !around.is_empty() { out.push("${around.len()} more a little further away may matter: ${std.text.join(around, ", ")}. To read one: bun run notes <its number>\n") }
     if !rules.is_empty() { out.push("The creator's rules for this film:\n$rules") }
     if !out.is_empty() { out.push("The note and one of these cannot both hold? Send your way and any others: bun run options ID <list.json> --against <its number>\n") }
@@ -101,7 +114,7 @@ test "a note always hears of what came out of it" {
     let source = std.json.Value.parse("{\"id\":\"src\",\"time\":\"0:01\",\"shot\":1,\"t\":1,\"text\":\"darker\",\"state\":\"open\",\"fixes\":[{\"what\":\"\",\"at\":\"t1\"}]}")?
     let made = std.json.Value.parse("{\"id\":\"made\",\"time\":\"0:40\",\"shot\":9,\"t\":40,\"text\":\"the dark\",\"purpose\":\"always\",\"from\":{\"note\":\"src\",\"fix\":\"t1\"}}")?
     let all: Vec<Listed> = [Listed { row: source.clone(), n: .Some(1) }, Listed { row: made, n: .Some(2) }]
-    assert reminders("C:/film", all, [source.clone()]).contains("#2 at 0:40, from this very note: \"the dark\"")
+    assert reminders("C:/film", all, [source.clone()]).contains("#2 at 0:40, from this very note, so it takes the new state when you hand in the fix: \"the dark\"")
     let near = js.json.set(js.json.set(source, "id", .Str("b")), "t", js.json.of(39.0f64))
-    assert reminders("C:/film", all, [near]).contains("1.0 s away, from note #1, which was worked on again since")
+    assert reminders("C:/film", all, [near]).starts_with("Do not protect #2 at 0:40 (\"the dark\") as it is now: note #1,")
 }

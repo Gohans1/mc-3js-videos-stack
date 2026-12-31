@@ -200,11 +200,14 @@ priv fn show_whole(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64) needs
 }
 
 /// Prints one entry for each note.
-priv fn show_list(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64, all: u64, gone: u64) needs { Work } fails { std.sys.IoError } {
+priv fn show_list(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64, all: Vec<Listed>, gone: u64) needs { Work } fails { std.sys.IoError } {
     let order = [pair.1.clone() for pair in SORTS if pair.0 == w.sort]
     let kept = if gone == 0 { "" } else { " (#N counts the $gone the creator deleted too, so a number never moves to another note)" }
-    std.sys.Stdio.write_out("${p.total} ${if p.total == 1 { "note" } else { "notes" }} of $all$kept, ${order[0]}. Film now: ${films.made_from(dir)}. Detail: bun run notes ID ...\n${p.info()}\n\n")?
-    for one in p.shown { std.sys.Stdio.write_out(entry(one, now))? }
+    std.sys.Stdio.write_out("${p.total} ${if p.total == 1 { "note" } else { "notes" }} of ${all.len()}$kept, ${order[0]}. Film now: ${films.made_from(dir)}. Detail: bun run notes ID ...\n${p.info()}\n\n")?
+    for one in p.shown {
+        std.sys.Stdio.write_out(entry(one, now))?
+        if reopened(one.row, all) is .Some(source) { std.sys.Stdio.write_out("  do not protect this as it is now: note ${number_of(source)}, which it came from, is being fixed again\n")? }
+    }
     std.sys.Stdio.write_out(turns_of(p, argv))?
     let _ = studio.tell(dir, "Reading notes: ${p.shown.len()} of ${p.total} matching")
     let learn = [one.clone() for one in p.shown if notes.is_to_learn(one.row)]
@@ -256,7 +259,7 @@ priv fn list(argv: Vec<str>, before: Option<str>) needs { Work, std.tasks.Tasks,
         return
     }
     if !is_paged || w.given.has("--shot") { show_whole(dir, w, p, argv, now)?; return }
-    show_list(dir, w, p, argv, now, all.len(), [one.id.clone() for one in called if one.is_gone].len())?
+    show_list(dir, w, p, argv, now, all, [one.id.clone() for one in called if one.is_gone].len())?
 }
 
 test "the wait ends with what the creator wrote, gave back or kept, not with a note done another way" {

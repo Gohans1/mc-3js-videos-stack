@@ -394,7 +394,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .Tool { kind } => if kind is .Some(k) { r.draw(k) } else { r.writer.tool = .None }
         .UndoMark => if r.deciding() is .Some(id) { r.change_feedback(id, |mut f| { f.undo() }) } else { let _ = r.writer.undo() }
         .ClearMarks => if r.writer.mode == .New { r.writer.marks = [] }
-        .Kind { kind } => if r.writer.mode == .New || r.writer.mode == .Edit { r.writer.kind = kind }
+        .Kind { kind } => r.press_kind(kind)
         .WantOptions => if r.writer.mode == .New || r.writer.mode == .Edit { r.writer.toggle_options() }
         .Choose => if r.writer.mode == .New || r.deciding().is_some() { r.orders.push(.Choose) }
         .DropPicture { at } => if r.deciding() is .Some(id) {
@@ -448,7 +448,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             if next is .Some(look) { r.decide(look) }
         }
         .SayAlways { id } => r.focus_on("always/$id")
-        .SaveAlways { id } => if r.change(id, step_of("always", r.always_words(id)), "Always like this from now on") { r.drop_words("always/$id") }
+        .SaveAlways { id } => if r.change(id, step_of("always", r.wish_to_keep(r.always_words(id))), "Always like this from now on") { r.drop_words("always/$id") }
         .OpenOptions { id } => {
             r.pause()
             r.looks_for = if r.book.loaded { "" } else { id.clone() }
@@ -569,7 +569,7 @@ pub fn Room.options_of(r: room.Room, id: str) -> room.Look {
     let i = r.book.find(id) ?? return .Nothing
     let round = r.book.notes[i].round() ?? return .Nothing
     let kept = r.feedback_on(id).picked
-    .Options { seen: OptionsView { id: id.clone(), round: round.at, picked: if kept.is_empty() { round.picked.clone() } else { kept } } }
+    .Options { seen: OptionsView { id: id.clone(), round: round.at, picked: if kept.is_empty() { round.picked.clone() } else { kept }, always: r.book.notes[i].always_once_done } }
 }
 
 /// The view of options, while it is that of the note `id`.
@@ -589,12 +589,14 @@ pub fn Room.answer(r: room.Room, view: room.OptionsView) -> Option<room.Answer> 
 }
 
 /// The note that is to say what must stay, as a change takes it.
-priv fn Room.always_words(mut r: room.Room, id: str) -> std.json.Value {
+pub fn Room.wish_to_keep(mut r: room.Room, words: str) -> std.json.Value {
     let out = std.json.object()
     out.push("id", .Str(r.note_id()))
-    out.push("text", .Str((r.words.lookup("always/$id") ?? "").trim().clone()))
+    out.push("text", .Str(words.clone()))
     out.finish()
 }
+
+priv fn Room.always_words(r: room.Room, id: str) -> str { (r.words.lookup("always/$id") ?? "").trim().clone() }
 
 priv fn Room.picks_words(r: room.Room, id: str) -> str { (r.words.lookup("picks/$id") ?? "").trim().clone() }
 
@@ -637,7 +639,7 @@ priv fn Room.answer_options(mut r: room.Room, view: room.OptionsView, picked: Ve
     let holds = view.always && !picked.is_empty()
     let next = r.after_answer(id)
     let against = r.given_up(id, picked)
-    if holds { pick.push("always", r.always_words(id)) }
+    if holds { pick.push("always", r.wish_to_keep(r.always_words(id))) } else if !picked.is_empty() { pick.push("always", .Null) }
     if !r.change_with(id, [step_of("pick", pick.finish())], refs, said) { return }
     r.drop_words(place)
     let _ = r.feedback.remove(id)

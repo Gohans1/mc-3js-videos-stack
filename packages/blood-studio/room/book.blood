@@ -17,7 +17,7 @@ pub struct Book {
 }
 
 /// A note before a step, and the note that step made.
-priv struct Past { was: std.json.Value, made: str = "" }
+priv struct Past { was: std.json.Value, kept: notes.Kept }
 
 priv fn id_of(row: std.json.Value) -> str { js.json.text(row, "id") }
 
@@ -60,19 +60,13 @@ priv fn Book.after(mut b: room.Book, mut rows: Vec<std.json.Value>, parcel: room
     if !undone.is_empty() {
         let past = b.steps.lookup(undone) ?? return
         rows[i] = past.was
-        if !past.made.is_empty() { rows.retain { row => id_of(row) != past.made } }
+        past.kept.undo(mut rows)
         return
     }
     let was = rows[i].clone()
     let .Ok(next) = (try notes.change(rows[i], what, parcel.at)) else { return }
-    let .Some((source, lasting)) = notes.always_from(next, parcel.at) else {
-        rows[i] = next
-        b.steps.insert(parcel.id.clone(), Past { was })
-        return
-    }
-    rows[i] = source
-    b.steps.insert(parcel.id.clone(), Past { was, made: id_of(lasting) })
-    if place_of(rows, id_of(lasting)).is_none() { rows.push(lasting) }
+    rows[i] = next
+    b.steps.insert(parcel.id.clone(), Past { was, kept: notes.keep_outcome(mut rows, i, parcel.at) })
 }
 
 /// Puts the notes together again after anything changed.
@@ -113,6 +107,12 @@ pub fn Book.find(b: room.Book, id: str) -> Option<u64> { b.notes.find_index { n 
 
 /// Whether the note that made a moment what it must be changed since; `.None` when it is gone.
 pub fn Book.source_of(b: room.Book, from: notes.From) -> Option<bool> { .Some(from.has_changed(b.now[b.find(from.note) ?? return .None])) }
+
+/// Whether the note it came from is there and not done.
+pub fn Book.is_open(b: room.Book, from: Option<notes.From>) -> bool {
+    let .Some(source) = from else { return false }
+    b.find(source.note) is .Some(i) && b.notes[i].state != .Done
+}
 
 /// Why a change cannot be made to a note now; empty when it can.
 pub fn Book.refusal(b: room.Book, id: str, what: std.json.Value, at: str) -> str {

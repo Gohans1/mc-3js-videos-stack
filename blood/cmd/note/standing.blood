@@ -24,7 +24,7 @@ priv fn put(dir: str, kind: notes.Kind, t: f64, words: str) -> str needs { Work 
     draft.id.clone()
 }
 
-const ALWAYS_HOW: str = "bun run note always ID [\"what must stay\"] (a note that is done: with its After picture), or bun run note always --t <seconds|mm:ss> \"what must be so\""
+const ALWAYS_HOW: str = "bun run note always ID [\"what must stay\"] (what a note became, or becomes once it is fixed, with its After picture), or bun run note always --t <seconds|mm:ss> \"what must be so\""
 
 priv fn write_standing(dir: str, asked: Asked) needs { Work } fails { args.Halt, std.sys.IoError } {
     let is_rule = asked.words[0] == "rule"
@@ -37,14 +37,18 @@ priv fn write_standing(dir: str, asked: Asked) needs { Work } fails { args.Halt,
         } else if asked.options.lookup("--t") is .Some(text) { put(dir, .Always, second(text)?, words_after(asked, 1))? } else {
             if asked.words.len() < 2 { fail Refused { why: "which one? $ALWAYS_HOW" } }
             let (one, _) = find(dir, asked.words[1])?
-            let id = new_id()
             let always = std.json.object()
-            always.push("id", .Str(id.clone()))
+            always.push("id", .Str(new_id()))
             always.push("text", .Str(words_after(asked, 2)))
             change(dir, one.id, member("always", always.finish()))?
-            id
+            let all = films.rows(dir)?
+            let .Some(k) = notes.kept_of(all, one.id) else {
+                std.sys.Stdio.write_out("#${one.n} ${one.id}: what the fix makes of it stays so, written down when the fix is handed in ($HOW)\n")?
+                return
+            }
+            js.json.text(all[k], "id")
         }
-    } catch { Refused { why } => fail wrong(why) }
+    } catch { Refused { why } => fail wrong(why), _ => ? }
     let (one, row) = find(dir, id) catch { Refused { why } => fail wrong(why) }
     std.sys.Stdio.write_out("${label(one, row)}: ${if is_rule { "a rule of this film now" } else { "stays so from now on" }} ($HOW)\n")?
 }

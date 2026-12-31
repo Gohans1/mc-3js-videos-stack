@@ -126,6 +126,11 @@ test "a fix handed in stores the note that holds on to it too, once" {
         for _ in 0..2 { change(dir, "a", json("{\"always\":{\"id\":\"k\",\"text\":\"the light\"}}"), operation)? }
         let all = rows(dir)?
         assert all.len() == 2 && js.json.text(all[1], "id") == "k" && js.json.text(all[1], "img") == "notes/img/a_fix0.jpg" && !js.json.has(all[0], "always")
+        change(dir, "a", json("{\"again\":\"more\"}"), "")?
+        change(dir, "a", json("{\"claim\":true}"), "")?
+        change(dir, "a", json("{\"fix\":{\"what\":\"lamp higher\",\"afterData\":\"$JPEG\"}}"), "")?
+        let again = rows(dir)?
+        assert again.len() == 2 && js.json.text(again[1], "id") == "k" && js.json.text(again[1], "img") == "notes/img/a_fix1.jpg" && js.json.text(again[1], "text") == "the light"
     }
 }
 

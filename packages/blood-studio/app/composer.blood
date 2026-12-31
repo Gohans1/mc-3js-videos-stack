@@ -22,9 +22,12 @@ priv fn wish_line(wants: u64) -> str {
     if wants == 0 { "The AI sends several pictures and you choose. /10 asks for ten." } else { "The AI sends $wants pictures and you choose." }
 }
 
+/// The same for a note whose outcome must stay.
+priv fn kept_line(wants: Option<u64>) -> str { if wants.is_some() { "You choose from several pictures. Once done, it always stays so." } else { "The AI fixes it. Once done, it always stays so." } }
+
 priv fn kinds_of(r: room.Writer) -> Vec<app.Choice> {
     let all: Vec<(notes.Kind, str)> = [(.Fix, "Fix"), (.Always, "Always"), (.Rule, "Rule")]
-    [Choice { label: pair.1.clone(), on: r.kind == pair.0, act: .Kind { kind: pair.0 } } for pair in all]
+    [Choice { label: pair.1.clone(), on: r.has(pair.0), spaced: true, act: .Kind { kind: pair.0 } } for pair in all]
 }
 
 priv fn composer_parts(s: app.Model, frame: app.FilmFrame) -> Vec<Part> {
@@ -38,7 +41,7 @@ priv fn composer_parts(s: app.Model, frame: app.FilmFrame) -> Vec<Part> {
     if !r.refs.is_empty() { out.push(.Pictures) }
     match r.kind {
         .Always => out.push(.Wish { line: "The AI is reminded when it works close to this moment." })
-        .Fix | .Reference | .Rule => if r.wants() is .Some(n) { out.push(.Wish { line: wish_line(n) }) }
+        .Fix | .Reference | .Rule => if r.keeps { out.push(.Wish { line: kept_line(r.wants()) }) } else if r.wants() is .Some(n) { out.push(.Wish { line: wish_line(n) }) }
     }
     out.push(.Ends)
     out
@@ -112,6 +115,7 @@ priv fn composer_ends(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette) 
     v.row("buttons", ui.Box { h: .Fill, gap: 8.0, align: .Center }, |mut v| {
         maybe_button(mut v, look, "save", label, save_w, icon_size(s), r.mode != .Saving, .Film(.Save))
         v.button_box("cancel", "Cancel", .Fixed(74.0), .Fill, look.quiet, .CloseNote)
+        v.on_key(.Enter, ui.Mods {}, .CloseNote)
         v.spacer("rest", .Fill, .Fill)
         let hint = if r.mode == .Edit { "Replaces the old text" } else if s.room.phone { "" } else { "Enter saves" }
         if !hint.is_empty() { v.text_box("hint", hint, .Fixed(s.fonts.width(hint, app.SMALL) + 2.0), .Fixed(16.0), look.small) }

@@ -34,7 +34,9 @@ const HELP: str = """
                                                 every film: ../../lessons/, nested .md ok), shown on their note
       bun run note restore NOTE_ID              recover a deleted note using its stable ID from bun run notes --deleted
     What must always be so at a moment (always) and in the whole film (rule) is the creator's. Change it only when they ask you to:
-      bun run note always ID ["what must stay"] what a done note became stays so: a note of its own, with the After picture
+      bun run note always ID ["what must stay"] what a done note became stays so: a note of its own, with the After picture.
+                                                On a note still to fix it is both: the fix makes that one by itself when
+                                                it is handed in, and every later fix of the note renews the same one
       bun run note always --t <seconds|mm:ss> "what must be so"
                                                 the same for a moment that has no note (without a picture)
       bun run note rule "what must hold"        a rule for the whole film

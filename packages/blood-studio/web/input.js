@@ -41,7 +41,7 @@ export function bindTouchScroll(surface, send, isDrawnOn) {
     if (!touch.scrolling) {
       if (Math.abs(y - touch.y) < SLOP_PX || Math.abs(y - touch.y) < Math.abs(x - touch.x)) return
       touch.scrolling = true
-      send(EV.cancel)
+      send(EV.blur)
     }
     event.stopPropagation()
     scroll(touch.x, touch.y, y - touch.lastY)

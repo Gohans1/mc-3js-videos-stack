@@ -251,13 +251,13 @@ priv fn with_picks(row: std.json.Value, pick: std.json.Value, at: str) -> std.js
     }
     let words = js.json.text(pick, "text").trim()
     let wants = wanted(pick)
-    if picked.is_empty() && js.json.has(pick, "always") { fail Refused { why: "choose the option that must stay" } }
+    if picked.is_empty() && !(js.json.get(pick, "always") is .Null) { fail Refused { why: "choose the option that must stay" } }
     let adds = ["refs", "drawn"].any({ key => !js.json.list(js.json.get(pick, key)).is_empty() })
     if picked.is_empty() && words.is_empty() && wants.is_none() && !adds { fail Refused { why: "choose an option, or say what you want" } }
     let round = js.json.set(js.json.set(rounds[last], "picked", js.json.array([js.json.of(n) for n in picked])), "answeredAt", .Str(at.clone()))
     rounds[last] = if words.is_empty() { js.json.without(round, ["words"]) } else { js.json.set(round, "words", .Str(words.clone())) }
-    let out = js.json.without(added(js.json.set(row, "rounds", js.json.array(rounds)), "asks", with_pictures(said(choice(options, picked, words), at), pick)), ["always", "wantsOptions"])
-    if js.json.has(pick, "always") { out = with_always(out, js.json.get(pick, "always"))? }
+    let out = js.json.without(added(js.json.set(row, "rounds", js.json.array(rounds)), "asks", with_pictures(said(choice(options, picked, words), at), pick)), ["wantsOptions"])
+    if js.json.has(pick, "always") { out = with_wish(out, js.json.get(pick, "always"))? }
     let is_plain = words.is_empty() && wants.is_none() && !adds
     if is_plain && picked == [1] && Round.read(offered).is_built() {
         let fix = std.json.object()
@@ -270,49 +270,90 @@ priv fn with_picks(row: std.json.Value, pick: std.json.Value, at: str) -> std.js
     turned(out, .Open)
 }
 
-/// What this note is or becomes must always stay so: `{ id, text }` of the note that says so.
+/// What this note is or becomes must always stay so: `{ id, text }` of the note that is to say so. Without words it
+/// keeps those of an earlier wish.
 priv fn with_always(row: std.json.Value, asked: std.json.Value) -> std.json.Value fails { notes.Refused } {
     let id = js.json.text(asked, "id")
     if !is_id(id) { fail Refused { why: "the note that says so needs an id of small letters and digits" } }
+    let words = js.json.text(asked, "text").trim()
+    let before = js.json.get(row, "always")
     let out = std.json.object()
-    out.push("id", .Str(id))
-    out.push("text", .Str(js.json.text(asked, "text").trim()))
+    out.push("id", .Str(if before is .Null { id } else { js.json.text(before, "id") }))
+    out.push("text", .Str(if words.is_empty() { js.json.text(before, "text") } else { words }))
     js.json.set(row, "always", out.finish())
 }
 
-/// Once a note is done whose outcome must always stay so: the note without that wish, and a new one that shows
-/// the moment as it is after the fix. Whoever stores a change stores both.
-pub fn always_from(row: std.json.Value, at: str) -> Option<(std.json.Value, std.json.Value)> {
-    if !js.json.has(row, "always") || state_of(row) != .Done { return .None }
-    let note = Note.read(row) ?? return .None
-    let wish = js.json.get(row, "always")
-    let (t, picture) = if note.proof() is .Some(fix) { (fix.t ?? note.t, fix.after.clone()) } else { (note.t, "") }
-    let text = js.json.text(wish, "text")
+/// The same, or without that wish for `null`.
+priv fn with_wish(row: std.json.Value, asked: std.json.Value) -> std.json.Value fails { notes.Refused } {
+    if asked is .Null { js.json.without(row, ["always"]) } else { with_always(row, asked)? }
+}
+
+/// The Always a step made or renewed: its id, empty for none, and the note it `was`, `Null` for a new one.
+pub struct Kept { pub id: str = "", pub was: std.json.Value = .Null }
+
+/// The place in `rows` of the Always that came out of the note `id`: there is one at most.
+pub fn kept_of(rows: std.Vec<std.json.Value>, id: str) -> Option<u64> {
+    rows.find_index { one => kind_of(one) == .Always && From.read(js.json.get(one, "from")) is .Some(from) && from.note == id }
+}
+
+/// Once `rows[i]` is done and its outcome must always stay so, the Always that says it shows the moment as it is after
+/// the fix: a new one, or the one an earlier fix of the same note made. Whoever stores a change calls this.
+pub fn keep_outcome(mut rows: std.Vec<std.json.Value>, i: u64, at: str) -> notes.Kept {
+    let row = rows[i].clone()
+    if state_of(row) != .Done || kind_of(row) != .Fix { return Kept {} }
+    let note = Note.read(row) ?? return Kept {}
+    let (wish, held) = (js.json.get(row, "always"), kept_of(rows, note.id))
+    let made_by = js.json.get(last_fix(row), "at")
+    if wish is .Null && !(held is .Some(k) && js.json.get(js.json.get(rows[k], "from"), "fix") != made_by) { return Kept {} }
+    let was = if held is .Some(k) { rows[k].clone() } else { std.json.Value.Null }
+    let id = if held.is_some() { js.json.text(was, "id") } else { js.json.text(wish, "id") }
+    rows[i] = js.json.without(row, ["always"])
+    if held.is_none() && rows.any({ one => js.json.text(one, "id") == id }) { return Kept {} }
+
+    let out = was.clone()
+    if held.is_none() {
+        let fresh = std.json.object()
+        fresh.push("id", .Str(id.clone()))
+        fresh.push("at", .Str(at.clone()))
+        fresh.push("purpose", .Str(Kind.Always.name()))
+        fresh.push("done", .Bool(false))
+        out = fresh.finish()
+    }
+    let words = js.json.text(wish, "text")
+    if !words.is_empty() || held.is_none() { out = js.json.set(out, "text", .Str(if words.is_empty() { unsaid(.Always, .None) } else { words })) }
     let from = std.json.object()
     from.push("note", .Str(note.id.clone()))
-    from.push("fix", js.json.get(last_fix(row), "at"))
-    let out = std.json.object()
-    out.push("id", js.json.get(wish, "id"))
-    out.push("at", .Str(at.clone()))
-    out.push("t", js.json.of(t))
-    out.push("time", .Str(ink.stamp(t)))
-    out.push("frame", js.json.of(js.round(t * ink.FPS)))
-    out.push("text", .Str(if text.is_empty() { unsaid(.Always, .None) } else { text }))
-    out.push("purpose", .Str(Kind.Always.name()))
-    out.push("from", from.finish())
-    out.push("done", .Bool(false))
-    if !picture.is_empty() { out.push("img", .Str(picture)) }
-    for key in ["shot", "shotName", "compareVideo"] { if js.json.has(row, key) { out.push(key, js.json.get(row, key)) } }
-    if t == note.t && js.json.has(row, "range") { out.push("range", js.json.get(row, "range")) }
-    let seen = js.json.get(js.json.get(row, "context"), "view")
-    if !(seen is .Null) {
-        let context = std.json.object()
-        context.push("view", seen)
-        out.push("context", context.finish())
+    from.push("fix", made_by)
+    out = js.json.set(out, "from", from.finish())
+    let proof = note.proof()
+    // A note closed without a new picture leaves the moment and the picture an earlier fix gave.
+    if held.is_none() || proof.is_some() {
+        let (t, picture) = if proof is .Some(fix) { (fix.t ?? note.t, fix.after.clone()) } else { (note.t, "") }
+        out = js.json.without(out, ["img", "shot", "shotName", "compareVideo", "range", "context", "version"])
+        out = js.json.set(js.json.set(js.json.set(out, "t", js.json.of(t)), "time", .Str(ink.stamp(t))), "frame", js.json.of(js.round(t * ink.FPS)))
+        if !picture.is_empty() { out = js.json.set(out, "img", .Str(picture)) }
+        for key in ["shot", "shotName", "compareVideo"] { if js.json.has(row, key) { out = js.json.set(out, key, js.json.get(row, key)) } }
+        if t == note.t && js.json.has(row, "range") { out = js.json.set(out, "range", js.json.get(row, "range")) }
+        let seen = js.json.get(js.json.get(row, "context"), "view")
+        if !(seen is .Null) {
+            let context = std.json.object()
+            context.push("view", seen)
+            out = js.json.set(out, "context", context.finish())
+        }
+        let build = js.json.text(last_fix(row), "checkpoint")
+        if !build.is_empty() { out = js.json.set(out, "version", .Str(build)) }
     }
-    let made = js.json.text(last_fix(row), "checkpoint")
-    if !made.is_empty() { out.push("version", .Str(made)) }
-    .Some((js.json.without(row, ["always"]), out.finish()))
+    if held is .Some(k) { rows[k] = out } else { rows.push(out) }
+    Kept { id, was }
+}
+
+/// Takes back what `keep_outcome` did. Words the creator gave that Always since stay.
+pub fn Kept.undo(kept: notes.Kept, mut rows: std.Vec<std.json.Value>) {
+    let i = rows.find_index({ one => js.json.text(one, "id") == kept.id }) ?? return
+    if kept.was is .Null { let _ = rows.try_remove(i); return }
+    let back = kept.was.clone()
+    if js.json.get(rows[i], "edits") != js.json.get(back, "edits") { for key in ["text", "edits"] { back = js.json.set(back, key, js.json.get(rows[i], key)) } }
+    rows[i] = back
 }
 
 /// What a claim, and the names of the requests that changed it, leave as it was.
@@ -373,8 +414,8 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
         "options" => with_options(row, value, at)?
         "pick" => with_picks(row, value, at)?
         "always" => {
-            if reference || state != .Done { fail Refused { why: "only what is done can always stay so" } }
-            with_always(row, value)?
+            if reference { fail Refused { why: "a note on a reference cannot always stay so" } }
+            with_wish(row, value)?
         }
         "wantsOptions" => {
             if value is .Null { return js.json.without(row, ["wantsOptions"]) }
@@ -402,7 +443,7 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
             let .Some(kind) = Kind.named(if value is .Str(name) { name.clone() } else { "" }) else { fail Refused { why: "purpose takes \"feedback\", \"always\" or \"rule\"" } }
             if reference || kind == .Reference { fail Refused { why: "a note on a reference stays one, and no other becomes one" } }
             if kind != .Rule && is_everywhere(row) { fail Refused { why: "this rule has no moment in the film: write a new note where you mean it" } }
-            let out = js.json.without(row, if kind.stands() { ["purpose", "wantsOptions"] } else { ["purpose"] })
+            let out = js.json.without(row, if kind.stands() { ["purpose", "wantsOptions", "always"] } else { ["purpose"] })
             turned(if kind.stands() { js.json.set(out, "purpose", .Str(kind.name())) } else { out }, .Open)
         }
         "remember" => {

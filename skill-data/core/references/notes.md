@@ -69,7 +69,7 @@ Besides notes to fix there are two that stay: `always`, what must be so at one m
 
 Working on the film without a note, read them first: `bun run notes --purpose always` and `bun run notes --purpose rule`. `--state` leaves them out.
 
-An `always` can come out of a note to fix: they press Always on a done note, or choose an option with it, which takes effect when you hand in the fix. It is a note of its own that names the one it came from (`from note`); `bun run notes ID` of that one tells what was done. Claiming that one again tells you of it, however far away.
+An `always` can come out of a note to fix: they press Always on a done note, choose an option with it, or write a note with both Fix and Always on. The last two take effect when you hand in the fix: nothing else to do. It is a note of its own that names the one it came from (`from note`); `bun run notes ID` of that one tells what was done. When the creator has that one fixed again, the same `always` takes the new state; until then claims and lists say not to protect the old one.
 
 Both are the creator's. Write, change or delete them only when they ask you to: `bun run note always`, `rule`, `edit` and `delete` (`bun run note --help`). A rule has words only.
 
@@ -77,7 +77,7 @@ Both are the creator's. Write, change or delete them only when they ask you to: 
 
 `bun run studio --detach` opens Blood Studio, one server for every film, on the computer and through Tailscale on the phone. It prints the links of this film; its list of films has both links for each, films that wait for the creator first. Give the creator the link of the film you work on.
 
-There they tap the picture or press Note, write, draw and add pictures. The Options button, or `/` in the words (`/10` for ten), asks for options. Fix, Always and Rule over the words say what the note is for; Always needs no words, and Rule has words only. A done card has Always too. Choosing shows the options beside the film before, as a grid and one at a time; a click picks, a right click shows an option large, a drag on the large picture draws. One button sends: with nothing chosen it keeps option 1. Every press that sends or deletes can be taken back from the message in the bottom left corner.
+There they tap the picture or press Note, write, draw and add pictures. The Options button, or `/` in the words (`/10` for ten), asks for options. Fix, Always and Rule over the words say what the note is for; Fix and Always can both be on (fixed first, then it stays so), Always needs no words, and Rule stands alone and has words only. A done card has Always too. Choosing shows the options beside the film before, as a grid and one at a time; a click picks, a right click shows an option large, a drag on the large picture draws. One button sends: with nothing chosen it keeps option 1. Every press that sends or deletes can be taken back from the message in the bottom left corner.
 
 In the full Studio, click the video in Compare to pin feedback at that frame. Its form also has topics, a rating (1–10), a reference direction (More like ref or Less like ref) and Key action; a note can contain text, selected fields, or both. Use Key action to mark the moment the voice script should emphasize and name the action when it needs context. It shows that a note has options, and they are chosen in Blood Studio.
 

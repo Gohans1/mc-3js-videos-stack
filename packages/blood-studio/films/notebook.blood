@@ -178,7 +178,7 @@ priv fn keep_picture(dir: str, name: str, url: str) -> std.json.Value needs { st
 }
 
 /// What only later steps write; a new note has none of it.
-const LATER: [str; 18] = ["always", "from", "crop", "strip", "frames", "refs", "fixes", "edits", "done", "state", "claimedAt", "asks", "_appliedOperations", "approved", "remember", "learned", "rounds", "img"]
+const LATER: [str; 17] = ["from", "crop", "strip", "frames", "refs", "fixes", "edits", "done", "state", "claimedAt", "asks", "_appliedOperations", "approved", "remember", "learned", "rounds", "img"]
 
 /// Adds a note with its pictures. One that is there already, or was deleted, stays as it is.
 pub fn add(dir: str, arrived: notes.Arrived) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
@@ -213,14 +213,14 @@ pub fn add(dir: str, arrived: notes.Arrived) needs { std.sys.Clock, std.sys.Fs, 
 /// So many of the creator's last steps can be taken back.
 const STEPS_KEPT: u64 = 60
 
-/// A step the creator made: the note `was` and is `then`, and the note that says what must stay, where the step made one.
-priv struct Past { operation: str, was: std.json.Value, then: std.json.Value, made: str }
+/// A step the creator made: the note `was` and is `then`, and what became of the Always that came out of it.
+priv struct Past { operation: str, was: std.json.Value, then: std.json.Value, kept: notes.Kept }
 
 /// Beside the notes and not in them: nobody must read what was taken back as something to do.
 priv fn steps_file(dir: str) -> str { "$dir/.studio/note-steps.jsonl" }
 
 priv fn steps(dir: str) -> Vec<Past> needs { std.sys.Fs } fails { std.sys.IoError } {
-    [Past { operation: js.json.text(row, "operation"), was: js.json.get(row, "was"), then: js.json.get(row, "then"), made: js.json.text(row, "made") } for row in [row_of(line) for line in lines(steps_file(dir))?] if !(row is .Null)]
+    [Past { operation: js.json.text(row, "operation"), was: js.json.get(row, "was"), then: js.json.get(row, "then"), kept: notes.Kept { id: js.json.text(row, "made"), was: js.json.get(row, "madeOf") } } for row in [row_of(line) for line in lines(steps_file(dir))?] if !(row is .Null)]
 }
 
 priv fn write_steps(dir: str, all: Vec<Past>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
@@ -230,7 +230,8 @@ priv fn write_steps(dir: str, all: Vec<Past>) needs { std.sys.Clock, std.sys.Fs,
         row.push("operation", .Str(past.operation.clone()))
         row.push("was", past.was)
         row.push("then", past.then)
-        if !past.made.is_empty() { row.push("made", .Str(past.made.clone())) }
+        if !past.kept.id.is_empty() { row.push("made", .Str(past.kept.id.clone())) }
+        if !(past.kept.was is .Null) { row.push("madeOf", past.kept.was) }
         text.push(js.stringify(row.finish(), 0) ?? "")
         text.push("\n")
     }
@@ -245,8 +246,9 @@ priv fn take_back(dir: str, all: Vec<std.json.Value>, i: u64, undone: str, opera
     let later = [k for k in at..held.len() if id_of(held[k].was) == id]
     if !notes.is_untouched(all[i], held[later[later.len() - 1]].then) { fail Trouble.Refused { why: "the AI has already answered this. Say on the note what you want instead" } }
     let row = js.json.set(notes.taken_back(all[i], held[at].was, now_iso()), DONE_BEFORE, js.json.get(all[i], DONE_BEFORE))
-    let made = [held[k].made.clone() for k in later if !held[k].made.is_empty()]
-    let next = [if k == i { with_operation(row, operation) } else { all[k].clone() } for k in 0..all.len() if !made.contains(id_of(all[k]))]
+    let next = all.clone()
+    next[i] = with_operation(row, operation)
+    for j in 0..later.len() { held[later[later.len() - 1 - j]].kept.undo(mut next) }
     write_rows(dir, next)?
     write_steps(dir, [held[k].clone() for k in 0..held.len() if !later.contains(k)])?
 }
@@ -373,15 +375,11 @@ pub fn change(dir: str, id: str, asked: std.json.Value, operation: str) needs { 
         for one in pictures { let _ = keep_picture(dir, one.0, one.1)? }
         if js.json.has(asked, "pick") || js.json.has(asked, "again") { row = with_drawings(dir, row)? }
         all[i] = with_operation(with_proof(dir, row, js.json.get(asked, "fix"))?, operation)
-        let made = ""
-        if notes.always_from(all[i], now_iso()) is .Some(pair) {
-            all[i] = pair.0
-            if !all.any({ one => id_of(one) == id_of(pair.1) }) { made = id_of(pair.1); all.push(pair.1) }
-        }
+        let kept = notes.keep_outcome(mut all, i, now_iso())
         // What the AI does on the command line has no name of its own and is not the creator's to take back.
         if !operation.is_empty() {
             let past = steps(dir)?
-            past.push(Past { operation: operation.clone(), was, then: all[i].clone(), made })
+            past.push(Past { operation: operation.clone(), was, then: all[i].clone(), kept })
             write_steps(dir, past)?
         }
         write_rows(dir, all)?

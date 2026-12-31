@@ -170,6 +170,8 @@ priv fn maybe_button(mut v: ui.View<app.Msg>, look: app.Palette, key: str, label
 pub struct Choice {
     label: str
     on: bool = false
+    /// Space presses it where the keys stand on it, before the room plays the video with that key.
+    spaced: bool = false
     act: room.Act
 }
 
@@ -214,6 +216,7 @@ priv fn choices(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, key: s
                     let c: view app.Choice = list[i]
                     v.row_ix(i, ui.Box { w: .Fixed(std.num.min(widths[i], wide)), h: .Fixed(h), align: .Center, gap: 5.0, pad: insets(9.0, 0.0, 9.0, 0.0), style: if c.on { look.chip_on } else { look.chip } }, |mut v| {
                         v.on_click(.Film(c.act.clone()))
+                        if c.spaced { v.on_key(.Space, ui.Mods {}, .Film(c.act.clone())) }
                         v.describe(ui.SELECTABLE | if c.on { ui.SELECTED } else { 0u8 }, c.label)
                         v.text_box("label", c.label, .Fill, .Fixed(16.0), if c.on { look.small_ink } else { look.small_soft })
                     })

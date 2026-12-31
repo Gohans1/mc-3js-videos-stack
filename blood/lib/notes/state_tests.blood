@@ -207,14 +207,17 @@ test "a camera that makes no sense is left out of a fix" {
 
 /// The note that says what came out of `row` must stay, and `row` after that.
 priv fn parted(row: std.json.Value) -> (std.json.Value, std.json.Value) {
-    match always_from(row, "t9") { .Some(pair) => (pair.0.clone(), pair.1.clone()), .None => { assert false; (row.clone(), .Null) } }
+    let rows: Vec<std.json.Value> = [row.clone()]
+    let kept = keep_outcome(mut rows, 0, "t9")
+    assert rows.len() == 2 && !kept.id.is_empty()
+    (rows[0].clone(), rows[1].clone())
 }
 
 test "a note that is done stays as it is while a new one holds on to how the fix shows it" {
     let row = json("{\"id\":\"a\",\"text\":\"darker\",\"t\":3,\"time\":\"0:03\",\"shot\":2,\"range\":[3,4],\"img\":\"notes/img/a.jpg\"}")
-    assert why(row, "{\"always\":{\"id\":\"k\"}}", "t1").contains("only what is done")
     let done = fixed(row, "{\"fix\":{\"what\":\"lamp down\",\"after\":\"notes/img/a_fix0.webp\",\"t\":5}}", "t1")
-    assert always_from(done, "t2") is .None
+    let alone: Vec<std.json.Value> = [done.clone()]
+    assert keep_outcome(mut alone, 0, "t2").id.is_empty() && alone.len() == 1
     let (source, lasting) = parted(after(done, "{\"always\":{\"id\":\"k\",\"text\":\" the dark \"}}", "t2"))
     assert js.stringify(source, 0)? == js.stringify(done, 0)?
     let .Some(n) = Note.read(lasting) else { assert false; return }
@@ -225,12 +228,29 @@ test "a note that is done stays as it is while a new one holds on to how the fix
     assert from.has_changed(after(source, "{\"fix\":{\"amend\":true,\"what\":\"lower\"}}", "t3"))
 }
 
+test "a note to fix that must stay so makes one Always, which follows every later fix until that is taken back" {
+    let rows: Vec<std.json.Value> = [json("{\"id\":\"a\",\"text\":\"darker\",\"t\":3,\"time\":\"0:03\",\"shot\":2,\"always\":{\"id\":\"k\",\"text\":\"darker\"}}")]
+    assert keep_outcome(mut rows, 0, "t0").id.is_empty() && rows.len() == 1
+    rows[0] = fixed(rows[0], "{\"fix\":{\"after\":\"notes/img/a_fix0.jpg\"}}", "t1")
+    assert keep_outcome(mut rows, 0, "t1").was is .Null
+    assert rows.len() == 2 && js.json.text(rows[1], "text") == "darker"
+    rows[0] = after(rows[0], "{\"again\":\"darker still\"}", "t2")
+    assert keep_outcome(mut rows, 0, "t2").id.is_empty()
+    let was = js.stringify(rows[1], 0)?
+    rows[0] = fixed(rows[0], "{\"fix\":{\"after\":\"notes/img/a_fix1.jpg\",\"t\":4}}", "t3")
+    let kept = keep_outcome(mut rows, 0, "t3")
+    let .Some(n) = Note.read(rows[1]) else { assert false; return }
+    assert rows.len() == 2 && n.id == "k" && n.t == 4.0 && n.frame == "notes/img/a_fix1.jpg" && n.from == .Some(From { note: "a", fix: "t3" })
+    kept.undo(mut rows)
+    assert js.stringify(rows[1], 0)? == was
+}
+
 test "a choice that must stay waits for the AI to finish, and another choice drops it" {
     let sent = after(json("{\"id\":\"a\",\"text\":\"darker\",\"t\":3,\"time\":\"0:03\",\"shot\":2}"), OPTIONS, "t1")
     assert why(sent, "{\"pick\":{\"round\":\"t1\",\"picked\":[],\"always\":{\"id\":\"k\"}}}", "t2").contains("choose the option")
     let n = after(sent, "{\"pick\":{\"round\":\"t1\",\"picked\":[2],\"always\":{\"id\":\"k\"}}}", "t2")
-    assert state_of(n) == .Open && always_from(n, "t2") is .None
-    assert !js.json.has(after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[1,2]}}", "t3"), "always")
+    assert state_of(n) == .Open && js.json.has(n, "always")
+    assert !js.json.has(after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[1,2],\"always\":null}}", "t3"), "always")
     let (_, lasting) = parted(fixed(n, "{\"fix\":{\"after\":\"notes/img/a_fix0.jpg\"}}", "t4"))
     assert js.json.text(lasting, "img") == "notes/img/a_fix0.jpg" && js.json.text(lasting, "text") == "Always like this"
     // The first option is in the film already.

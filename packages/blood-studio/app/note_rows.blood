@@ -182,7 +182,7 @@ priv fn history(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, prior: Ve
 priv fn number_of(s: app.Model, id: str) -> str { if s.room.book.numbers.lookup(id) is .Some(k) { "#$k" } else { "a note" } }
 
 /// The notes that say what came out of a note must stay.
-priv fn always_out_of(s: app.Model, id: str) -> Vec<str> { [n.id.clone() for n in s.room.book.notes if n.from is .Some(from) && from.note == id] }
+priv fn always_out_of(s: app.Model, id: str) -> Vec<str> { if s.room.always_of(id) is .Some(made) { [made] } else { [] } }
 
 /// How a note hangs together with others.
 priv fn link_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, against: Vec<str>, w: f32) {
@@ -196,7 +196,7 @@ priv fn link_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, agains
         } else { steps.push(small_line(s, "From a note that was deleted", w)) }
     }
     if !list.is_empty() { steps.push(Step { h: button_h(s), piece: .Links { list } }) }
-    if changed { steps.push(small_line(s, "That note was worked on again since", w)) }
+    if changed { steps.push(small_line(s, if s.room.book.is_open(n.from) { "That note is being fixed again: this follows its next fix" } else { "That note was worked on again since" }, w)) }
 }
 
 /// `Collides with Always #31: “the hallway stays dark”`
