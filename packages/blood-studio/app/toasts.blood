@@ -1,0 +1,135 @@
+/// What was just done and can be taken back, and what went wrong: in the bottom left corner, the newest lowest. And the
+/// question before a note goes.
+namespace app
+
+/// So many are in sight; the older ones come back as the newer ones go.
+const MOST_TOASTS: u64 = 3
+const TOAST_GAP: f32 = 8.0
+const TOAST_W: f32 = 440.0
+
+priv struct ToastButton { key: str, label: str, act: app.Msg }
+
+priv struct Toast {
+    id: u64
+    title: Vec<str>
+    detail: Vec<str>
+    bad: bool
+    buttons: Vec<ToastButton>
+    /// The buttons stand under the words, not beside them.
+    under: bool
+    h: f32
+}
+
+priv fn toast_button_w(s: app.Model, b: ToastButton) -> f32 { s.fonts.width(b.label, app.BODY) + 24.0 }
+
+/// The newest, from old to new, each `w` points wide.
+priv fn toasts_in(s: app.Model, w: f32) -> Vec<Toast> {
+    let all: view Vec<room.Notice> = s.room.notices
+    let line: f32 = if s.room.phone { TOUCH } else { 30.0 }
+    let out: Vec<Toast> = []
+    for i in all.len() - std.num.min(all.len(), MOST_TOASTS)..all.len() {
+        let n: view room.Notice = all[i]
+        let buttons: Vec<ToastButton> = []
+        if n.undo.is_some() { buttons.push(ToastButton { key: "undo", label: "Undo", act: .Film(.TakeBack { notice: n.id }) }) }
+        if !n.about.is_empty() {
+            buttons.push(ToastButton { key: "edit", label: "Edit", act: .Film(.Rethink { id: n.about.clone(), gone: false }) })
+            buttons.push(ToastButton { key: "delete", label: "Delete", act: .Film(.Rethink { id: n.about.clone(), gone: true }) })
+        }
+        if n.tone == .Bad && !n.detail.is_empty() { buttons.push(ToastButton { key: "copy", label: "Copy", act: .Copy { of: "notice", text: n.detail.clone() } }) }
+        let taken: f32 = 0.0
+        for b in buttons { taken += toast_button_w(s, b) + 4.0 }
+        let under = buttons.len() > 1
+        let wide = w - 24.0 - line - (if under { 0.0 } else { taken })
+        let (title, detail) = (s.fonts.wrapped(n.title, wide, app.STRONG, 3), s.fonts.wrapped(n.detail, wide, app.BODY, 6))
+        let words = std.num.max((title.len() + detail.len()).to_f32() * 19.0 + 18.0, line + 8.0)
+        out.push(Toast { id: n.id, title, detail, bad: n.tone == .Bad, buttons, under, h: words + (if under { line + 6.0 } else { 0.0 }) })
+    }
+    out
+}
+
+/// How high they stand over what ends below them; 0 without any.
+pub fn toasts_h(s: app.Model, w: f32) -> f32 {
+    let sum: f32 = 0.0
+    for t in toasts_in(s, w) { sum += t.h + TOAST_GAP }
+    sum
+}
+
+pub fn toast_w(width: f32) -> f32 { std.num.min(width - TOAST_GAP * 2.0, TOAST_W) }
+
+priv fn toast_buttons(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, t: Toast, h: f32) {
+    for b in t.buttons { v.button_box(b.key, b.label, .Fixed(toast_button_w(s, b)), .Fixed(h), look.button, b.act.clone()) }
+}
+
+/// The toasts over `bottom`, `w` points wide from `x`.
+priv fn toasts(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, x: f32, bottom: f32, w: f32) {
+    let line: f32 = if s.room.phone { TOUCH } else { 30.0 }
+    let y = bottom - app.toasts_h(s, w)
+    for t in toasts_in(s, w) {
+        put_at(mut v, "notice ${t.id}", rect(x, y, w, t.h), look.toast_solid, |mut v| {
+            v.col("whole", ui.Box { h: .Fill, pad: insets(14.0, 0.0, 4.0, 0.0) }, |mut v| {
+                v.row("inside", ui.Box { h: .Fill, align: .Center, gap: 4.0 }, |mut v| {
+                    v.col("words", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| {
+                        text_lines(mut v, "title", t.title, if t.bad { look.warning_body } else { look.strong })
+                        text_lines(mut v, "detail", t.detail, look.soft)
+                    })
+                    if !t.under { toast_buttons(s, mut v, look, t, line) }
+                    sign_button(mut v, "close", .Close, "Close", line, look.quiet, own.soft, .Film(.CloseNotice { notice: t.id }))
+                })
+                if t.under { v.row("buttons", ui.Box { h: .Fixed(line + 6.0), gap: 4.0 }, |mut v| { toast_buttons(s, mut v, look, t, line) }) }
+            })
+        })
+        y += t.h + TOAST_GAP
+    }
+}
+
+/// `2 pictures and 3 options go with it.`; empty when it has neither.
+priv fn goes_along(n: notes.Note) -> str {
+    let options: u64 = 0
+    for r in n.rounds { options += r.options.len() }
+    let refs = n.refs.len()
+    let parts: Vec<str> = []
+    if refs > 0 { parts.push(if refs == 1 { "1 reference picture" } else { "$refs reference pictures" }) }
+    if options > 0 { parts.push(if options == 1 { "1 option from the AI" } else { "$options options from the AI" }) }
+    if parts.is_empty() { return "" }
+    "${std.text.join(parts, " and ")} ${if refs + options == 1 { "goes" } else { "go" }} with it."
+}
+
+/// The answer that changes nothing has the keyboard.
+pub fn keep_note_id() -> ui.Id { ui.key("root").child("film").child("over").child("deleting").child("ask").child("box").child("whole").child("acts").child("cancel") }
+
+/// Asks before a note goes, over everything else.
+priv fn delete_dialog(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
+    let .Some(id) = s.room.deleting else { return }
+    let .Some(i) = s.room.book.find(id) else { return }
+    let n: view notes.Note = s.room.book.notes[i]
+    let w = std.num.min(width - 32.0, 420.0)
+    let inner = w - 40.0
+    let button: f32 = if s.room.phone { TOUCH } else { 36.0 }
+    let kind = match n.kind { .Rule => "rule", .Always => "Always note", _ => "note" }
+    let title = "Delete $kind${if s.room.book.numbers.lookup(id) is .Some(k) { " #$k" } else { "" }}?"
+    let said: Vec<str> = if n.text.trim().is_empty() { [] } else { s.fonts.wrapped("“${one_line(n.text)}”", inner, app.BODY, 2) }
+    let along = goes_along(n)
+    let what = "You can still undo it right after."
+    if !along.is_empty() { what = "$along $what" }
+    if n.state == .Fixing { what = "The AI is working on it now. $what" }
+    let goes = s.fonts.wrapped(what, inner, app.BODY, 4)
+    let h = 20.0 + 26.0 + (said.len() + goes.len()).to_f32() * 19.0 + (if said.is_empty() { 0.0 } else { 8.0 }) + 18.0 + button + 20.0
+    v.stack("deleting", ui.Box { w: .Fill, h: .Fill, style: own.scrim }, |mut v| {
+        outside(mut v, .Film(.KeepNote))
+        put_at(mut v, "ask", rect((width - w) / 2.0, std.num.max((height - h) / 2.0, 12.0), w, h), own.sheet, |mut v| {
+            v.describe_dialog()
+            v.key(.Escape, ui.Mods {}, .Film(.KeepNote))
+            v.col("whole", ui.Box { h: .Fill, pad: ui.Insets.all(20.0) }, |mut v| {
+                v.row("title", ui.Box { h: .Fixed(26.0) }, |mut v| { v.text_box("text", title, .Fill, .Fixed(20.0), look.name) })
+                text_lines(mut v, "said", said, look.body)
+                if !said.is_empty() { v.spacer("under said", .Fill, .Fixed(8.0)) }
+                text_lines(mut v, "goes", goes, look.soft)
+                v.spacer("rest", .Fill, .Fill)
+                v.row("acts", ui.Box { h: .Fixed(button), gap: 8.0, justify: .End }, |mut v| {
+                    v.button_box("cancel", "Cancel", .Fixed(s.fonts.width("Cancel", app.BODY) + 32.0), .Fill, look.button, .Film(.KeepNote))
+                    v.button_box("delete", "Delete $kind", .Fixed(s.fonts.width("Delete $kind", app.BODY) + 32.0), .Fill, look.danger, .Film(.DeleteNow))
+                })
+            })
+        })
+    })
+}

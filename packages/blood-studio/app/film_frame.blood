@@ -27,6 +27,9 @@ priv fn fitted_in(r: ui.Rect, w: f64, h: f64) -> ui.Rect {
     rect(r.x + std.f32.round((r.w - pw) / 2.0), r.y + std.f32.round((r.h - ph) / 2.0), pw, ph)
 }
 
+/// On a phone the note being written lies over the lower part of the screen.
+pub fn writes_below(s: app.Model, wide: bool) -> bool { !wide && s.room.writer.mode != .Closed }
+
 pub fn film_frame(s: app.Model, width: f32, height: f32) -> app.FilmFrame {
     let top = app.banner_h(s, width)
     let wide = width >= WIDE_W
@@ -38,7 +41,7 @@ pub fn film_frame(s: app.Model, width: f32, height: f32) -> app.FilmFrame {
         let x = notes_w + SPLIT_W
         let stage = rect(x, top + bar_h, width - x, height - top - bar_h - scrub_h)
         return app.FilmFrame {
-            wide, notes: rect(0.0, top, notes_w, height - top), bar: rect(x, top, width - x, bar_h), stage
+            wide, notes: rect(0.0, top, notes_w, height - top - app.toasts_h(s, app.toast_w(notes_w))), bar: rect(x, top, width - x, bar_h), stage
             picture: fitted_in(rect(stage.x + STAGE_PAD, stage.y + STAGE_PAD, stage.w - STAGE_PAD * 2.0, stage.h - STAGE_PAD * 2.0), w, h), scrub: rect(x, height - scrub_h, width - x, scrub_h)
         }
     }
@@ -47,8 +50,9 @@ pub fn film_frame(s: app.Model, width: f32, height: f32) -> app.FilmFrame {
     let stage_h = if shows { std.f32.round(std.num.max(all * 0.42, 120.0)) } else { all }
     let stage = rect(0.0, top + bar_h, width, stage_h)
     let below = stage.y + stage.h + scrub_h
+    let taken = if app.writes_below(s, wide) { 0.0 } else { app.toasts_h(s, app.toast_w(width)) }
     app.FilmFrame {
-        wide, notes: if shows { rect(0.0, below, width, height - below) } else { rect(0.0, height, 0.0, 0.0) }, bar: rect(0.0, top, width, bar_h), stage
+        wide, notes: if shows { rect(0.0, below, width, std.num.max(height - below - taken, 0.0)) } else { rect(0.0, height, 0.0, 0.0) }, bar: rect(0.0, top, width, bar_h), stage
         picture: fitted_in(stage, w, h), scrub: rect(0.0, stage.y + stage.h, width, scrub_h)
     }
 }

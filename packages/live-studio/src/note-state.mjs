@@ -33,12 +33,15 @@ export const wholeNote = (n) =>
 const to = (n, state) => {
   n.state = state;
   n.done = state === "check" || state === "done";
+  delete n.tookBackAt;
   if (state !== "fixing") delete n.claimedAt;
 };
 const referenceFixIssue =
   "this reference cue guides matching the source and cannot be marked fixed";
 const STANDS = "this says what must always be so: there is nothing to fix, only to keep in mind";
 const WAITS = "this note waits for the creator: it is yours again when they answered";
+const TOOK_BACK =
+  "the creator took back what you work from: read this note again (bun run notes ID)";
 const REPAIR_STEPS = ["claim", "fix", "done", "options", "pick", "wantsOptions"];
 
 export const fixIssue = (n, fix) => {
@@ -51,6 +54,7 @@ export const fixIssue = (n, fix) => {
       return "only a fix you handed in, of a note that is done, can be amended";
     return;
   }
+  if (n.tookBackAt) return TOOK_BACK;
   if (fix?.ask && !fix.what?.trim?.()) return "a question needs words";
   if (state === "done")
     return "this note is done: it is yours again when the creator reopens it (bun run note edit ID changes the fix you handed in)";
@@ -135,6 +139,7 @@ const OPTION_WORDS = ["name", "picture", "why", "make", "did"];
 
 const sendOptions = (n, sent, at) => {
   if (n.purpose === "reference") return referenceFixIssue;
+  if (n.tookBackAt) return TOOK_BACK;
   if (noteState(n) === "done")
     return "this note is done: it is yours again when the creator reopens it";
   const against = sent?.against ?? [];
@@ -157,9 +162,8 @@ const sendOptions = (n, sent, at) => {
     }
     options.push(option);
   }
-  const fewest = wantedOptions(n) === undefined ? 1 : FEWEST_OPTIONS;
-  if (options.length < fewest || options.length > MOST_OPTIONS)
-    return `this note takes ${fewest} to ${MOST_OPTIONS} options at a time, got ${options.length}`;
+  if (!options.length || options.length > MOST_OPTIONS)
+    return `a note takes 1 to ${MOST_OPTIONS} options at a time, got ${options.length}`;
   n.rounds = [
     ...(n.rounds ?? []),
     {
@@ -199,7 +203,8 @@ const pickOptions = (n, pick, at) => {
   )
     return `a choice is the number of an option, from 1 to ${count}, once`;
   const words = pick.text?.trim() ?? "";
-  if (!picked.length && !words && pick.wantsOptions === undefined)
+  const adds = Boolean(pick.refs?.length || pick.drawn?.length);
+  if (!picked.length && !words && pick.wantsOptions === undefined && !adds)
     return "choose an option, or say what you want";
   const { words: _before, ...rest } = round;
   n.rounds = [
@@ -208,7 +213,8 @@ const pickOptions = (n, pick, at) => {
   ];
   const names = picked.map((k) => `${k} (${round.options[k - 1].name})`).join(", ");
   const said = names ? `Picked ${names}` : "None of these";
-  const answer = { text: words ? `${said}: ${words}` : `${said}.`, at };
+  const alone = names ? `${said}.` : "No option picked: see what they drew or added.";
+  const answer = { text: words ? `${said}: ${words}` : alone, at };
   n.asks = [...(n.asks ?? []), withPictures(answer, pick)];
   if (pick.wantsOptions === undefined) delete n.wantsOptions;
   else n.wantsOptions = pick.wantsOptions;

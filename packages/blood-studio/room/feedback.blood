@@ -10,6 +10,8 @@ pub struct Feedback {
     pub refs: Vec<str> = []
     /// The picture that was drawn on last comes last.
     pub drawn: Vec<notes.Drawn> = []
+    /// The picture of every stroke, the newest last.
+    pub strokes: Vec<u64> = []
 }
 
 pub fn Feedback.has_pictures(f: room.Feedback) -> bool { !f.refs.is_empty() || !f.drawn.is_empty() }
@@ -25,10 +27,10 @@ pub fn Feedback.put(mut f: room.Feedback, drawn: notes.Drawn) {
     if drawn.pin.is_some() || !drawn.marks.is_empty() { f.drawn.push(drawn.clone()) }
 }
 
-/// Takes back the newest stroke, then the pin.
+/// Takes back the newest stroke, then the pins.
 pub fn Feedback.undo(mut f: room.Feedback) {
     if f.drawn.is_empty() { return }
-    let last = f.drawn[f.drawn.len() - 1].clone()
+    let last = f.on(f.strokes.pop() ?? f.drawn[f.drawn.len() - 1].on)
     if last.marks.is_empty() { last.pin = .None } else { last.marks.truncate(last.marks.len() - 1) }
     f.put(last)
 }
@@ -39,13 +41,18 @@ pub fn Feedback.json(f: room.Feedback) -> std.json.Value {
     out.push("picked", js.json.of(f.picked))
     out.push("refs", js.json.of(f.refs))
     out.push("drawn", js.json.array([d.json() for d in f.drawn]))
+    out.push("strokes", js.json.of(f.strokes))
     out.finish()
 }
 
+priv fn numbers(v: std.json.Value) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for one in js.json.list(v) { if one is .Number(x) { out.push(std.num.parse_u64(x.text) ?? 0) } }
+    out
+}
+
 pub fn Feedback.read(v: std.json.Value) -> room.Feedback {
-    let picked: Vec<u64> = []
-    for one in js.json.list(js.json.get(v, "picked")) { if one is .Number(x) { picked.push(std.num.parse_u64(x.text) ?? 0) } }
-    Feedback { round: js.json.text(v, "round"), picked, refs: js.json.strs(js.json.get(v, "refs")), drawn: [notes.Drawn.read(one) for one in js.json.list(js.json.get(v, "drawn"))] }
+    Feedback { round: js.json.text(v, "round"), picked: numbers(js.json.get(v, "picked")), strokes: numbers(js.json.get(v, "strokes")), refs: js.json.strs(js.json.get(v, "refs")), drawn: [notes.Drawn.read(one) for one in js.json.list(js.json.get(v, "drawn"))] }
 }
 
 /// What was added so far for what the AI sent last on the note `id`.
@@ -95,7 +102,7 @@ pub fn Room.draw_on(mut r: room.Room, on: u64, hand: room.Hand, touch: ink.Touch
     if on > 0 && did != .Nothing { r.change_options(|mut view| { view.at = on }) }
     match did {
         .Nothing | .Began | .Drew => {}
-        .Marked { marks } => { was.marks = marks.clone(); r.change_feedback(id, |mut f| { f.put(was) }) }
+        .Marked { marks } => { was.marks = marks.clone(); r.change_feedback(id, |mut f| { f.put(was); f.strokes.push(on) }) }
         .Pinned { at, .. } => { was.pin = .Some(at); r.change_feedback(id, |mut f| { f.put(was) }) }
     }
 }

@@ -42,7 +42,10 @@ pub enum Act {
     Back
 
     Edit { id: str }
+    /// Asks whether the note is to go. `DeleteNow` does it.
     Delete { id: str }
+    DeleteNow
+    KeepNote
     Done { id: str }
     Reopen { id: str }
     /// `film`, `all`, or empty.
@@ -81,7 +84,7 @@ pub enum Act {
     DrawOn { on: u64, hand: room.Hand, touch: ink.Touch, width: f64, height: f64 }
     /// The note before or after the one that is decided, of those that wait.
     NextWaiting { forward: bool }
-    /// They chose against the note `id`, which must always hold: takes it away, or opens it to say it anew.
+    /// They chose against the note `id`, which must always hold: asks to take it away, or opens it to say it anew.
     Rethink { id: str, gone: bool }
 
     /// Shows the moment `t` of a note on its own video.

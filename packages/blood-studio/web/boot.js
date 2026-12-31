@@ -1,7 +1,7 @@
 import { start } from './host.js'
 import { createPortals, place } from './portals.js'
 import { openDrafts, watchServer } from './alive.js'
-import { bindTouchScroll, bindShortcuts } from './input.js'
+import { bindTouchScroll, bindRightClick, bindShortcuts } from './input.js'
 
 const RETRY_MS = 2000
 const REJECTED = 0
@@ -298,7 +298,8 @@ addEventListener('pointerdown', () => usesPointer(true), { capture: true })
 addEventListener('keydown', () => usesPointer(false), { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
 bindTouchScroll(surface, app.send, (x, y) => room?.isStage(x, y) ?? false)
-bindShortcuts(surface, app.send, () => byPointer && location.hash.startsWith('#/film/'))
+bindRightClick(surface, app.send, (x, y) => room?.isPicture(x, y) ?? false)
+bindShortcuts(surface, app.send, () => location.hash.startsWith('#/film/'), () => byPointer)
 function route() {
   let path = ''
   try {

@@ -32,9 +32,10 @@ pub struct Room {
     ready: Vec<u32> = []
     /// Where the place for words is now: `note`, `answer/<id>`, `picks/<id>` or `always/<id>`.
     pub focus: str = ""
+    /// What was done and can be taken back, and what went wrong; the newest last.
     pub notices: Vec<room.Notice> = []
-    /// Said for a moment.
-    pub pill: str = ""
+    /// The note somebody is asked about before it goes.
+    pub deleting: Option<str> = .None
     /// The program that keeps the notes takes them now; else they wait in `post`.
     connected: bool = false
     pub colors: ink.Colors = ink.Colors { draft: "#ce5d97", saved: "#4385be", shade: "rgba(16,15,15,0.82)", words: "#fffcf0", here: "#fffcf0", hollow: "#100f0f" }
@@ -60,7 +61,6 @@ pub struct Room {
     kept: Map<str, str> = Map.new()
     told: room.Told = room.Told {}
     now: i64 = 0
-    pill_until: i64 = 0
     zone_ms: i64 = 0
     made: u64 = 0
 }
@@ -91,17 +91,37 @@ pub struct Notice {
 
 pub enum Undo {
     Draft { writer: room.Writer }
-    Words { id: str, text: str }
+    /// The step sent as `request`, and all later ones of that note.
+    Step { id: str, request: str, had: room.Answering }
+    /// A note that was not there before.
+    Added { id: str, writer: room.Writer }
+    /// The choice as it was, before anything was sent.
+    Choice { seen: room.OptionsView }
     /// `note` is empty for the note being written.
     Picture { note: str, at: u64, url: str }
-    Deleted { id: str }
+    Deleted { id: str, had: room.Answering }
+}
+
+/// What somebody had ready for a note before they sent it.
+pub struct Answering {
+    /// By their places.
+    words: Vec<(str, str)> = []
+    feedback: Option<room.Feedback> = .None
+    seen: Option<room.OptionsView> = .None
+}
+
+/// The note it changes; empty where none was sent.
+priv fn Undo.note(u: room.Undo) -> str {
+    match u { .Step { id, .. } | .Added { id, .. } | .Deleted { id, .. } => id.clone(), .Draft { .. } | .Picture { .. } | .Choice { .. } => "" }
 }
 
 /// Two moments nearer than this are one frame.
 const FRAME: f64 = 1.0 / 60.0
-const PILL_MS: i64 = 2200
 const NOTICE_MS: i64 = 8000
-const MOST_NOTICES: u64 = 2
+/// Time to read it, to think, and to reach the button.
+const UNDO_MS: i64 = 15000
+/// Of those with nothing to take back; the others all stay their time.
+const MOST_WARNINGS: u64 = 2
 /// A finger that drew an option this many points aside wants the next one.
 const SWIPE: f64 = 50.0
 /// A picture of the video that takes longer than this does not come; `web/video-stage.js` gives up before.
@@ -148,19 +168,12 @@ pub fn Room.note_id(mut r: room.Room) -> str {
     notes.id_at(n)
 }
 
-priv fn Room.say(mut r: room.Room, text: str) {
-    r.pill = text.clone()
-    r.pill_until = r.now + PILL_MS
-}
-
 priv fn Room.tell(mut r: room.Room, title: str, detail: str, tone: room.Tone, move undo: Option<room.Undo>, stays: bool) {
     r.made += 1
-    r.notices.push(Notice { id: r.made, title: title.clone(), detail: detail.clone(), tone, undo, until: if stays { 0 } else { r.now + NOTICE_MS } })
-    // What holds words nobody has any more is not pushed out.
-    while r.notices.len() > MOST_NOTICES {
-        let i = r.notices.find_index { n => n.until > 0 } ?? break
-        let _ = r.notices.try_remove(i)
-    }
+    let long = if undo.is_some() { UNDO_MS } else { NOTICE_MS }
+    r.notices.push(Notice { id: r.made, title: title.clone(), detail: detail.clone(), tone, undo, until: if stays { 0 } else { r.now + long } })
+    let warnings = [n.id for n in r.notices if n.until > 0 && n.undo.is_none()]
+    if warnings.len() > MOST_WARNINGS { r.notices.retain { n => n.id != warnings[0] } }
 }
 
 pub fn Room.warn(mut r: room.Room, title: str, detail: str) { r.tell(title, detail, .Warning, .None, false) }
@@ -217,6 +230,7 @@ pub fn Room.leave(mut r: room.Room) {
     r.list = List {}
     r.look = .Nothing
     r.looks_for = ""
+    r.deleting = .None
     r.open = Set.new()
     r.words = Map.new()
     r.feedback = Map.new()
@@ -233,6 +247,7 @@ pub fn Room.read(mut r: room.Room) {
 
 pub fn Room.renew(mut r: room.Room) {
     r.book.renew(r.id, r.post)
+    if r.deleting is .Some(id) && r.book.find(id).is_none() { r.deleting = .None }
     r.drop_old_feedback()
     r.follow_options()
     r.name_pictures()
@@ -244,23 +259,42 @@ pub fn Room.send(mut r: room.Room, parcel: room.Parcel) {
     r.post.push_on(r.now, r.connected, mut r.orders)
 }
 
-pub fn Room.post_change(mut r: room.Room, id: str, what: std.json.Value) { r.post_with(id, what, []) }
+pub fn Room.post_change(mut r: room.Room, id: str, what: std.json.Value) { let _ = r.post_with(id, what, []) }
 
-priv fn Room.post_with(mut r: room.Room, id: str, what: std.json.Value, refs: Vec<str>) {
-    let parcel = Parcel { id: r.post.name(), film: r.id.clone(), note: id.clone(), what: std.json.encode(what), at: r.now_iso(), refs: refs.clone() }
-    r.send(parcel)
+/// Answers the name of the request.
+priv fn Room.post_with(mut r: room.Room, id: str, what: std.json.Value, refs: Vec<str>) -> str {
+    let name = r.post.name()
+    r.send(Parcel { id: name.clone(), film: r.id.clone(), note: id.clone(), what: std.json.encode(what), at: r.now_iso(), refs: refs.clone() })
+    name
 }
 
-/// Changes a note here and on the server; `said` once it is done. False when it cannot be.
-pub fn Room.change(mut r: room.Room, id: str, what: std.json.Value, said: str) -> bool { r.change_with(id, what, [], said) }
+/// Changes a note here and on the server, and offers to take that back in the words of `said`. False when it cannot be.
+pub fn Room.change(mut r: room.Room, id: str, what: std.json.Value, said: str) -> bool { r.change_with(id, [what.clone()], [], said) }
 
-/// The same with pictures the server stores along with it.
-priv fn Room.change_with(mut r: room.Room, id: str, what: std.json.Value, refs: Vec<str>, said: str) -> bool {
-    let why = r.book.refusal(id, what, r.now_iso())
-    if !why.is_empty() { r.warn(why, ""); return false }
-    r.post_with(id, what, refs)
-    if !said.is_empty() { r.say(said) }
+/// The same in several steps, which are taken back as one, with pictures the server stores along with them.
+pub fn Room.change_with(mut r: room.Room, id: str, steps: Vec<std.json.Value>, refs: Vec<str>, said: str) -> bool {
+    let had = r.answering(id)
+    let request = ""
+    for what in steps {
+        let why = r.book.refusal(id, what, r.now_iso())
+        if !why.is_empty() { r.warn(why, ""); return false }
+        let name = r.post_with(id, what, refs)
+        if request.is_empty() { request = name }
+    }
+    r.offer(said, .Step { id: id.clone(), request, had })
     true
+}
+
+priv fn Room.answering(r: room.Room, id: str) -> room.Answering {
+    let places = ["answer/$id", "picks/$id", "always/$id"]
+    Answering { words: [(place.clone(), r.words.lookup(place) ?? "") for place in places if r.words.contains(place)], feedback: r.feedback.lookup(id), seen: r.seen_of(id) }
+}
+
+/// Puts back what somebody had ready for the note `id`, and the view they had it in.
+priv fn Room.give_back(mut r: room.Room, id: str, had: room.Answering) {
+    for pair in had.words { if !r.words.contains(pair.0) { r.words.insert(pair.0.clone(), pair.1.clone()) } }
+    if had.feedback is .Some(f) { r.feedback.insert(id.clone(), f.clone()) }
+    if had.seen is .Some(view) { r.decide(.Options { seen: OptionsView { before: false, held_at: .None, pulled: 0.0, ..view.clone() } }) }
 }
 
 priv fn step_of(key: str, value: std.json.Value) -> std.json.Value {
@@ -269,7 +303,6 @@ priv fn step_of(key: str, value: std.json.Value) -> std.json.Value {
     out.finish()
 }
 
-/// When in the film a note is, for a message.
 /// How a message names a note.
 priv fn title_of(kind: notes.Kind, t: f64) -> str { if kind == .Rule { "Rule" } else { "Note at ${ink.stamp(t)}" } }
 
@@ -374,15 +407,26 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             r.offer("Reference picture removed", .Picture { note: "", at, url })
         }
         .Save => r.save()
-        .Close => if r.focus.starts_with("picks/") || r.focus.starts_with("always/") || r.focus.starts_with("answer/") && r.look is .Options { .. } { r.focus = "" } else if r.look is .Options { seen } && seen.draws { r.act(.DrawOptions { on: false, tool: .None }) } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
-        .Back => if !r.writer.undo() { let _ = r.go_back() }
+        .Close => if r.deleting.is_some() { r.deleting = .None } else if r.focus.starts_with("picks/") || r.focus.starts_with("always/") || r.focus.starts_with("answer/") && r.look is .Options { .. } { r.focus = "" } else if r.look is .Options { seen } && seen.draws { r.act(.DrawOptions { on: false, tool: .None }) } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
+        .Back => if !r.writer.undo() {
+            // While something is written or drawn, one press too many must not reach beyond it.
+            let newest: u64 = 0
+            if r.writer.mode == .Closed { for n in r.notices { if n.undo.is_some() { newest = n.id } } }
+            if newest > 0 { r.take_back(newest) } else { let _ = r.go_back() }
+        }
 
         .Edit { id } => r.edit(id)
-        .Delete { id } => {
-            let title = if r.book.find(id) is .Some(i) { title_of(r.book.notes[i].kind, r.book.notes[i].t) } else { "Note" }
+        .Delete { id } => if r.book.find(id).is_some() { r.deleting = .Some(id.clone()) }
+        .KeepNote => { r.deleting = .None }
+        .DeleteNow => {
+            let .Some(id) = std.mem.replace(mut r.deleting, .None) else { return }
+            let i = r.book.find(id) ?? return
+            let title = title_of(r.book.notes[i].kind, r.book.notes[i].t)
+            let had = r.answering(id)
             r.post_change(id, step_of("remove", .Bool(true)))
             if r.writer.mode == .Edit && r.writer.id == id { r.writer = Writer {} }
-            r.offer("$title deleted", .Deleted { id: id.clone() })
+            r.notices.retain { n => n.about != id }
+            r.offer("$title deleted", .Deleted { id, had })
         }
         .Done { id } => { let _ = r.change(id, step_of("done", .Bool(true)), "Note at ${r.moment_of(id)} done") }
         .Reopen { id } => { let _ = r.change(id, step_of("done", .Bool(false)), "Note at ${r.moment_of(id)} moved back to To fix") }
@@ -398,7 +442,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             let again = std.json.object()
             again.push("text", .Str(words))
             let refs = r.with_feedback(id, mut again)
-            if !r.change_with(id, step_of("again", again.finish()), refs, "Sent to AI: note at ${r.moment_of(id)}") { return }
+            if !r.change_with(id, [step_of("again", again.finish())], refs, "Answer sent to the AI: note at ${r.moment_of(id)}") { return }
             r.drop_words("answer/$id")
             let _ = r.feedback.remove(id)
             if next is .Some(look) { r.decide(look) }
@@ -414,13 +458,17 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .LookClose { option } => { r.focus = ""; r.change_options(|mut view| { view.at = option; view.large = true }) }
         .Enlarge { on } => { r.focus = ""; r.change_options(|mut view| { view.large = on }) }
         .ShowBefore { on } => r.change_options(|mut view| { view.before = on })
-        .PickOption { option } => r.change_options(|mut view| { view.at = option; if view.picked.contains(option) { view.picked.retain { n => n != option } } else { view.picked.push(option); view.picked.sort() } })
-        .PickAlways { option } => r.change_options(|mut view| {
-            view.at = option
-            view.always = true
-            view.large = false
-            if !view.picked.contains(option) { view.picked.push(option); view.picked.sort() }
-        })
+        .PickOption { option } => r.change_options(|mut view| { if view.picked.contains(option) { view.picked.retain { n => n != option } } else { view.picked.push(option); view.picked.sort() } })
+        .PickAlways { option } => if r.look is .Options { seen: before } {
+            let seen = before.clone()
+            r.change_options(|mut view| {
+                view.at = option
+                view.always = true
+                view.large = false
+                if !view.picked.contains(option) { view.picked.push(option); view.picked.sort() }
+            })
+            r.offer("Picked $option + Always, not sent yet", .Choice { seen })
+        }
         .WithAlways { on } => {
             r.change_options(|mut view| { view.always = on })
             // On a phone the keyboard would cover the options.
@@ -439,7 +487,8 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .SendPicks { id } => {
             let view = r.seen_of(id) ?? if r.options_of(id) is .Options { seen } { seen.clone() } else { return }
             let answer = r.answer(view) ?? return
-            r.answer_options(view, answer.picked, if answer.ends { "Option 1 stays: done" } else if answer.picked.is_empty() { "Sent to AI: note at ${r.moment_of(id)}" } else { "Sent to AI: ${std.text.join(["$n" for n in answer.picked], ", ")}" })
+            let said = if answer.ends { "Option 1 kept, note done" } else if answer.picked.is_empty() { "Answer sent to the AI: note at ${r.moment_of(id)}" } else { "Sent ${std.text.join(["$n" for n in answer.picked], ", ")} to the AI" }
+            r.answer_options(view, answer.picked, if view.always && !answer.picked.is_empty() { "$said, + Always" } else { said })
         }
         .DrawOptions { on, tool } => {
             let _ = r.pen.cancel()
@@ -452,8 +501,8 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
 
         .NextWaiting { forward } => if r.look is .Options { seen } && r.beside(seen.id, forward) is .Some(id) { r.decide(r.options_of(id)) }
         .Rethink { id, gone } => {
-            r.notices.retain { n => n.about != id }
             if gone { r.act(.Delete { id: id.clone() }); return }
+            r.notices.retain { n => n.about != id }
             r.look = .Nothing
             r.edit(id)
         }
@@ -528,15 +577,15 @@ priv fn Room.seen_of(r: room.Room, id: str) -> Option<room.OptionsView> {
     if r.look is .Options { seen } && seen.id == id { .Some(seen.clone()) } else { .None }
 }
 
-/// What sending the choice in `view` says. With nothing chosen, words say what they want; without those too it is the
-/// first option, where the film holds that one.
+/// What sending the choice in `view` says. With nothing chosen, words, pictures and drawings say what they want; without
+/// those too it is the first option, which is the pick of the AI. The note ends where the film holds that one already.
 pub fn Room.answer(r: room.Room, view: room.OptionsView) -> Option<room.Answer> {
     let round = r.book.notes[r.book.find(view.id) ?? return .None].round() ?? return .None
-    let built = round.is_built()
-    let is_plain = r.picks_words(view.id).is_empty()
-    if view.picked.is_empty() && !is_plain { return .Some(Answer { picked: [], ends: false }) }
-    let ends = built && is_plain && !r.feedback_on(view.id).has_pictures() && (view.picked.is_empty() || view.picked == [1])
-    if ends { .Some(Answer { picked: [1], ends }) } else if view.picked.is_empty() { .None } else { .Some(Answer { picked: view.picked.clone(), ends }) }
+    if round.options.is_empty() { return .None }
+    let is_plain = r.picks_words(view.id).is_empty() && !r.feedback_on(view.id).has_pictures()
+    let picked: Vec<u64> = if view.picked.is_empty() && is_plain { [1] } else { view.picked.clone() }
+    let ends = round.is_built() && is_plain && picked == [1]
+    .Some(Answer { picked, ends })
 }
 
 /// The note that is to say what must stay, as a change takes it.
@@ -589,7 +638,7 @@ priv fn Room.answer_options(mut r: room.Room, view: room.OptionsView, picked: Ve
     let next = r.after_answer(id)
     let against = r.given_up(id, picked)
     if holds { pick.push("always", r.always_words(id)) }
-    if !r.change_with(id, step_of("pick", pick.finish()), refs, said) { return }
+    if !r.change_with(id, [step_of("pick", pick.finish())], refs, said) { return }
     r.drop_words(place)
     let _ = r.feedback.remove(id)
     if holds { r.drop_words("always/$id") }
@@ -626,10 +675,28 @@ priv fn Room.take_back(mut r: room.Room, notice: u64) {
     let i = r.notices.find_index { n => n.id == notice } ?? return
     let undo = std.mem.replace(mut r.notices[i].undo, .None) ?? return
     r.notices.retain { n => n.id != notice }
+    let id = undo.note()
+    if !id.is_empty() {
+        if undo is .Step { .. } && r.book.find(id).is_none() { r.post_change(id, step_of("restore", .Bool(true))) }
+        // What was done to that note later goes with it.
+        r.notices.retain { n => n.id < notice || !(n.undo is .Some(later) && later.note() == id) }
+    }
     match move undo {
         .Draft { writer } => r.take_up(writer)
-        .Words { id, text } => { let _ = r.change(id, step_of("text", .Str(text.clone())), "") }
-        .Deleted { id } => r.post_change(id, step_of("restore", .Bool(true)))
+        .Step { id, request, had } => {
+            r.post_change(id, step_of("undo", .Str(request)))
+            if r.asked(id) is .Some(round) { r.notices.retain { n => n.about.is_empty() || !round.against.contains(n.about) } }
+            r.give_back(id, had)
+        }
+        .Added { id, writer } => {
+            r.post_change(id, step_of("remove", .Bool(true)))
+            r.take_up(writer)
+        }
+        .Choice { seen } => if r.seen_of(seen.id) is .Some(now) && now.round == seen.round { r.change_options(|mut view| { view = seen.clone() }) }
+        .Deleted { id, had } => {
+            r.post_change(id, step_of("restore", .Bool(true)))
+            r.give_back(id, had)
+        }
         .Picture { note, at, url } => if !note.is_empty() {
             r.change_feedback(note, |mut f| { if f.refs.len() < MOST_PICTURES { f.refs.insert(std.num.min(at, f.refs.len()), url.clone()) ?? () } })
         } else if r.writer.mode == .New && r.writer.refs.len() < MOST_PICTURES { r.writer.refs.insert(std.num.min(at, r.writer.refs.len()), url.clone()) ?? () }
@@ -685,7 +752,7 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
         .Refused { id, status, why } => {
             if r.post.refused(id, status, mut r.orders) is .Some(parcel) {
                 let words = parcel.words()
-                let title = if parcel.note.is_empty() { if status == 413 { "Note was too large to upload." } else { "Couldn’t save note." } } else { "Note update wasn’t sent." }
+                let title = if js.json.has(parcel.value(), "undo") { "This could not be taken back." } else if parcel.note.is_empty() { if status == 413 { "Note was too large to upload." } else { "Couldn’t save note." } } else { "Note update wasn’t sent." }
                 let detail = if words.is_empty() { why.clone() } else { "$words\n\n$why" }
                 r.tell(if words.is_empty() { title } else { "$title Copy your text before closing." }, detail, .Bad, .None, !words.is_empty())
                 if parcel.film == r.id {
@@ -730,9 +797,7 @@ priv fn Room.pressed(mut r: room.Room, id: str, key: str) {
     if key == "Escape" { r.act(.Close) } else if id == "note" { r.act(.Save) } else if id.starts_with("answer/") { r.act(.SendAnswer { id: id[7..].clone() }) } else if id.starts_with("picks/") || id.starts_with("always/") {
         let note = id[(id.find("/") ?? 0) + 1..].clone()
         if id.starts_with("always/") && r.seen_of(note).is_none() { r.act(.SaveAlways { id: note }); return }
-        // An empty line sends only what was chosen: it never keeps the first option by itself.
-        let view = r.seen_of(note) ?? return
-        if !view.picked.is_empty() || !r.picks_words(view.id).is_empty() { r.act(.SendPicks { id: view.id.clone() }) }
+        if r.seen_of(note).is_some() { r.act(.SendPicks { id: note }) }
     }
 }
 
@@ -746,7 +811,6 @@ pub fn Room.tick(mut r: room.Room, wall: i64, connected: bool) -> bool {
     let before = r.post.state()
     r.post.push_on(now, connected, mut r.orders)
     if r.writer.mode == .Saving && now - r.saving_since > CAPTURE_MS { r.captured(r.saving.clone(), "", "", []); changed = true }
-    if !r.pill.is_empty() && now >= r.pill_until { r.pill = ""; changed = true }
     let shown = r.notices.len()
     r.notices.retain { n => n.until == 0 || now < n.until }
     if changed { r.settle() }

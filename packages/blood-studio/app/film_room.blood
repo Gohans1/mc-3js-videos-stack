@@ -95,52 +95,10 @@ priv fn card_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
     })
 }
 
-/// What was just done, for a moment.
-priv fn pill(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, stage: ui.Rect) -> f32 {
-    if s.room.pill.is_empty() { return 0.0 }
-    let text = s.fonts.fitted(s.room.pill, stage.w - 60.0, app.BODY)
-    let w = s.fonts.width(text, app.BODY) + 28.0
-    put_at(mut v, "pill", rect(stage.x + (stage.w - w) / 2.0, stage.y + 8.0, w, 32.0), look.toast, |mut v| {
-        v.row("inside", ui.Box { h: .Fill, align: .Center }, |mut v| { v.text_box("text", text, .Fill, .Fixed(18.0), own.center) })
-    })
-    40.0
-}
-
-/// What can be taken back, and what went wrong.
-priv fn notices(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, stage: ui.Rect, from: f32) {
-    let y = stage.y + 8.0 + from
-    let w = std.num.min(stage.w - 16.0, 440.0)
-    for n in s.room.notices {
-        let undo: f32 = if n.undo.is_some() { 60.0 } else { 0.0 }
-        let copy: f32 = if n.tone == .Bad && !n.detail.is_empty() { 60.0 } else { 0.0 }
-        let rethink: f32 = if n.about.is_empty() { 0.0 } else { 122.0 }
-        let wide = w - 60.0 - undo - copy - rethink
-        let title = s.fonts.wrapped(n.title, wide, app.STRONG, 3)
-        let detail = s.fonts.wrapped(n.detail, wide, app.BODY, 6)
-        let h = (title.len() + detail.len()).to_f32() * 19.0 + 20.0
-        put_at(mut v, "notice ${n.id}", rect(stage.x + (stage.w - w) / 2.0, y, w, h), look.toast_solid, |mut v| {
-            v.row("inside", ui.Box { h: .Fill, align: .Center, gap: 4.0, pad: insets(14.0, 0.0, 6.0, 0.0) }, |mut v| {
-                v.col("words", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| {
-                    text_lines(mut v, "title", title, if n.tone == .Bad { look.warning_body } else { look.strong })
-                    text_lines(mut v, "detail", detail, look.soft)
-                })
-                if undo > 0.0 { v.button_box("undo", "Undo", .Fixed(56.0), .Fixed(28.0), look.quiet, .Film(.TakeBack { notice: n.id })) }
-                if rethink > 0.0 {
-                    v.button_box("edit", "Edit", .Fixed(52.0), .Fixed(28.0), look.button, .Film(.Rethink { id: n.about.clone(), gone: false }))
-                    v.button_box("delete", "Delete", .Fixed(62.0), .Fixed(28.0), look.button, .Film(.Rethink { id: n.about.clone(), gone: true }))
-                }
-                if copy > 0.0 { v.button_box("copy", "Copy", .Fixed(56.0), .Fixed(28.0), look.quiet, .Copy { of: "notice", text: n.detail.clone() }) }
-                sign_button(mut v, "close", .Close, "Close", 28.0, look.quiet, own.soft, .Film(.CloseNotice { notice: n.id }))
-            })
-        })
-        y += h + 8.0
-    }
-}
-
 /// Between the notes and the video: drags the one wider and the other narrower.
 priv fn splitter(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, frame: app.FilmFrame) {
     let now = s.room.settings.notes_w
-    put_at(mut v, "split", rect(frame.notes.w, frame.notes.y, SPLIT_W, frame.notes.h), own.clear, |mut v| {
+    put_at(mut v, "split", rect(frame.notes.w, frame.notes.y, SPLIT_W, frame.scrub.y + frame.scrub.h - frame.notes.y), own.clear, |mut v| {
         v.row("line place", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.rect("line", ui.Box { w: .Fixed(3.0), h: .Fill, style: own.split }) })
         v.on_drag(|ev| if ev.kind == .Move { .Some(.Film(.NotesWidth { width: ev.x.to_f64() })) } else { .None })
         v.on_key(.Left, ui.Mods {}, .Film(.NotesWidth { width: now - 20.0 }))
@@ -153,14 +111,14 @@ pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width
     let own = app.room_look(s, mut v)
     let frame = app.film_frame(s, width, height)
     let choosing = app.is_choosing(s)
-    if !choosing { film_keys(s, mut v) }
+    let asks = s.room.deleting.is_some()
+    if !choosing && !asks { film_keys(s, mut v) }
     v.stack("film", ui.Box.fill(), |mut v| {
         if choosing {
             app.options_view(s, mut v, look, own, width, height)
             v.stack("over", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
-                let area = rect(0.0, app.banner_h(s, width) + OPTIONS_HEAD, width, height)
-                let taken = pill(s, mut v, look, own, area)
-                notices(s, mut v, look, own, area, taken)
+                toasts(s, mut v, look, own, TOAST_GAP, app.options_foot_y(s, width, height), app.toast_w(width))
+                delete_dialog(s, mut v, look, own, width, height)
             })
             return
         }
@@ -175,8 +133,10 @@ pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width
             app.film_menu(s, mut v, look, own, frame, width, height)
             pictures_over(s, mut v, look, own, width, height)
             card_over(s, mut v, look, own, width, height)
-            let taken = pill(s, mut v, look, own, frame.stage)
-            notices(s, mut v, look, own, frame.stage, taken)
+            let w = app.toast_w(if frame.wide { frame.notes.w } else { width })
+            let over_scrub = frame.notes.w == 0.0
+            toasts(s, mut v, look, own, TOAST_GAP, if app.writes_below(s, frame.wide) { frame.stage.y + TOAST_GAP + app.toasts_h(s, w) } else if over_scrub { frame.scrub.y } else { height }, w)
+            delete_dialog(s, mut v, look, own, width, height)
         })
     })
 }

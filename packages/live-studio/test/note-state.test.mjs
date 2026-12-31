@@ -211,6 +211,9 @@ test("none of the options needs words, and a choice among replaced ones is refus
   const n = note();
   applyChange(n, twoOptions(), "t1");
   assert.match(applyChange(n, { pick: { round: "t1", picked: [] } }, "t2").why, /say what you want/);
+  const drawn = structuredClone(n);
+  applyChange(drawn, { pick: { round: "t1", picked: [], drawn: [{ on: 2, pin: { x: 0.5, y: 0.5 } }] } }, "t2");
+  assert.equal(noteThread(drawn).at(-1).text, "No option picked: see what they drew or added.");
   applyChange(n, { pick: { round: "t1", picked: [], text: "warmer", wantsOptions: 3 } }, "t2");
   assert.equal(n.wantsOptions, 3);
   assert.equal(noteThread(n).at(-1).text, "None of these: warmer");
@@ -224,11 +227,10 @@ test("none of the options needs words, and a choice among replaced ones is refus
   assert.equal(noteState(n), "check");
 });
 
-test("options without a name, too few for the wish or against nothing are refused, and leave the note as it was", () => {
+test("options without a name, none at all or against nothing are refused, and leave the note as it was", () => {
   const n = note({ wantsOptions: 2 });
   assert.match(applyChange(n, twoOptions({ name: " " }), "t1").why, /option 2 needs its name/);
-  const [only] = twoOptions().options.options;
-  assert.match(applyChange(n, { options: { options: [only] } }, "t1").why, /2 to 20/);
+  assert.match(applyChange(n, { options: { options: [] } }, "t1").why, /1 to 20/);
   assert.match(applyChange(n, twoOptions({ breaks: true }), "t1").why, /name what in against/);
   assert.deepEqual(n, note({ wantsOptions: 2 }));
 });

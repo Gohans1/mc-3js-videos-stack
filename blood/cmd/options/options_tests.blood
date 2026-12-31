@@ -11,7 +11,7 @@ priv fn ask(dir: str, list: str) -> str needs { std.sys.Clock, std.sys.Env, std.
     said(["--film", dir.clone(), "1", "list.json"])
 }
 
-test "options reach the note with their pictures no larger than a screen, and a wrong list sends nothing" {
+test "options reach the note with their pictures no larger than a draft, and a wrong list sends nothing" {
     provide { std.sys.Host } {
         let home = std.r#test.TempDir.with_prefix("options-")?
         defer home.close_quiet()
@@ -23,12 +23,12 @@ test "options reach the note with their pictures no larger than a screen, and a 
         canvas.save(canvas.blank(300, 600, canvas.Color { r: 20, g: 60, b: 200 }), "$dir/small.webp")?
 
         assert ask(dir, "[{\"image\":\"large.png\",\"name\":\"Dusk\"},{\"picture\":\"small.webp\",\"name\":\"Noon\"}]")?.contains("option 1 has \"image\"")
-        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\"},{\"picture\":\"large.png\",\"name\":\"Noon\"}]")?.contains("options 1 and 2 are the same picture")
-        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\"}]")?.contains("2 to 20 options")
+        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\",\"why\":\"calm\"},{\"picture\":\"large.png\",\"name\":\"Noon\",\"why\":\"clear\"}]")?.contains("options 1 and 2 are the same picture")
         assert said(["--film", dir.clone(), "1", "list.json", "--against", "1"]).contains("--against names an Always or a rule")
+        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\"},{\"picture\":\"small.webp\",\"name\":\"Noon\",\"why\":\"clear\"}]")?.contains("why it stands before option 2")
         assert std.sys.Fs.read_text("$dir/notes/notes.jsonl")? == NOTE
 
-        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\",\"make\":\"KEY 3200 K\"},{\"picture\":\"small.webp\",\"name\":\"Noon\"}]")?.contains("sent 2 options")
+        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\",\"why\":\"calm\",\"make\":\"KEY 3200 K\"},{\"picture\":\"small.webp\",\"name\":\"Noon\",\"why\":\"clear\"}]")?.contains("sent 2 options")
         let .Some(note) = notes.Note.read(films.rows(dir)?[0]) else {
             assert false
             return
@@ -39,6 +39,9 @@ test "options reach the note with their pictures no larger than a screen, and a 
             let stored = canvas.open("$dir/${option.picture}")?
             sizes.push((stored.w, stored.h))
         }
-        assert sizes == [(1920, 960), (300, 600)]
+        assert sizes == [(1280, 640), (300, 600)]
+
+        // The number in the note is a wish.
+        assert ask(dir, "[{\"picture\":\"small.webp\",\"did\":\"noon sun\",\"name\":\"Noon\"}]")?.contains("sent 1 option")
     }
 }

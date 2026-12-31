@@ -176,6 +176,7 @@ pub fn Room.cancel(mut r: room.Room) {
 pub fn Room.take_up(mut r: room.Room, old: room.Writer) {
     if r.writer.mode == .Saving { return }
     r.pause()
+    r.put_aside("Note discarded")
     r.go_to(old.path, old.t)
     r.writer = old.clone()
     r.writer.mode = if old.id.is_empty() { .New } else { .Edit }
@@ -291,27 +292,22 @@ priv fn Room.save_edit(mut r: room.Room) {
     let old = std.mem.replace(mut r.writer, Writer {})
     if old.is_dirty() {
         let (text, wants) = (old.said(), old.wants())
-        if old.kind != old.was_kind && r.book.find(old.id).is_some() {
-            if !r.change(old.id, step_of("purpose", .Str(old.kind.name())), "") { r.writer = old; return }
-        }
-        // What stands wants no options, and lost the wish with the step above.
-        if !old.kind.stands() && wants != old.wanted && r.book.find(old.id).is_some() {
-            let wish = std.json.object()
-            wish.push("wantsOptions", if wants is .Some(n) { js.json.of(n) } else { .Null })
-            if !r.change(old.id, wish.finish(), "") { r.writer = old; return }
-        }
-        let what = std.json.object()
-        what.push("text", .Str(if text.is_empty() { old.was.clone() } else { text.clone() }))
-        let ok = if r.book.find(old.id).is_some() { r.change(old.id, what.finish(), "") } else {
+        let said = "${title_of(old.kind, old.t)} updated"
+        if r.book.find(old.id).is_none() {
             // It was deleted meanwhile: these words bring it back.
             let back = std.json.object()
             back.push("restore", .Bool(true))
             back.push("text", .Str(text))
             r.post_change(old.id, back.finish())
-            true
+            r.offer(said, .Added { id: old.id.clone(), writer: old.clone() })
+        } else {
+            let steps: Vec<std.json.Value> = []
+            if old.kind != old.was_kind { steps.push(step_of("purpose", .Str(old.kind.name()))) }
+            // What stands wants no options, and lost the wish with the step above.
+            if !old.kind.stands() && wants != old.wanted { steps.push(step_of("wantsOptions", if wants is .Some(n) { js.json.of(n) } else { .Null })) }
+            steps.push(step_of("text", .Str(if text.is_empty() { old.was.clone() } else { text })))
+            if !r.change_with(old.id, steps, [], said) { r.writer = old; return }
         }
-        if !ok { r.writer = old; return }
-        r.offer("${title_of(old.kind, old.t)} updated", .Words { id: old.id.clone(), text: old.was.clone() })
     }
     if old.resume { r.play() }
 }
@@ -343,5 +339,6 @@ priv fn Room.write_down(mut r: room.Room, id: str, frame: str, crop: str, more: 
     let what = std.json.encode(draft.json(r.shots(), if r.film.duration > 0.0 { r.film.duration } else { r.tape.duration }))
     let parcel = Parcel { id: r.post.name(), film: r.id.clone(), what, at: draft.at.clone(), frame: frame.clone(), crop: crop.clone(), frames: more.clone(), refs: if old.kind == .Rule { [] } else { old.refs.clone() } }
     r.send(parcel)
+    r.offer("${title_of(old.kind, old.t)} added", .Added { id: id.clone(), writer: old.clone() })
     if old.resume { r.play() }
 }

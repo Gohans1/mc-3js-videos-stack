@@ -182,7 +182,7 @@ export const noteDetailFormat = ({
     const wanted = wantedOptions(n);
     if (wanted !== undefined && ["open", "fixing"].includes(noteState(n)))
       lines.push(
-        `WANTS OPTIONS: make ${wanted || "as many"} pictures ${wanted ? "" : "as make sense "}that each answer the note another way, build the one you would take into the film, then bun run options ${n.id} <list.json> (bun run options --help)`,
+        `WANTS OPTIONS: make ${wanted ? `about ${wanted} draft pictures (a wish: fewer good ones are better than weak ones)` : "as many draft pictures as make sense"} that each answer the note another way, put them in the order of your taste, best first, build that one into the film, then bun run options ${n.id} <list.json> (bun run options --help)`,
       );
     const round = lastRound(n);
     if (!round) return lines;

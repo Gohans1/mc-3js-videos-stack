@@ -9,10 +9,15 @@ pub struct Book {
     pub notes: Vec<notes.Note> = []
     /// Notes taken away here, which may come back.
     priv gone: Map<str, std.json.Value> = Map.new()
+    /// The notes as they were before the steps made here, by the name of the request.
+    priv steps: Map<str, room.Past> = Map.new()
     /// The number people call a note by.
     pub numbers: Map<str, u64> = Map.new()
     pub loaded: bool = false
 }
+
+/// A note before a step, and the note that step made.
+priv struct Past { was: std.json.Value, made: str = "" }
 
 priv fn id_of(row: std.json.Value) -> str { js.json.text(row, "id") }
 
@@ -51,12 +56,22 @@ priv fn Book.after(mut b: room.Book, mut rows: Vec<std.json.Value>, parcel: room
     }
     let .Some(i) = at else { return }
     if has_taken(rows[i], parcel.id) { return }
+    let undone = js.json.text(what, "undo")
+    if !undone.is_empty() {
+        let past = b.steps.lookup(undone) ?? return
+        rows[i] = past.was
+        if !past.made.is_empty() { rows.retain { row => id_of(row) != past.made } }
+        return
+    }
+    let was = rows[i].clone()
     let .Ok(next) = (try notes.change(rows[i], what, parcel.at)) else { return }
     let .Some((source, lasting)) = notes.always_from(next, parcel.at) else {
         rows[i] = next
+        b.steps.insert(parcel.id.clone(), Past { was })
         return
     }
     rows[i] = source
+    b.steps.insert(parcel.id.clone(), Past { was, made: id_of(lasting) })
     if place_of(rows, id_of(lasting)).is_none() { rows.push(lasting) }
 }
 

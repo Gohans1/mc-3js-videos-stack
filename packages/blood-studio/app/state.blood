@@ -622,11 +622,13 @@ pub fn step(mut model: app.Model, move msg: app.Msg, mut cmds: ui.Cmds<app.Msg>)
     let choosing = msg is .GoOption(_)
     let going = msg is .Go { from: .Some(_), .. } || msg is .Go { .. } && model.selected.is_none()
     let was_open = model.selected.is_some()
+    let asked = model.room.deleting.is_some()
     app.update(mut model, move msg)
     if typing { cmds.after(std.time.millis(SAVE_AFTER_MS), .SaveNote(model.edits)) }
     if dressing { cmds.after(std.time.millis(LOOK_SHOWN_AFTER_MS), .LookShown) }
     if searching { cmds.focus(app.search_field()) }
     if choosing { cmds.focus(app.option_id(model)) }
+    if !asked && model.room.deleting.is_some() { cmds.focus(app.keep_note_id()) }
     if landing { cmds.focus(app.card_id(model, model.cursor)) }
     // The keyboard goes to the card it moved to, and stays on a card that the panel moves to another
     // row by coming or going. That card has to be drawn first.

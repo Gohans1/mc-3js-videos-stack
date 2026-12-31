@@ -64,6 +64,27 @@ export function bindTouchScroll(surface, send, isDrawnOn) {
   addEventListener('pointercancel', () => { touch = null }, { capture: true })
 }
 
+const RIGHT_BUTTON = 1 << 16
+
+export function bindRightClick(surface, send, isPicture) {
+  let pressed = null
+  const onPicture = event => surface.contains(event.target) && !event.target.matches('input, textarea') && isPicture(event.clientX, event.clientY)
+
+  addEventListener('pointerdown', event => {
+    pressed = event.button === 2 && onPicture(event) ? [event.clientX, event.clientY] : null
+  }, { capture: true })
+  addEventListener('contextmenu', event => {
+    const from = pressed
+    pressed = null
+    if (!from && !onPicture(event)) return
+    event.preventDefault()
+    if (!from || event.pointerType === 'touch' || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > SLOP_PX) return
+    const [x, y] = from.map(at => Math.round(at * 16))
+    send(EV.down, RIGHT_BUTTON, x, y)
+    send(EV.up, RIGHT_BUTTON, x, y)
+  }, { capture: true })
+}
+
 const KEY_CODES = { ArrowLeft: 63234, ArrowRight: 63235, ArrowUp: 63232, ArrowDown: 63233, PageUp: 63276, PageDown: 63277, Home: 63273, End: 63275 }
 const ENTER = 13
 const MOD_CMD = 1
@@ -71,7 +92,7 @@ const MOD_SHIFT = 2
 
 const isSearch = field => field.getAttribute('aria-label')?.startsWith('Search') ?? false
 
-export function bindShortcuts(surface, send, takesLetters) {
+export function bindShortcuts(surface, send, inFilm, byPointer) {
   addEventListener('keydown', event => {
     if (event.isComposing) return
     const typing = event.target.matches?.('input, textarea, select')
@@ -88,8 +109,8 @@ export function bindShortcuts(surface, send, takesLetters) {
     const code = searching ? 'k'.codePointAt(0)
       : !command && !event.altKey && !typing ? KEY_CODES[event.key]
       : undefined
-    const letter = !command && !event.altKey && event.key.length === 1 && event.target.matches?.('button') && takesLetters()
-    if (letter || (command && event.key.toLowerCase() === 'z' && !typing && takesLetters())) {
+    const letter = !command && !event.altKey && event.key.length === 1 && event.target.matches?.('button') && inFilm() && byPointer()
+    if (letter || (command && event.key.toLowerCase() === 'z' && !typing && inFilm())) {
       event.preventDefault()
       event.stopPropagation()
       send(EV.key, letter ? (event.shiftKey ? MOD_SHIFT : 0) : MOD_CMD, event.key.toLowerCase().codePointAt(0))

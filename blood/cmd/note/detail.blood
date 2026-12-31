@@ -98,8 +98,8 @@ priv fn head(row: std.json.Value) -> str {
 priv fn option_lines(dir: str, row: std.json.Value) -> Vec<str> {
     let out: Vec<str> = []
     if wanted_now(row) is .Some(count) {
-        let many = if count == "several" { "as many pictures as make sense" } else { "$count pictures" }
-        out.push("WANTS OPTIONS: make $many that each answer the note another way, build the one you would take into the film, then bun run options ${js.json.text(row, "id")} <list.json> (bun run options --help)")
+        let many = if count == "several" { "as many draft pictures as make sense" } else { "about $count draft pictures (a wish: fewer good ones are better than weak ones)" }
+        out.push("WANTS OPTIONS: make $many that each answer the note another way, put them in the order of your taste, best first, build that one into the film, then bun run options ${js.json.text(row, "id")} <list.json> (bun run options --help)")
     }
     let rounds = js.json.list(js.json.get(row, "rounds"))
     if rounds.is_empty() { return out }

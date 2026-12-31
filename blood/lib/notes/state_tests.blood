@@ -107,6 +107,8 @@ test "a note that wants options is not done before the creator chose" {
 test "none of them asks for another round, and a choice counts only for the newest" {
     let n = after(door(), OPTIONS, "t1")
     assert why(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[]}}", "t2").contains("say what you want")
+    let drawn = after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[],\"drawn\":[{\"on\":2,\"pin\":{\"x\":0.5,\"y\":0.5}}]}}", "t2")
+    assert state_of(drawn) == .Open && member(drawn, "asks").contains("No option picked")
     n = after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[],\"text\":\"warmer\",\"wantsOptions\":3}}", "t2")
     assert state_of(n) == .Open && wanted(n) == .Some(3) && member(n, "asks").contains("None of these: warmer")
     n = after(n, OPTIONS, "t3")
@@ -132,12 +134,27 @@ test "keeping the option that is already in the film ends the note with its pict
     }
 }
 
+test "an answer taken back waits again, and who claimed the note meanwhile hears of it once" {
+    let was = after(door(), OPTIONS, "t1")
+    let sent = after(was, "{\"pick\":{\"round\":\"t1\",\"picked\":[2]}}", "t2")
+    assert taken_back(sent, was, "t3") == was
+    let claimed = after(sent, "{\"claim\":true}", CLAIMED)
+    assert is_untouched(claimed, sent) && !is_untouched(fixed(sent, "{\"fix\":{}}", "t3"), sent) && !is_untouched(after(sent, OPTIONS, "t3"), sent)
+    let back = taken_back(claimed, was, "t3")
+    assert state_of(back) == .Waiting && !js.json.has(back, "claimedAt")
+    for step in ["{\"fix\":{}}", OPTIONS] { assert why(back, step, "t4").contains("took back") }
+    let answered = after(back, "{\"pick\":{\"round\":\"t1\",\"picked\":[2]}}", "t4")
+    assert state_of(fixed(answered, "{\"fix\":{}}", "t5")) == .Done
+}
+
 test "options need a name, and the first is in the film" {
     let one = "{\"name\":\"Dusk\",\"picture\":\"p\",\"did\":\"sun 4\"}"
     assert why(door(), "{\"options\":{\"options\":[{\"name\":\"Dusk\",\"picture\":\"p\"},$one]}}", "t").contains("build it into the film first")
     assert why(door(), "{\"options\":{\"options\":[$one,$one]}}", "t").contains("option 2 has a did")
     assert state_of(after(door(), "{\"options\":{\"options\":[$one]}}", "t")) == .Waiting
-    assert why(after(door(), "{\"wantsOptions\":2}", "t0"), "{\"options\":{\"options\":[$one]}}", "t").contains("2 to 20 options at a time, got 1")
+    // How many the creator asked for is a wish.
+    assert state_of(after(after(door(), "{\"wantsOptions\":10}", "t0"), "{\"options\":{\"options\":[$one]}}", "t")) == .Waiting
+    assert why(door(), "{\"options\":{\"options\":[]}}", "t").contains("1 to 20 options at a time, got 0")
     assert why(door(), "{\"options\":{\"options\":[$one,{\"picture\":\"p\"}]}}", "t") == "option 2 needs its name"
     for bad in ["1", "21", "2.5", "\"x\""] { assert why(door(), "{\"wantsOptions\":$bad}", "t").contains("wantsOptions takes") }
 }

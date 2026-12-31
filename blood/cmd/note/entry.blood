@@ -58,7 +58,7 @@ priv fn entry_tags(row: std.json.Value, now: i64) -> Vec<str> {
     if !(js.json.get(row, "remember") is .Null) { tags.push("remember") }
     let state = state_tag(row, now)
     if !state.is_empty() { tags.push(state) }
-    if wanted_now(row) is .Some(count) { tags.push("wants $count options to choose from") }
+    if wanted_now(row) is .Some(count) { tags.push("wants ${if count == "several" { "" } else { "about " }}$count options to choose from") }
     tags
 }
 

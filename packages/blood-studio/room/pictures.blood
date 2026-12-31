@@ -68,7 +68,7 @@ pub fn Room.name_pictures(mut r: room.Room) {
             let options = r.option_pictures(round)
             let looks = if r.look is .Options { seen } { seen.id == n.id } else { false }
             for i in 0..options.len() {
-                if looks || i < FIRST_OPTIONS && n.state == .Waiting { wanted.push(room.tile(options[i])) }
+                if looks || i < FIRST_OPTIONS && n.state == .Waiting || n.state != .Waiting && i + 1 == round.shown() { wanted.push(room.tile(options[i])) }
                 if looks { wanted.push(options[i].clone()) }
             }
             if looks {

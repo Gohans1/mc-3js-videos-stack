@@ -6,6 +6,7 @@ const PICTURES = 0x20000000
 const PICTURES_END = 0x40000000
 const PICTURE_NAME = 'Picture of the video'
 const FINGER_DRAWS_ON = 'Draw on '
+const DECIDED_ON = /^(Draw on|The film before|Option \d)/
 const PREPARED_WITHIN_MS = 60_000
 const SENT_WITHIN_MS = 60_000
 const LONG_SIDE = 1600
@@ -35,6 +36,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   let field = null
   let drawn = { rect: null, covers: [] }
   let sheets = []
+  let decided = []
   let shown = { surfaces: [], controls: [] }
   const words = document.createElement('textarea')
   words.className = 'words'
@@ -105,7 +107,6 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     words.setSelectionRange(words.value.length, words.value.length)
   }
 
-  // host.js takes the press and the focus from everything but an <input>.
   words.addEventListener('pointerdown', event => event.stopPropagation())
   words.addEventListener('input', () => field && tell({ Wrote: { id: field.id, text: words.value } }))
   words.addEventListener('keydown', event => {
@@ -185,6 +186,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     let writing = false
     let staged = false
     sheets = frame.controls.filter(control => control.name.startsWith(FINGER_DRAWS_ON)).map(control => control.rect)
+    decided = frame.controls.filter(control => DECIDED_ON.test(control.name)).map(control => control.rect)
     for (const surface of frame.surfaces) {
       const slot = surface.slotId
       if (!surface.visible) continue
@@ -220,12 +222,15 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     }
   }
 
+  const holds = (x, y) => ([left, top, w, h]) => x >= left && x < left + w && y >= top && y < top + h
+
   return {
     isStage(x, y) {
       const { rect, covers } = drawn
-      const inside = ([left, top, w, h]) => x >= left && x < left + w && y >= top && y < top + h
+      const inside = holds(x, y)
       return sheets.some(inside) || (!!rect && inside(rect) && !covers.some(inside))
     },
+    isPicture: (x, y) => decided.some(holds(x, y)),
     perform(order) {
       if (typeof order === 'string') return perform[order]({})
       for (const [kind, value] of Object.entries(order)) perform[kind](value)

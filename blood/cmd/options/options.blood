@@ -2,21 +2,27 @@
 namespace options
 
 const HELP: str = """
-    Send the creator pictures to choose from: on a note that asks for them (bun run notes says "wants 5 options"), or when
+    Send the creator pictures to choose from: on a note that asks for them (bun run notes says "wants about 5 options"), or when
     pictures ask better than words: camera angles, colours, characters, sets, light. In doubt what they mean, build your best
     guess and send it, alone or with the other readings. Also when a note and something that must
     always be so cannot both hold (the end tells how).
       bun run options ID <list.json>   ID: the id or number bun run notes lists
         --text "one short sentence"    only what the options cannot show; best left out
         --against 31,40                the Always or rules (numbers or ids) this note cannot hold together with
-    Build the one you would take into the film first, as if it were the fix: the creator who likes it keeps it with one press
-    and the note is done. It is option 1 of the list, its picture a frame of the film as it is now. The list holds 1 to 20:
-      [ { "picture": "renders/options/noon.png", "name": "Noon", "why": "Faces read best", "did": "Sun up to 0.9, key light 5200 K" },
-        { "picture": "renders/options/dusk.png", "name": "Dusk", "make": "KEY 3200 K, sun 0.2 in src/lights.json" } ]
-      picture   .png, .jpg or .webp in the film's folder or a full path; a copy goes to notes/img, at most 1920 pixels long.
+    The order of the list is your ranking, by your own taste, in every round and also after their answer: 1 is the one you
+    would take, 2 what they would most likely take if not 1, the last the weakest. The page shows that order and never sorts.
+    The number they ask for is a wish: "about 10" means 7 good ones or 11 are fine. Never pad with weak ones. 1 to 20 fit.
+    Build option 1 into the film first, as if it were the fix: the creator who likes it keeps it with one press and the note
+    is done. Its picture is a frame of the film as it is now.
+    Every option is a draft, so that nobody waits: bun run render stills --at 42 (--no-bake when the light is not the
+    question) writes renders/still_42s.jpg; copy it under a name of its own. Full quality is for the finished film alone.
+      [ { "picture": "renders/options/noon.jpg", "name": "Noon", "why": "Faces read best", "did": "Sun up to 0.9, key light 5200 K" },
+        { "picture": "renders/options/dusk.jpg", "name": "Dusk", "why": "Warmer, but the badge gets lost", "make": "KEY 3200 K, sun 0.2 in src/lights.json" } ]
+      picture   .png, .jpg or .webp in the film's folder or a full path; a copy goes to notes/img, at most 1280 pixels long.
                 Leave it out only when there is nothing to see
       name      two or three words
-      why       optional, one sentence for the creator: what speaks for this one
+      why       one sentence for the creator, needed with two or more: why it stands before the next one, and for the last what
+                it still has going for it
       did       option 1 only, and it needs one: what you changed in the film, as you would tell it with note done
       breaks    with --against: true for an option that gives up what must always be so
       make      optional, for you: the values, pose or file that make it real; bun run notes ID gives it back with the pick
@@ -30,13 +36,13 @@ const HELP: str = """
     Most notes need none of this: fix them and hand them in with bun run note done. A collision is one only when no way
     meets both the note and what must always be so. Build your way all the same, name what gives way, and say it in pictures:
       bun run options 12 list.json --against 31
-      [ { "picture": "renders/options/lamp.png", "name": "Lamp only", "did": "Lamp up, the hall as dark as #31 wants" },
-        { "picture": "renders/options/sun.png", "name": "Light it all", "breaks": true } ]
+      [ { "picture": "renders/options/lamp.jpg", "name": "Lamp only", "why": "Reads, and the hall stays dark", "did": "Lamp up, the hall as dark as #31 wants" },
+        { "picture": "renders/options/sun.jpg", "name": "Light it all", "why": "Clearest, but the night is gone", "breaks": true } ]
     """
 
-/// The long side of a stored picture: what a 1080p screen shows whole.
-const LONGEST: u64 = 1920
-const QUALITY: u32 = 90
+/// The long side of a stored picture: a draft that is sharp in the place a 1080p screen has for it.
+const LONGEST: u64 = 1280
+const QUALITY: u32 = 85
 const FIELDS: [str; 6] = ["picture", "name", "why", "did", "make", "breaks"]
 
 priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
@@ -48,6 +54,9 @@ priv fn read_list(text: str) -> Vec<std.json.Value> fails { args.Halt } {
     for i in 0..items.len() {
         for pair in js.json.entries(items.get(i)) {
             if !FIELDS.any({ field => field == pair.0 }) { fail stop("option ${i + 1} has \"${pair.0}\", which means nothing here: it takes picture, name, why, did, make and breaks") }
+        }
+        if items.len() > 1 && js.json.text(items.get(i), "why").trim().is_empty() {
+            fail stop("option ${i + 1} has no \"why\": the list is your ranking, best first, so say in one sentence ${if i + 1 < items.len() { "why it stands before option ${i + 2}" } else { "what still speaks for the last one" }}")
         }
     }
     js.json.list(doc)

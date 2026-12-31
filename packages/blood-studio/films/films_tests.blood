@@ -129,6 +129,32 @@ test "a fix handed in stores the note that holds on to it too, once" {
     }
 }
 
+test "a step of the creator can be taken back until the AI has answered it, with the note it made" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [])?
+        add(dir, arrived("a")?)?
+        change(dir, "a", json("{\"options\":{\"options\":[{\"name\":\"Noon\",\"did\":\"sun up\"},{\"name\":\"Dusk\"}]}}"), "")?
+        let waits = js.stringify(rows(dir)?[0], 0)?
+        let at = js.json.text(js.json.list(js.json.get(rows(dir)?[0], "rounds"))[0], "at")
+        // Kept for good: the note is done, and another one holds on to it.
+        change(dir, "a", json("{\"pick\":{\"round\":\"$at\",\"picked\":[1],\"always\":{\"id\":\"k\"}}}"), "op1")?
+        change(dir, "a", json("{\"remember\":\"film\"}"), "op2")?
+        assert rows(dir)?.len() == 2
+        for _ in 0..2 { change(dir, "a", json("{\"undo\":\"op1\"}"), "op3")? }
+        let back = rows(dir)?
+        assert back.len() == 1 && js.stringify(js.json.without(back[0], [DONE_BEFORE]), 0)? == waits
+        // Sent back, and handed in by the AI before the creator thought better of it.
+        change(dir, "a", json("{\"pick\":{\"round\":\"$at\",\"picked\":[2]}}"), "op4")?
+        change(dir, "a", json("{\"claim\":true}"), "")?
+        change(dir, "a", json("{\"fix\":{\"what\":\"dusk\"}}"), "")?
+        let refused = try { change(dir, "a", json("{\"undo\":\"op4\"}"), "op5")?; false } catch { Trouble.Refused { why } => why.contains("already answered"), _ => ? }
+        assert refused && notes.state_of(rows(dir)?[0]) == .Done
+    }
+}
+
 test "options are stored with their pictures under names of their own, and one with a broken picture stores nothing" {
     provide { std.sys.Host } {
         let home = std.r#test.TempDir.with_prefix("films-")?

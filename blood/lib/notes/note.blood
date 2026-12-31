@@ -101,6 +101,9 @@ pub struct Round {
     pub answered: str = ""
 }
 
+/// The option that stands for a round once it is answered: the first that was chosen, else the pick of the AI.
+pub fn Round.shown(r: notes.Round) -> u64 { if r.picked.is_empty() { 1 } else { r.picked[0] } }
+
 /// Whether the film holds the first option while the creator chooses, so that keeping it leaves nothing to do.
 pub fn Round.is_built(r: notes.Round) -> bool { r.answered.is_empty() && !r.options.is_empty() && !r.options[0].did.is_empty() }
 

@@ -144,6 +144,15 @@ priv fn covers(s: app.Model, n: notes.Note, media: room.Media, w: f32) -> Option
         let all = pictures_of(n.kind, media)
         for i in 0..all.len() { if ["Before", "Like this", "After"].any({ name => name == all[i].0 }) { list.push(Cover { name: all[i].0.clone(), address: room.small(all[i].1[0]), act: .Look { look: .Pictures { id: n.id.clone(), at: i } } }) } }
     }
+    if n.state != .Waiting && n.round() is .Some(round) && !round.options.is_empty() {
+        let at = round.shown()
+        let address = s.room.option_pictures(round)[at - 1].clone()
+        if !address.is_empty() {
+            let name = if round.picked.is_empty() { "${round.options.len()} options" } else { "Picked ${numbers_of(round.picked)}" }
+            list.push(Cover { name, address: room.tile(address), act: .OpenOptions { id: n.id.clone() } })
+            most = std.num.max(list.len(), 2).to_f32()
+        }
+    }
     if list.is_empty() { return .None }
     let each = std.num.min(COVER_H * picture_ratio(s, n), (w - 8.0 * (most - 1.0)) / most)
     .Some(Step { h: std.f32.round(each / picture_ratio(s, n)) + 18.0, piece: .Covers { list, w: each } })
@@ -348,7 +357,7 @@ pub fn note_rows(s: app.Model, width: f32) -> Vec<app.NoteRow> {
             let folds = g.0 == .Done && r.list.tab == .All && !out.is_empty()
             let shut = folds && !r.open.contains("Done")
             let learned = if g.0 == .Done { learned_in(s, list) } else { 0 }
-            let start: Option<app.Choice> = if g.0 == .Yours && forms { .Some(Choice { label: if list.len() == 1 { "Open" } else { "Go through all ${list.len()}" }, act: .OpenOptions { id: r.book.notes[list[0]].id.clone() } }) } else { .None }
+            let start: Option<app.Choice> = if g.0 == .Yours && forms && list.len() > 1 { .Some(Choice { label: "Go through all ${list.len()}", act: .OpenOptions { id: r.book.notes[list[0]].id.clone() } }) } else { .None }
             out.push(group_row(s, g.2, "${g.2} (${list.len()})", if learned > 0 { "$learned learned" } else { "" }, if folds { .Some(shut) } else { .None }, move start))
             if shut { continue }
             for i in list { out.push(note_row(s, i, w, forms)) }

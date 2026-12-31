@@ -26,7 +26,7 @@ bun run note claim 3                          # claim before editing and start t
 bun run at '#3'                              # where note 3 is heard now, and every row there
                                              # fix it, then look at the new frames (references/review.md)
 bun run render clip --span 40,44              # just the stretch you changed: done takes its After picture from it
-bun run options 3 renders/options/list.json   # the note "wants 5 options": send those first (see Options)
+bun run options 3 renders/options/list.json   # the note "wants about 5 options": send those first (see Options)
 bun run note done 3                           # open the printed picture to check the fix
 bun run note done 3 --after img.png --cam 2,3,8,0,1.5,0,50 --t 4.2   # custom camera/time if moved
 bun run note done 3 --no-after "Audio-only level change"  # reason when a picture says nothing
@@ -41,15 +41,17 @@ Everything a note does not name stays as it was. For a note that changes the pic
 
 ## Options
 
-A note tagged `[wants 5 options to choose from]` (or `[wants options …]`: as many as make sense) asks for pictures before the fix; `note done` refuses it until the creator picked. Send options unasked too when pictures ask better than words: camera angles, colours, characters, sets, light.
+A note tagged `[wants about 5 options to choose from]` (or `[wants options …]`: as many as make sense) asks for pictures before the fix; `note done` refuses it until the creator picked. Send options unasked too when pictures ask better than words: camera angles, colours, characters, sets, light.
 
-1. Claim the note, then make each option its own answer to it, at the note's second and framing unless those are the question. Keep every option's values, so that the pick can be built. Leave the one you would take in the film, finished as a fix would be: it is option 1, and a creator who likes it only keeps it.
+1. Claim the note, then make each option its own answer to it, at the note's second and framing unless those are the question. The number is a wish: 7 good ones or 11 are fine for ten, and nothing refuses them, so never pad. Make drafts only: `bun run render stills --at` that second (`--no-bake` when the light is not the question), never `poster` or `final`. Keep every option's values, so that the pick can be built. Leave the one you would take in the film, finished as a fix would be: it is option 1, and a creator who likes it only keeps it.
 2. Open every picture, and drop the ones you would not defend.
-3. Write the list, then run `bun run options ID <list.json>` (`--help` shows a list; 1 to 20, each with `name` and, unless there is nothing to see, `picture`; optionally `why` for the creator and `make` for you). Option 1 also takes `did`, what you changed in the film for it, and its picture is a frame of the film as it is now. Pictures are copied to notes/img, at most 1920 px long, so the originals may go.
+3. Write the list, then run `bun run options ID <list.json>` (`--help` shows a list; 1 to 20, each with `name`, `why` and, unless there is nothing to see, `picture`; optionally `make` for you). Its order is your ranking, in every round and also after their answer: 1 the one you would take, 2 what they would most likely take if not 1, the last the weakest; `why` says what puts one before the next. Option 1 also takes `did`, what you changed in the film for it, and its picture is a frame of the film as it is now. Pictures are copied to notes/img, at most 1280 px long, so the originals may go.
 4. Give the creator the printed link: it opens these options, on the phone too. `bun run notes --wait 60` in the background ends when they chose.
-5. Option 1 kept: the note is done, with `did` as its fix and the option's picture as After. Anything else comes back to you: `bun run notes ID` shows the pick, their words and the `make` of each option. Put what they picked in the film in place of option 1 and close the note with `note done` as any fix. "None of these" comes with words that say what they want instead: fix it that way. The creator may also add pictures of their own and draw on your options: open every path under their answer, the marked copies first.
+5. Option 1 kept: the note is done, with `did` as its fix and the option's picture as After. Anything else comes back to you: `bun run notes ID` shows the pick, their words and the `make` of each option. Put what they picked in the film in place of option 1 and close the note with `note done` as any fix. "None of these" comes with words that say what they want instead: fix it that way. "No option picked" comes with drawings or pictures alone: they say it. The creator may also add pictures of their own and draw on your options: open every path under their answer, the marked copies first.
 
 Sending again before they choose replaces what they see. Every round stays on the note, and there may be as many as it takes: when what they sent back still collides or leaves something to decide, send options or ask again.
+
+The creator can take back what they pressed, also after you claimed the note. A command then refuses with "the creator took back what you work from": stop, put the film back as it was before your claim, and read `bun run notes ID` again.
 
 `--text "one short sentence"` puts your words over the options. The pictures are the proof of the work, so write only what they cannot show, and mostly nothing.
 
@@ -75,7 +77,7 @@ Both are the creator's. Write, change or delete them only when they ask you to: 
 
 `bun run studio --detach` opens Blood Studio, one server for every film, on the computer and through Tailscale on the phone. It prints the links of this film; its list of films has both links for each, films that wait for the creator first. Give the creator the link of the film you work on.
 
-There they tap the picture or press Note, write, draw and add pictures. The Options button, or `/` in the words (`/10` for ten), asks for options. Fix, Always and Rule over the words say what the note is for; Always needs no words, and Rule has words only. A done card has Always too. Choosing shows the options beside the film before, as a grid and one at a time; Use 1 takes the one that is in the film already, or they pick one or more, may add words, choose Always for the outcome, or ask for others.
+There they tap the picture or press Note, write, draw and add pictures. The Options button, or `/` in the words (`/10` for ten), asks for options. Fix, Always and Rule over the words say what the note is for; Always needs no words, and Rule has words only. A done card has Always too. Choosing shows the options beside the film before, as a grid and one at a time; a click picks, a right click shows an option large, a drag on the large picture draws. One button sends: with nothing chosen it keeps option 1. Every press that sends or deletes can be taken back from the message in the bottom left corner.
 
 In the full Studio, click the video in Compare to pin feedback at that frame. Its form also has topics, a rating (1–10), a reference direction (More like ref or Less like ref) and Key action; a note can contain text, selected fields, or both. Use Key action to mark the moment the voice script should emphasize and name the action when it needs context. It shows that a note has options, and they are chosen in Blood Studio.
 

@@ -7060,7 +7060,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "string",
         required: true,
         placeholder: "renders/options/list.json",
-        hint: "An array of { picture, name, why?, make? }, first the one the AI would take and already built into the film, with did: what it changed. bun run options --help shows one.",
+        hint: "An array of { picture, name, why, make? } in the order of the AI's taste, best first: that one is already built into the film, with did: what it changed. bun run options --help shows one.",
       },
       {
         key: "--text",

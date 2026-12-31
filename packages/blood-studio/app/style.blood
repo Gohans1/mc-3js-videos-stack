@@ -136,6 +136,8 @@ pub struct Palette {
     /// A small text that leads somewhere.
     pub small_link: ui.StyleId
     pub warning: ui.StyleId
+    /// A button that takes something away for good.
+    pub danger: ui.StyleId
     pub warning_body: ui.StyleId
     pub small_center: ui.StyleId
     /// Words where a picture is missing.
@@ -217,6 +219,7 @@ pub fn palette(s: app.Model, mut v: ui.View<app.Msg>) -> app.Palette {
         small_right_on: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, c.soft) })
         small_link: v.style(ui.Style { hover_color: .Some(rgb(c.ink)), inherit_hover: true, ..letters(app.SMALL, c.faint) })
         warning: v.style(letters(app.SMALL, c.warning))
+        danger: v.style(ui.Style { color: .Some(rgb(c.warning)), ..pressable(c, swift, .Some(c.warning_ground), c.held, c.warning_ground) })
         warning_body: v.style(letters(app.BODY, c.warning))
         small_right: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, c.faint) })
         small_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, c.faint) })
