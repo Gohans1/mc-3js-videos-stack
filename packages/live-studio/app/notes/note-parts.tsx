@@ -1008,12 +1008,14 @@ export function FixCallout({
 }
 
 export function ChooseCallout({ note }: { note: Note }) {
-  const options = lastRound(note)?.options ?? [];
+  const round = lastRound(note);
+  const options = round?.options ?? [];
   return (
     <Alert variant="warn" role={undefined} className="mt-2 max-w-[65ch] select-text">
       <Images aria-hidden />
       <AlertDescription size="prose" className="min-w-0 wrap-anywhere">
-        <span className="text-warn-text font-medium">{options.length} pictures to choose from: </span>
+        <span className="text-warn-text font-medium">{options.length} to choose from: </span>
+        {round?.text && <span className="text-foreground/90">{round.text} </span>}
         <span className="text-foreground/90">{options.map((o) => o.name).join(", ")}. </span>
         See them and choose in Blood Studio (bun run studio:lite).
       </AlertDescription>

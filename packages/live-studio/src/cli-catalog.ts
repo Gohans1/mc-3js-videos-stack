@@ -7042,7 +7042,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "options",
     category: "daily",
     summary:
-      "Send the creator 2 to 20 pictures to choose from on a note; they choose in Blood Studio.",
+      "Send the creator 1 to 20 options to decide on a note, also when it collides with an Always or a rule; they choose in Blood Studio.",
     runner: "bun-script",
     target: "options",
     cwdModes: ["film"],
@@ -7061,6 +7061,19 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         required: true,
         placeholder: "renders/options/list.json",
         hint: "An array of { picture, name, why?, make? }, first the one the AI would take and already built into the film, with did: what it changed. bun run options --help shows one.",
+      },
+      {
+        key: "--text",
+        label: "Words",
+        type: "string",
+        hint: "One short sentence, only for what the options cannot show.",
+      },
+      {
+        key: "--against",
+        label: "Collides With",
+        type: "string",
+        placeholder: "31,40",
+        hint: "The Always or rules (numbers or ids) the note cannot hold together with.",
       },
     ],
     meta: {

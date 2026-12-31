@@ -243,6 +243,15 @@ priv fn kind_of(url: str) -> str {
 
 /// The change as the note keeps it, and the pictures to store: options bring theirs along as `data`.
 priv fn with_names(row: std.json.Value, asked: std.json.Value) -> (std.json.Value, Vec<(str, str)>) fails { films.Trouble } {
+    for step in ["pick", "again"] {
+        let words = js.json.get(asked, step)
+        let urls = js.json.strs(js.json.get(words, "refs"))
+        if urls.is_empty() { continue }
+        let k = js.json.list(js.json.get(row, "asks")).len()
+        let names = ["${id_of(row)}_a${k}_$i.jpg" for i in 0..urls.len()]
+        let files = js.json.array([std.json.Value.Str("notes/img/$name") for name in names])
+        return (js.json.set(asked, step, js.json.set(words, "refs", files)), [(names[i].clone(), urls[i].clone()) for i in 0..urls.len()])
+    }
     let sent = js.json.get(asked, "options")
     if sent is .Null { return (asked.clone(), []) }
     let round = js.json.list(js.json.get(row, "rounds")).len()
@@ -250,6 +259,7 @@ priv fn with_names(row: std.json.Value, asked: std.json.Value) -> (std.json.Valu
     let options: Vec<std.json.Value> = []
     for item in js.json.list(js.json.get(sent, "options")) {
         let url = js.json.text(item, "data")
+        if url.is_empty() { options.push(js.json.without(item, ["picture"])); continue }
         let kind = kind_of(url)
         if kind.is_empty() { fail Trouble.Refused { why: "option ${options.len() + 1} needs a PNG, JPEG, or WebP picture" } }
         let name = "${id_of(row)}_o${round}_${options.len() + 1}.$kind"
@@ -317,6 +327,7 @@ pub fn change(dir: str, id: str, asked: std.json.Value, operation: str) needs { 
         let (named, pictures) = with_names(all[i], asked)?
         let row = step(all[i], named)?
         for one in pictures { let _ = keep_picture(dir, one.0, one.1)? }
+        if js.json.has(asked, "pick") || js.json.has(asked, "again") { row = with_drawings(dir, row)? }
         all[i] = with_operation(with_proof(dir, row, js.json.get(asked, "fix"))?, operation)
         if notes.always_from(all[i], now_iso()) is .Some(pair) {
             all[i] = pair.0
@@ -327,13 +338,14 @@ pub fn change(dir: str, id: str, asked: std.json.Value, operation: str) needs { 
 }
 
 /// Whether `name` is one a picture of a note has: `<id>.jpg`, `<id>_crop.jpg`, `<id>_f0.jpg`, `<id>_fix2.webp`,
-/// and for the third option of the first round `<id>_o0_3.webp`.
+/// for the third option of the first round `<id>_o0_3.webp`, and with the creator's first answer `<id>_a0_0.jpg` for a
+/// picture they added and `<id>_d0_3.jpg` for what they drew on the third option.
 pub fn is_picture(name: str) -> bool {
     let parts = name.split(".")
     if parts.len() != 2 || !(parts[1] == "jpg" || parts[1] == "jpeg" || parts[1] == "png" || parts[1] == "webp") { return false }
     let stem = parts[0].split("_")
     if !notes.is_id(stem[0]) { return false }
-    if stem.len() == 3 { return stem[1].starts_with("o") && is_digits(stem[1][1..]) && is_digits(stem[2]) }
+    if stem.len() == 3 { return ["o", "a", "d"].any({ kind => stem[1].starts_with(kind) }) && is_digits(stem[1][1..]) && is_digits(stem[2]) }
     if stem.len() > 3 { return false }
     if stem.len() == 1 || stem[1] == "crop" || stem[1] == "strip" { return true }
     let digits = stem[1].clone()

@@ -40,7 +40,7 @@ priv fn notes_head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own
 }
 
 priv fn style_of(look: app.Palette, own: app.RoomLook, words: app.Words) -> ui.StyleId {
-    match words { .Body => look.body, .Soft => look.soft, .Small => look.small, .Struck => own.struck, .Bad => look.warning, .Strong => look.strong }
+    match words { .Body => look.body, .Soft => look.soft, .Small => look.small, .Struck => own.struck, .Bad => look.warning, .Strong => look.strong, .Collides => own.collides }
 }
 
 /// A place for words: the host's own field while it has the keyboard there, else what is written in it.
@@ -66,7 +66,7 @@ pub fn words_field(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own
 
 priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, id: str, step: app.Step, w: f32) {
     match step.piece {
-        .Group { part, title, side, shut } => {
+        .Group { part, title, side, shut, start } => {
             v.row("group", ui.Box { h: .Fill, align: .End, gap: 6.0, pad: insets(4.0, 0.0, 4.0, 7.0), style: if shut.is_some() { own.clear } else { look.ink } }, |mut v| {
                 if shut is .Some(is_shut) {
                     v.on_click(.Film(.Toggle { part: part.clone() }))
@@ -75,14 +75,14 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                 }
                 v.text_box("title", title, .Fill, .Fixed(16.0), look.label)
                 if !side.is_empty() { v.text_box("side", side, .Fixed(s.fonts.width(side, app.SMALL)), .Fixed(16.0), look.small) }
+                if start is .Some(go) { v.button_box("start", go.label, .Fixed(button_w(s, go.label)), .Fixed(button_h(s)), look.accent, .Film(go.act.clone())) }
             })
         }
-        .Head { number, tone, state, claimed, t, clock } => {
+        .Head { number, tone, state, collides, claimed, t, clock } => {
             v.row("head", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
                 if !number.is_empty() { v.text_box("number", number, .Fixed(s.fonts.width(number, app.STRONG)), .Fixed(18.0), look.strong) }
-                let (ground, words) = chip_of(s, mut v, tone)
-                let label_w = s.fonts.width(state, app.LABEL) + 14.0
-                v.col("state", ui.Box { w: .Fixed(label_w), h: .Fixed(20.0), justify: .Center, style: ground }, |mut v| { v.text_box("label", state, .Fill, .Fixed(16.0), words) })
+                word_chip(s, mut v, "state", state, tone)
+                if collides { word_chip(s, mut v, "conflict", CONFLICT, .Conflict) }
                 if claimed && s.room.book.find(id) is .Some(i) {
                     let long = notes.lasting(s.room.worked(s.room.book.notes[i]))
                     v.text_box("since", long, .Fixed(s.fonts.width(long, app.SMALL) + 4.0), .Fixed(16.0), look.small)

@@ -5,6 +5,7 @@ const FIELD_SLOT = 0x50000001
 const PICTURES = 0x20000000
 const PICTURES_END = 0x40000000
 const PICTURE_NAME = 'Picture of the video'
+const FINGER_DRAWS_ON = 'Draw on '
 const PREPARED_WITHIN_MS = 60_000
 const SENT_WITHIN_MS = 60_000
 const LONG_SIDE = 1600
@@ -33,6 +34,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   let preparing = new AbortController()
   let field = null
   let drawn = { rect: null, covers: [] }
+  let sheets = []
   let shown = { surfaces: [], controls: [] }
   const words = document.createElement('textarea')
   words.className = 'words'
@@ -121,10 +123,9 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   })
   addEventListener('keyup', event => event.key.toLowerCase() === 'z' && beforeKey(false))
   addEventListener('blur', () => beforeKey(false))
-  addEventListener('paste', event => field?.id === 'note' && take(event.clipboardData.files))
-  addEventListener('dragover', event => field?.id === 'note' && event.preventDefault())
+  addEventListener('paste', event => take(event.clipboardData.files))
+  addEventListener('dragover', event => event.preventDefault())
   addEventListener('drop', event => {
-    if (field?.id !== 'note') return
     event.preventDefault()
     take(event.dataTransfer.files)
   })
@@ -181,6 +182,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     const seen = new Set()
     let writing = false
     let staged = false
+    sheets = frame.controls.filter(control => control.name.startsWith(FINGER_DRAWS_ON)).map(control => control.rect)
     for (const surface of frame.surfaces) {
       const slot = surface.slotId
       if (!surface.visible) continue
@@ -220,7 +222,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     isStage(x, y) {
       const { rect, covers } = drawn
       const inside = ([left, top, w, h]) => x >= left && x < left + w && y >= top && y < top + h
-      return !!rect && inside(rect) && !covers.some(inside)
+      return sheets.some(inside) || (!!rect && inside(rect) && !covers.some(inside))
     },
     perform(order) {
       if (typeof order === 'string') return perform[order]({})

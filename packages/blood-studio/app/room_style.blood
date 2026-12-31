@@ -3,7 +3,7 @@ namespace app
 
 /// What a state of a note is told with, besides its words.
 @derive(Copy, Eq)
-pub enum Tone { Plain, Choose, Ask, Open, Fixing, Done, Bad, Always }
+pub enum Tone { Plain, Yours, Conflict, Open, Fixing, Done, Bad, Always }
 
 @derive(Copy)
 priv struct Tint { ink: u32, ground: u32 }
@@ -12,8 +12,8 @@ priv fn tint(light: bool, tone: app.Tone) -> Tint {
     if light {
         return match tone {
             .Plain => Tint { ink: BASE_800, ground: BASE_100 }
-            .Choose => Tint { ink: YELLOW_800, ground: YELLOW_50 }
-            .Ask => Tint { ink: PURPLE_800, ground: PURPLE_50 }
+            .Yours => Tint { ink: YELLOW_800, ground: YELLOW_50 }
+            .Conflict => Tint { ink: ORANGE_800, ground: ORANGE_50 }
             .Open => Tint { ink: BLUE_800, ground: BLUE_50 }
             .Fixing => Tint { ink: CYAN_800, ground: CYAN_50 }
             .Done => Tint { ink: GREEN_800, ground: GREEN_50 }
@@ -23,8 +23,8 @@ priv fn tint(light: bool, tone: app.Tone) -> Tint {
     }
     match tone {
         .Plain => Tint { ink: BASE_300, ground: BASE_850 }
-        .Choose => Tint { ink: YELLOW_300, ground: YELLOW_950 }
-        .Ask => Tint { ink: PURPLE_300, ground: PURPLE_950 }
+        .Yours => Tint { ink: YELLOW_300, ground: YELLOW_950 }
+        .Conflict => Tint { ink: ORANGE_300, ground: ORANGE_950 }
         .Open => Tint { ink: BLUE_300, ground: BLUE_950 }
         .Fixing => Tint { ink: CYAN_300, ground: CYAN_950 }
         .Done => Tint { ink: GREEN_300, ground: GREEN_950 }
@@ -34,7 +34,7 @@ priv fn tint(light: bool, tone: app.Tone) -> Tint {
 }
 
 pub fn tone_of(state: notes.State) -> app.Tone {
-    match state { .Choosing => .Choose, .Asking => .Ask, .Open => .Open, .Fixing => .Fixing, .Done => .Done }
+    match state { .Waiting => .Yours, .Open => .Open, .Fixing => .Fixing, .Done => .Done }
 }
 
 /// A note that is back after a fix is told apart from a new one.
@@ -43,7 +43,7 @@ pub fn note_tone(n: notes.Note) -> app.Tone {
         .Always => .Always
         .Rule => .Plain
         .Reference => if n.state == .Open { .Plain } else { tone_of(n.state) }
-        .Fix => if n.state == .Open && !n.fixes.is_empty() { .Bad } else { tone_of(n.state) }
+        .Fix => if n.state == .Open && !n.is_sent_back() && !n.fixes.is_empty() { .Bad } else { tone_of(n.state) }
     }
 }
 
@@ -87,6 +87,8 @@ pub struct RoomLook {
     pub on_accent_words: ui.StyleId
     pub link_small: ui.StyleId
     pub struck: ui.StyleId
+    /// What cannot hold together with something that must always be so.
+    pub collides: ui.StyleId
     /// Cuts what lies below out of the window, down to what a native host shows there.
     pub hole: ui.StyleId
 }
@@ -128,6 +130,7 @@ pub fn room_look(s: app.Model, mut v: ui.View<app.Msg>) -> app.RoomLook {
         best_words: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.LABEL, BLACK) })
         link_small: v.style(letters(app.SMALL, c.accent_ink))
         struck: v.style(letters(app.BODY, c.faint))
+        collides: v.style(letters(app.BODY, tint(s.light, .Conflict).ink))
         hole: v.style(ui.Style { vibrancy: true })
     }
 }
@@ -143,6 +146,14 @@ pub fn chip_of(s: app.Model, mut v: ui.View<app.Msg>, tone: app.Tone) -> (ui.Sty
     let t = tint(s.light, tone)
     (v.style(ui.Style { bg: .Some(rgb(t.ground)), radius: 4.0 }), v.style(ui.Style { text_align: .Some(.Center), ..letters(app.LABEL, t.ink) }))
 }
+
+/// A short word on its own ground.
+priv fn word_chip(s: app.Model, mut v: ui.View<app.Msg>, key: str, word: str, tone: app.Tone) {
+    let (ground, words) = chip_of(s, mut v, tone)
+    v.col(key, ui.Box { w: .Fixed(s.fonts.width(word, app.LABEL) + 14.0), h: .Fixed(20.0), justify: .Center, style: ground }, |mut v| { v.text_box("label", word, .Fill, .Fixed(16.0), words) })
+}
+
+const CONFLICT: str = "Conflict"
 
 pub fn ink_of(s: app.Model, tone: app.Tone) -> ui.Color { rgb(tint(s.light, tone).ink) }
 

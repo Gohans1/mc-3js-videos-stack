@@ -13,13 +13,13 @@ const FIELD_H: f32 = 78.0
 const SHORT: u64 = 3
 
 @derive(Copy, Eq)
-pub enum Words { Body, Soft, Small, Struck, Bad, Strong }
+pub enum Words { Body, Soft, Small, Struck, Bad, Strong, Collides }
 
 pub enum Piece {
-    /// Over the notes of one state. `shut` where it can be shut.
-    Group { part: str, title: str, side: str, shut: Option<bool> }
+    /// Over the notes of one state. `shut` where it can be shut, `start` where they can be gone through.
+    Group { part: str, title: str, side: str, shut: Option<bool>, start: Option<app.Choice> }
     /// `clock` is empty for a note about no moment.
-    Head { number: str, tone: app.Tone, state: str, claimed: bool, t: f64, clock: str }
+    Head { number: str, tone: app.Tone, state: str, collides: bool, claimed: bool, t: f64, clock: str }
     Lines { lines: Vec<str>, words: app.Words, act: Option<room.Act> }
     /// Pictures side by side.
     Covers { list: Vec<app.Cover>, w: f32 }
@@ -44,8 +44,11 @@ pub struct NoteRow {
 }
 
 pub fn state_name(state: notes.State) -> str {
-    match state { .Choosing => "Choose", .Asking => "AI asks", .Open => "To fix", .Fixing => "Fixing", .Done => "Done" }
+    match state { .Waiting => "Needs you", .Open => "To fix", .Fixing => "Fixing", .Done => "Done" }
 }
+
+/// It was answered, and it is the AI's turn.
+const SENT_BACK: str = "Sent to AI"
 
 /// What stands over a note.
 priv fn title_of(n: notes.Note) -> str {
@@ -53,7 +56,7 @@ priv fn title_of(n: notes.Note) -> str {
         .Always => "Always"
         .Rule => "Rule"
         .Reference => if n.state == .Open { "On the reference" } else { state_name(n.state) }
-        .Fix => if n.state == .Open && !n.fixes.is_empty() { "Needs work" } else { state_name(n.state) }
+        .Fix => if n.is_sent_back() { SENT_BACK } else if n.state == .Open && !n.fixes.is_empty() { "Needs work" } else { state_name(n.state) }
     }
 }
 
@@ -128,13 +131,14 @@ pub fn picture_ratio(s: app.Model, n: notes.Note) -> f32 {
 priv fn covers(s: app.Model, n: notes.Note, media: room.Media, w: f32) -> Option<app.Step> {
     let list: Vec<app.Cover> = []
     let most: f32 = 2.0
-    if n.state == .Choosing && n.round() is .Some(round) {
-        most = room.FIRST_OPTIONS.to_f32()
-        let all = s.room.option_pictures(round)
-        let shown = std.num.min(all.len(), room.FIRST_OPTIONS)
+    let sent: Vec<str> = if n.state == .Waiting && n.round() is .Some(round) { s.room.option_pictures(round) } else { [] }
+    if sent.any({ one => !one.is_empty() }) {
+        if sent.len() > 2 { most = room.FIRST_OPTIONS.to_f32() }
+        let shown = std.num.min(sent.len(), room.FIRST_OPTIONS)
         for i in 0..shown {
-            let more = if i + 1 == shown && all.len() > shown { "  +${all.len() - shown}" } else { "" }
-            list.push(Cover { name: "${i + 1}$more", address: room.tile(all[i]), act: .OpenOptions { id: n.id.clone() } })
+            if sent[i].is_empty() { continue }
+            let more = if i + 1 == shown && sent.len() > shown { "  +${sent.len() - shown}" } else { "" }
+            list.push(Cover { name: "${i + 1}$more", address: room.tile(sent[i]), act: .OpenOptions { id: n.id.clone() } })
         }
     } else {
         let all = pictures_of(n.kind, media)
@@ -172,8 +176,9 @@ priv fn number_of(s: app.Model, id: str) -> str { if s.room.book.numbers.lookup(
 priv fn always_out_of(s: app.Model, id: str) -> Vec<str> { [n.id.clone() for n in s.room.book.notes if n.from is .Some(from) && from.note == id] }
 
 /// How a note hangs together with others.
-priv fn link_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32) {
-    let list = [("Always: ${number_of(s, id)}", id.clone()) for id in always_out_of(s, n.id)]
+priv fn link_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, against: Vec<str>, w: f32) {
+    let list = [(s.room.name_of(id), id.clone()) for id in against]
+    list.append_move([("Always: ${number_of(s, id)}", id.clone()) for id in always_out_of(s, n.id)])
     let changed = false
     if n.from is .Some(from) {
         if s.room.book.source_of(from) is .Some(has_changed) {
@@ -185,6 +190,16 @@ priv fn link_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32
     if changed { steps.push(small_line(s, "That note was worked on again since", w)) }
 }
 
+/// `Collides with Always #31: “the hallway stays dark”`
+pub fn collision(s: app.Model, id: str) -> str { "Collides with ${s.room.name_of(id)}: “${if s.room.book.find(id) is .Some(i) { one_line(s.room.book.notes[i].text) } else { "" }}”" }
+
+/// What the AI sent and waits for, right under what it is about.
+priv fn sent_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, round: notes.Round, w: f32) {
+    if !round.text.is_empty() { steps.push(lines_step(s.fonts.wrapped(round.text, w, app.STRONG, 6), .Strong, .None)) }
+    for id in s.room.standing(round) { steps.push(lines_step(s.fonts.wrapped(collision(s, id), w, app.BODY, 2), .Collides, .None)) }
+    if !s.room.option_pictures(round).any({ one => !one.is_empty() }) { for i in 0..round.options.len() { steps.push(lines_step([s.fonts.fitted("${i + 1}  ${round.options[i].name}", w, app.BODY)], .Body, .Some(.OpenOptions { id: n.id.clone() }))) } }
+}
+
 /// The card of a note; `forms` where somebody can answer in it.
 pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
     let n: view notes.Note = s.room.book.notes[at]
@@ -193,10 +208,13 @@ pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
     let steps: Vec<app.Step> = []
     let number = if s.room.book.numbers.lookup(n.id) is .Some(k) { "#$k" } else { "" }
     let t = moment_for(n, media)
-    steps.push(Step { h: 22.0, piece: .Head { number, tone: app.note_tone(n), state: title_of(n), claimed: n.state == .Fixing, t, clock: if n.kind == .Rule { "" } else { ink.clock(t) } } })
+    let asked: Option<notes.Round> = if n.state == .Waiting { n.round() } else { .None }
+    let against: Vec<str> = if asked is .Some(round) { s.room.standing(round) } else { [] }
+    steps.push(Step { h: 22.0, piece: .Head { number, tone: app.note_tone(n), state: title_of(n), collides: n.state == .Waiting && !against.is_empty(), claimed: n.state == .Fixing, t, clock: if n.kind == .Rule { "" } else { ink.clock(t) } } })
     let shot = if n.kind == .Rule { "" } else if n.shot is .Some(k) { "Shot $k" } else { "No film shot" }
     steps.push(small_line(s, joined([shot, if n.kind == .Rule { "" } else { n.shot_name.clone() }, day_words(s.room.local(n.at))]), w))
-    if covers(s, n, media, w) is .Some(step) { steps.push(step) }
+    let seen = covers(s, n, media, w)
+    if asked.is_none() && seen is .Some(step) { steps.push(step.clone()) }
     if !media.no_after.is_empty() { steps.push(small_line(s, "No after image: ${media.no_after}", w)) }
 
     let more = "more/${n.id}"
@@ -209,8 +227,12 @@ pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
     steps.push(lines_step(lines, if n.state == .Done { .Soft } else { .Body }, if n.kind == .Rule { Option<room.Act>.None } else { .Some(.Visit { id: n.id.clone(), t }) }))
     let tags = tags_of(s, n)
     if !tags.is_empty() { steps.push(lines_step(s.fonts.wrapped(tags, w, app.SMALL, 2), .Small, .None)) }
+    if asked is .Some(round) {
+        sent_steps(s, mut steps, n, round, w)
+        if seen is .Some(step) { steps.push(step.clone()) }
+    }
 
-    link_steps(s, mut steps, n, w)
+    link_steps(s, mut steps, n, against, w)
     let thread = n.thread()
     history(s, mut steps, n, thread.prior, w)
     if thread.ask is .Some(ask) {
@@ -218,8 +240,8 @@ pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
         steps.push(lines_step(s.fonts.wrapped(ask.text, w, app.BODY, if open { 0 } else { 4 }), .Body, .None))
         if s.fonts.wrapped(ask.text, w, app.BODY, 0).len() > 4 { long = true }
     }
-    if thread.fix is .Some(fix) {
-        let who = if fix.ask { if n.state == .Asking { "AI asks" } else { "AI asked" } } else if n.state == .Done { "AI fixed" } else { "Previous AI fix" }
+    if thread.fix is .Some(fix) && (asked.is_none() || !fix.ask) {
+        let who = if fix.ask { "AI asked" } else if n.state == .Done { "AI fixed" } else { "Previous AI fix" }
         steps.push(small_line(s, entry_line(s, who, fix.at, fix.worked, fix.checkpoint), w))
         steps.push(lines_step(s.fonts.wrapped(fix.what, w, app.BODY, if open { 0 } else { 4 }), if fix.ask { .Strong } else { .Body }, .None))
         if s.fonts.wrapped(fix.what, w, app.BODY, 0).len() > 4 { long = true }
@@ -237,15 +259,18 @@ pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
 
 /// What can be done with a note in its state.
 priv fn form_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32) {
-    if n.state == .Choosing && n.round() is .Some(round) {
-        let ways: Vec<app.Choice> = [Choice { label: "Choose from ${round.options.len()}", act: .OpenOptions { id: n.id.clone() } }]
-        if s.room.options_of(n.id) is .Options { seen } && s.room.answer(seen) is .Some(answer) && answer.ends { ways.push(Choice { label: USE_FIRST, act: .SendPicks { id: n.id.clone() } }) }
-        steps.push(buttons_step(s, ways, 1, w))
-    }
     let place = "answer/${n.id}"
-    if n.state == .Asking || s.room.focus == place || s.room.words.contains(place) {
-        steps.push(Step { h: FIELD_H, piece: .Field { place: place.clone(), hint: if n.state == .Asking { "Your answer" } else { "What should be different?" }, act: .Answer { id: n.id.clone() } } })
-        steps.push(buttons_step(s, [Choice { label: "Send to AI", act: .SendAnswer { id: n.id.clone() } }], 1, w))
+    let is_question = false
+    if n.state == .Waiting && n.round() is .Some(round) {
+        let count = round.options.len()
+        is_question = count == 0
+        let ways: Vec<app.Choice> = [Choice { label: if count > 1 { "Choose from $count" } else { "Look closer" }, act: .OpenOptions { id: n.id.clone() } }]
+        if s.room.options_of(n.id) is .Options { seen } && s.room.answer(seen) is .Some(answer) && answer.ends { ways.insert(if count > 1 { 1 } else { 0 }, Choice { label: keep_label(count), act: .SendPicks { id: n.id.clone() } }) ?? () }
+        if !is_question { steps.push(buttons_step(s, ways, 1, w)) }
+    }
+    if is_question || s.room.focus == place || s.room.words.contains(place) {
+        steps.push(Step { h: FIELD_H, piece: .Field { place: place.clone(), hint: if is_question { ANSWER_HINT } else { "What should be different?" }, act: .Answer { id: n.id.clone() } } })
+        steps.push(buttons_step(s, [Choice { label: SEND, act: .SendAnswer { id: n.id.clone() } }], 1, w))
     }
     let always_place = "always/${n.id}"
     let can_say = n.state == .Done && n.kind == .Fix && always_out_of(s, n.id).is_empty()
@@ -259,7 +284,7 @@ priv fn form_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32
     if can_say && !is_saying { list.push(Choice { label: "Always", act: .SayAlways { id: id.clone() } }) }
     if n.state == .Open && n.kind == .Fix { list.push(Choice { label: "Done", act: .Done { id: id.clone() } }) }
     // What was chosen can be chosen anew.
-    if n.state != .Choosing && n.round().is_some() { list.push(Choice { label: "Options", act: .OpenOptions { id: id.clone() } }) }
+    if n.state != .Waiting && !n.rounds.is_empty() { list.push(Choice { label: "Options", act: .OpenOptions { id: id.clone() } }) }
     if n.state == .Fixing { list.push(Choice { label: "Release", act: .Release { id: id.clone() } }) }
     if n.state == .Open && !n.kind.stands() && !n.fixes.is_empty() && s.room.focus != place { list.push(Choice { label: "Add to it", act: .Answer { id: id.clone() } }) }
     if n.state == .Done {
@@ -272,8 +297,9 @@ priv fn form_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32
     steps.push(buttons_step(s, list, 0, w))
 }
 
-priv fn group_row(part: str, title: str, side: str, shut: Option<bool>) -> app.NoteRow {
-    NoteRow { h: 38.0, steps: [Step { h: 38.0, piece: .Group { part: part.clone(), title: title.clone(), side: side.clone(), shut } }] }
+priv fn group_row(s: app.Model, part: str, title: str, side: str, shut: Option<bool>, move start: Option<app.Choice>) -> app.NoteRow {
+    let h = if start.is_some() { button_h(s) + 16.0 } else { 38.0 }
+    NoteRow { h, steps: [Step { h, piece: .Group { part: part.clone(), title: title.clone(), side: side.clone(), shut, start } }] }
 }
 
 priv fn empty_row(s: app.Model, text: str, w: f32) -> app.NoteRow {
@@ -297,7 +323,7 @@ pub fn note_rows(s: app.Model, width: f32) -> Vec<app.NoteRow> {
     if r.list.order != .Usual {
         // One order for all: no groups.
         let all: Vec<u64> = []
-        for state in [notes.State.Choosing, .Asking, .Fixing, .Open, .Done] {
+        for state in [notes.State.Waiting, .Fixing, .Open, .Done] {
             for kind in [notes.Kind.Fix, .Reference, .Always, .Rule] { if r.list.tab.takes(kind, state) { for i in r.group(kind, state) { all.push(i) } } }
         }
         all.sort_by { (a: u64, b: u64) -> std.Ordering =>
@@ -308,21 +334,23 @@ pub fn note_rows(s: app.Model, width: f32) -> Vec<app.NoteRow> {
     } else {
         // Those on a reference that are not open stand with the others of their state.
         let groups: Vec<(room.Tab, Vec<notes.Kind>, str)> = [
-            (.Yours, [.Fix, .Reference], "Needs you"), (.Fixing, [.Fix, .Reference], "Fixing"), (.Open, [.Reference], "On the reference"), (.Open, [.Fix], "To fix")
+            (.Yours, [.Fix, .Reference], "Needs you"), (.Fixing, [.Fix, .Reference], "Fixing"), (.Open, [.Fix], SENT_BACK), (.Open, [.Reference], "On the reference"), (.Open, [.Fix], "To fix")
             (.Standing, [.Rule], "Rules"), (.Standing, [.Always], "Always"), (.Done, [.Fix, .Reference], "Done")
         ]
         for g in groups {
             if r.list.tab != .All && r.list.tab != g.0 { continue }
             let list: Vec<u64> = []
-            for state in [notes.State.Choosing, .Asking, .Fixing, .Open, .Done] {
-                for kind in g.1 { if g.0.takes(kind, state) { for i in r.group(kind, state) { list.push(i) } } }
+            for state in [notes.State.Waiting, .Fixing, .Open, .Done] {
+                for kind in g.1 { if g.0.takes(kind, state) { for i in r.group(kind, state) { if g.0 != .Open || kind != .Fix || r.book.notes[i].is_sent_back() == (g.2 == SENT_BACK) { list.push(i) } } } }
             }
+            if g.0 == .Yours { list.sort_by { (a: u64, b: u64) -> std.Ordering => r.book.notes[a].t.cmp(r.book.notes[b].t) } }
             if list.is_empty() { continue }
             // With nothing over them, there is nothing to make room for.
             let folds = g.0 == .Done && r.list.tab == .All && !out.is_empty()
             let shut = folds && !r.open.contains("Done")
             let learned = if g.0 == .Done { learned_in(s, list) } else { 0 }
-            out.push(group_row(g.2, "${g.2} (${list.len()})", if learned > 0 { "$learned learned" } else { "" }, if folds { .Some(shut) } else { .None }))
+            let start: Option<app.Choice> = if g.0 == .Yours && forms { .Some(Choice { label: if list.len() == 1 { "Open" } else { "Go through all ${list.len()}" }, act: .OpenOptions { id: r.book.notes[list[0]].id.clone() } }) } else { .None }
+            out.push(group_row(s, g.2, "${g.2} (${list.len()})", if learned > 0 { "$learned learned" } else { "" }, if folds { .Some(shut) } else { .None }, move start))
             if shut { continue }
             for i in list { out.push(note_row(s, i, w, forms)) }
         }
@@ -331,7 +359,7 @@ pub fn note_rows(s: app.Model, width: f32) -> Vec<app.NoteRow> {
         let why = if r.list.filter.count() > 0 { "No notes match these filters." } else {
             match r.list.tab {
                 .All => if r.phone { "No notes yet. Tap the video, or Note, to add one." } else { "No notes yet. Click the video, draw on it, or press N to add one." }
-                .Yours => "Nothing waits for you."
+                .Yours => "Nothing needs you. What the AI wants you to decide lands here."
                 .Fixing => "No fix is in progress."
                 .Open => "Nothing is left to fix."
                 .Standing => "What must always be so, at a moment or in the whole film, stays here."

@@ -78,6 +78,7 @@ priv fn reminders(dir: str, all: Vec<Listed>, about: Vec<std.json.Value>) -> str
     if !close.is_empty() { out.push("Close by, this must always be so, unless the note says otherwise:\n$close") }
     if !around.is_empty() { out.push("${around.len()} more a little further away may matter: ${std.text.join(around, ", ")}. To read one: bun run notes <its number>\n") }
     if !rules.is_empty() { out.push("The creator's rules for this film:\n$rules") }
+    if !out.is_empty() { out.push("The note and one of these cannot both hold? Send your way and any others: bun run options ID <list.json> --against <its number>\n") }
     out
 }
 

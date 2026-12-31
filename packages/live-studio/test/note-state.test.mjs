@@ -141,7 +141,7 @@ test("the fix handed in last can be changed, and nothing else answers a done not
   const asked = note();
   applyChange(asked, { claim: true }, "2026-11-29T01:00:00.000Z");
   applyChange(asked, { fix: { what: "which door?", ask: true } }, "t1");
-  assert.match(applyChange(asked, { fix: {} }, "t2").why, /your question/);
+  assert.match(applyChange(asked, { fix: {} }, "t2").why, /waits for the creator/);
   assert.equal(asked.fixes.length, 1);
 });
 
@@ -160,7 +160,7 @@ test("a note that wants options takes no fix before the creator picked one", () 
   assert.deepEqual(applyChange(n, twoOptions(), "t2"), { ok: true });
   assert.equal(noteState(n), "check");
   assert.equal(n.done, true, "scripts that only know done leave it alone while it waits");
-  assert.match(applyChange(n, { fix: {} }, "t3").why, /choose from your options/);
+  assert.match(applyChange(n, { fix: {} }, "t3").why, /waits for the creator/);
 
   assert.deepEqual(applyChange(n, { pick: { round: "t2", picked: [2], text: "darker" } }, "t4"), {
     ok: true,
@@ -187,7 +187,11 @@ test("keeping the option that is already in the film ends the note with its pict
 });
 
 test("the first option with a wish, or together with another, is work for the AI", () => {
-  for (const pick of [{ picked: [1], text: "a bit darker" }, { picked: [1, 2] }]) {
+  for (const pick of [
+    { picked: [1], text: "a bit darker" },
+    { picked: [1, 2] },
+    { picked: [1], drawn: [{ on: 1, pin: { x: 0.5, y: 0.5 } }] },
+  ]) {
     const n = note();
     applyChange(n, twoOptions(), "t1");
     applyChange(n, { pick: { round: "t1", ...pick } }, "t2");
@@ -203,12 +207,13 @@ test("only the first option is in the film, and says what was changed for it", (
   assert.match(send([options[0], options[0]]), /option 2 has a did/);
 });
 
-test("none of the options sends the AI for others, and a choice among replaced ones is refused", () => {
+test("none of the options needs words, and a choice among replaced ones is refused", () => {
   const n = note();
   applyChange(n, twoOptions(), "t1");
-  applyChange(n, { pick: { round: "t1", picked: [] } }, "t2");
-  assert.equal(n.wantsOptions, 0);
-  assert.equal(noteThread(n).at(-1).text, "None of these, try again.");
+  assert.match(applyChange(n, { pick: { round: "t1", picked: [] } }, "t2").why, /say what you want/);
+  applyChange(n, { pick: { round: "t1", picked: [], text: "warmer", wantsOptions: 3 } }, "t2");
+  assert.equal(n.wantsOptions, 3);
+  assert.equal(noteThread(n).at(-1).text, "None of these: warmer");
   applyChange(n, twoOptions(), "t3");
   for (const [pick, why] of [
     [{ round: "t1", picked: [1] }, /new options/],
@@ -219,12 +224,22 @@ test("none of the options sends the AI for others, and a choice among replaced o
   assert.equal(noteState(n), "check");
 });
 
-test("options without a name or alone are refused, and leave the note as it was", () => {
-  const n = note();
+test("options without a name, too few for the wish or against nothing are refused, and leave the note as it was", () => {
+  const n = note({ wantsOptions: 2 });
   assert.match(applyChange(n, twoOptions({ name: " " }), "t1").why, /option 2 needs its name/);
   const [only] = twoOptions().options.options;
   assert.match(applyChange(n, { options: { options: [only] } }, "t1").why, /2 to 20/);
-  assert.deepEqual(n, note());
+  assert.match(applyChange(n, twoOptions({ breaks: true }), "t1").why, /name what in against/);
+  assert.deepEqual(n, note({ wantsOptions: 2 }));
+});
+
+test("one way out of a collision needs no picture, and a kept one ends the note", () => {
+  const n = note();
+  const options = [{ name: "Lighter", did: "sun 4", breaks: true }];
+  applyChange(n, { options: { text: " one or the other ", against: ["dark1"], options } }, "t1");
+  assert.deepEqual(n.rounds, [{ at: "t1", text: "one or the other", against: ["dark1"], options }]);
+  applyChange(n, { pick: { round: "t1", picked: [1] } }, "t2");
+  assert.equal(noteState(n), "done");
 });
 
 test("a fix that waited for a score, from when there were scores, is done", () => {

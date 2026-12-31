@@ -32,7 +32,7 @@ priv fn fresh(before: Vec<std.json.Value>, now: Vec<std.json.Value>) -> Vec<std.
     let offered: Set<str> = Set.new()
     for row in before {
         marks.insert(js.json.text(row, "id"), mark_of(row))
-        if notes.state_of(row) == .Choosing { offered.insert(js.json.text(row, "id")) }
+        if notes.state_of(row) == .Waiting { offered.insert(js.json.text(row, "id")) }
     }
     [row.clone() for row in now if marks.lookup(js.json.text(row, "id")) != Option.Some(mark_of(row)) && (notes.state_of(row) == .Open && notes.kind_of(row) == .Fix || notes.state_of(row) == .Done && offered.contains(js.json.text(row, "id")))]
 }

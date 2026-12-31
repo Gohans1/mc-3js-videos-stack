@@ -144,7 +144,7 @@ priv fn renew_rows(mut model: app.Model, width: f32) {
 
 /// Whether an act changes what a card of the list shows.
 priv fn moves_cards(act: room.Act) -> bool {
-    match act { .Scrub { .. } | .Point { .. } | .SeekTo { .. } | .SeekBy { .. } | .Step { .. } | .Volume { .. } | .LookAt { .. } | .ShowBefore { .. } | .Swipe { .. } => false, _ => true }
+    match act { .Scrub { .. } | .Point { .. } | .DrawOn { .. } | .SeekTo { .. } | .SeekBy { .. } | .Step { .. } | .Volume { .. } | .LookAt { .. } | .ShowBefore { .. } | .Swipe { .. } => false, _ => true }
 }
 
 priv fn acts_on_film(mut model: app.Model, act: room.Act) {

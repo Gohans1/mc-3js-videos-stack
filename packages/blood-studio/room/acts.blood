@@ -76,8 +76,14 @@ pub enum Act {
     /// Puts the place for words where those about the options go.
     Comment { id: str }
     SendPicks { id: str }
-    /// None of these options.
-    TryAgain { id: str }
+    /// Draws on the pictures of the options with this tool, or no longer; without a tool a tap points and a drag draws.
+    DrawOptions { on: bool, tool: Option<ink.Kind> }
+    /// A pointer on the picture `on` of a decision: the number of an option, 0 for the film as it was.
+    DrawOn { on: u64, hand: room.Hand, touch: ink.Touch, width: f64, height: f64 }
+    /// The note before or after the one that is decided, of those that wait.
+    NextWaiting { forward: bool }
+    /// They chose against the note `id`, which must always hold: takes it away, or opens it to say it anew.
+    Rethink { id: str, gone: bool }
 
     /// Shows the moment `t` of a note on its own video.
     Visit { id: str, t: f64 }
@@ -127,6 +133,9 @@ pub struct OptionsView {
     /// Where a finger took hold of it, and how far it drew it.
     pub held_at: Option<f64> = .None
     pub pulled: f64 = 0.0
+    /// A pointer draws on the pictures, with this tool, and does not pick or draw them aside.
+    pub draws: bool = false
+    pub tool: Option<ink.Kind> = .None
 }
 
 /// What goes to the AI when somebody sends their choice.
@@ -156,16 +165,19 @@ pub struct List {
     pub order: notes.Order = .Usual
 }
 
-/// The notes a tab shows: those of the person wait for a choice or an answer.
+/// The notes a tab shows: those of the person wait for them.
 pub fn Tab.takes(t: room.Tab, kind: notes.Kind, state: notes.State) -> bool {
     if kind.stands() { return t == .All || t == .Standing }
-    match t { .All => true, .Yours => state == .Choosing || state == .Asking, .Fixing => state == .Fixing, .Open => state == .Open, .Standing => false, .Done => state == .Done }
+    match t { .All => true, .Yours => state == .Waiting, .Fixing => state == .Fixing, .Open => state == .Open, .Standing => false, .Done => state == .Done }
 }
 
 /// The notes of one kind and state that the filter lets through.
 pub fn Room.group(r: room.Room, kind: notes.Kind, state: notes.State) -> Vec<u64> {
     [i for i in notes.listed(r.book.notes, state, r.list.filter, r.list.order) if r.book.notes[i].kind == kind]
 }
+
+/// The notes that wait for the person and that the filter lets through, by their time in the film.
+pub fn Room.waiting(r: room.Room) -> Vec<u64> { [i for i in notes.listed(r.book.notes, .Waiting, r.list.filter, .FilmFirst) if !r.book.notes[i].kind.stands()] }
 
 /// How many notes a tab has, whatever the filter.
 pub fn Room.count(r: room.Room, tab: room.Tab) -> u64 {

@@ -113,7 +113,8 @@ priv fn notices(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: a
     for n in s.room.notices {
         let undo: f32 = if n.undo.is_some() { 60.0 } else { 0.0 }
         let copy: f32 = if n.tone == .Bad && !n.detail.is_empty() { 60.0 } else { 0.0 }
-        let wide = w - 60.0 - undo - copy
+        let rethink: f32 = if n.about.is_empty() { 0.0 } else { 122.0 }
+        let wide = w - 60.0 - undo - copy - rethink
         let title = s.fonts.wrapped(n.title, wide, app.STRONG, 3)
         let detail = s.fonts.wrapped(n.detail, wide, app.BODY, 6)
         let h = (title.len() + detail.len()).to_f32() * 19.0 + 20.0
@@ -124,6 +125,10 @@ priv fn notices(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: a
                     text_lines(mut v, "detail", detail, look.soft)
                 })
                 if undo > 0.0 { v.button_box("undo", "Undo", .Fixed(56.0), .Fixed(28.0), look.quiet, .Film(.TakeBack { notice: n.id })) }
+                if rethink > 0.0 {
+                    v.button_box("edit", "Edit", .Fixed(52.0), .Fixed(28.0), look.button, .Film(.Rethink { id: n.about.clone(), gone: false }))
+                    v.button_box("delete", "Delete", .Fixed(62.0), .Fixed(28.0), look.button, .Film(.Rethink { id: n.about.clone(), gone: true }))
+                }
                 if copy > 0.0 { v.button_box("copy", "Copy", .Fixed(56.0), .Fixed(28.0), look.quiet, .Copy { of: "notice", text: n.detail.clone() }) }
                 sign_button(mut v, "close", .Close, "Close", 28.0, look.quiet, own.soft, .Film(.CloseNotice { notice: n.id }))
             })
@@ -152,7 +157,11 @@ pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width
     v.stack("film", ui.Box.fill(), |mut v| {
         if choosing {
             app.options_view(s, mut v, look, own, width, height)
-            v.stack("over", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| { notices(s, mut v, look, own, rect(0.0, app.banner_h(s, width) + OPTIONS_HEAD, width, height), 0.0) })
+            v.stack("over", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+                let area = rect(0.0, app.banner_h(s, width) + OPTIONS_HEAD, width, height)
+                let taken = pill(s, mut v, look, own, area)
+                notices(s, mut v, look, own, area, taken)
+            })
             return
         }
         app.stage(s, mut v, own, frame)

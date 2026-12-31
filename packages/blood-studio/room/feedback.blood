@@ -1,0 +1,133 @@
+/// What goes back to the AI with a decision besides words: the options picked, pictures of the person's own, and what they
+/// drew on the pictures of the AI.
+namespace room
+
+/// It belongs to the options of `round`; newer ones begin without it.
+@derive(Eq)
+pub struct Feedback {
+    pub round: str = ""
+    pub picked: Vec<u64> = []
+    pub refs: Vec<str> = []
+    /// The picture that was drawn on last comes last.
+    pub drawn: Vec<notes.Drawn> = []
+}
+
+pub fn Feedback.has_pictures(f: room.Feedback) -> bool { !f.refs.is_empty() || !f.drawn.is_empty() }
+
+/// What lies on the picture `on`: the number of an option, 0 for the film as it was.
+pub fn Feedback.on(f: room.Feedback, on: u64) -> notes.Drawn {
+    for one in f.drawn { if one.on == on { return one.clone() } }
+    notes.Drawn { on }
+}
+
+pub fn Feedback.put(mut f: room.Feedback, drawn: notes.Drawn) {
+    f.drawn.retain { one => one.on != drawn.on }
+    if drawn.pin.is_some() || !drawn.marks.is_empty() { f.drawn.push(drawn.clone()) }
+}
+
+/// Takes back the newest stroke, then the pin.
+pub fn Feedback.undo(mut f: room.Feedback) {
+    if f.drawn.is_empty() { return }
+    let last = f.drawn[f.drawn.len() - 1].clone()
+    if last.marks.is_empty() { last.pin = .None } else { last.marks.truncate(last.marks.len() - 1) }
+    f.put(last)
+}
+
+pub fn Feedback.json(f: room.Feedback) -> std.json.Value {
+    let out = std.json.object()
+    out.push("round", .Str(f.round.clone()))
+    out.push("picked", js.json.of(f.picked))
+    out.push("refs", js.json.of(f.refs))
+    out.push("drawn", js.json.array([d.json() for d in f.drawn]))
+    out.finish()
+}
+
+pub fn Feedback.read(v: std.json.Value) -> room.Feedback {
+    let picked: Vec<u64> = []
+    for one in js.json.list(js.json.get(v, "picked")) { if one is .Number(x) { picked.push(std.num.parse_u64(x.text) ?? 0) } }
+    Feedback { round: js.json.text(v, "round"), picked, refs: js.json.strs(js.json.get(v, "refs")), drawn: [notes.Drawn.read(one) for one in js.json.list(js.json.get(v, "drawn"))] }
+}
+
+/// What was added so far for what the AI sent last on the note `id`.
+pub fn Room.feedback_on(r: room.Room, id: str) -> room.Feedback {
+    let round = (r.asked(id) ?? return Feedback {}).at
+    if r.feedback.lookup(id) is .Some(f) && f.round == round { f } else { Feedback { round } }
+}
+
+/// The note that is decided now, while something can be added to its answer.
+pub fn Room.deciding(r: room.Room) -> Option<str> {
+    if r.look is .Options { seen } && r.can_write { .Some(seen.id.clone()) } else { .None }
+}
+
+pub fn Room.change_feedback(mut r: room.Room, id: str, change: |mut room.Feedback|) {
+    let f = r.feedback_on(id)
+    change(mut f)
+    if f.picked.is_empty() && !f.has_pictures() { let _ = r.feedback.remove(id) } else { r.feedback.insert(id.clone(), f) }
+}
+
+/// Pictures the person chose or pasted go with what they are writing now.
+pub fn Room.add_pictures(mut r: room.Room, pictures: Vec<str>) {
+    if r.deciding() is .Some(id) {
+        if r.feedback_on(id).refs.len() + pictures.len() > MOST_PICTURES { r.warn("$MOST_PICTURES pictures at most with one answer", "") }
+        r.change_feedback(id, |mut f| { for url in pictures { if f.refs.len() < MOST_PICTURES { f.refs.push(url.clone()) } } })
+    } else {
+        if r.writer.refs.len() + pictures.len() > MOST_PICTURES { r.warn("$MOST_PICTURES pictures at most on one note", "") }
+        for url in pictures { if r.writer.refs.len() < MOST_PICTURES { r.writer.refs.push(url.clone()) } }
+    }
+    r.name_pictures()
+}
+
+/// The pointer is on the picture `on` of the decision, which is `width` by `height` pixels of the window.
+pub fn Room.draw_on(mut r: room.Room, on: u64, hand: room.Hand, touch: ink.Touch, width: f64, height: f64) {
+    let .Options { seen } = r.look else { return }
+    let id = seen.id.clone()
+    if !r.can_write || r.pen.holds() && r.draws_on != on { let _ = r.pen.cancel(); return }
+    r.draws_on = on
+    let t = if r.book.find(id) is .Some(i) { r.book.notes[i].t } else { 0.0 }
+    let paper = ink.Paper { width, height, t, sides: ink.Sides { category: "render", layout: "single" }, tool: seen.tool }
+    let was = r.feedback_on(id).on(on)
+    let did = match hand {
+        .Down => r.pen.down(paper, touch)
+        .Move => r.pen.move_to(paper, touch)
+        .Up => r.pen.up(paper, touch, was.marks)
+        .Cancel => r.pen.cancel()
+    }
+    if on > 0 && did != .Nothing { r.change_options(|mut view| { view.at = on }) }
+    match did {
+        .Nothing | .Began | .Drew => {}
+        .Marked { marks } => { was.marks = marks.clone(); r.change_feedback(id, |mut f| { f.put(was) }) }
+        .Pinned { at, .. } => { was.pin = .Some(at); r.change_feedback(id, |mut f| { f.put(was) }) }
+    }
+}
+
+/// The marks say what they lie on, as those of a note do.
+priv fn with_place(d: notes.Drawn) -> notes.Drawn {
+    let out = d.clone()
+    let place = if d.on == 0 { "the film before" } else { "option ${d.on}" }
+    let marks: Vec<ink.Mark> = []
+    for m in d.marks {
+        let one = m.on(ink.Sides { category: "render", layout: "single" })
+        one.hits = [place.clone() for _ in one.hits]
+        marks.push(one)
+    }
+    out.marks = marks
+    out
+}
+
+/// Adds to `out` what goes with the words of an answer, and answers the pictures to send along.
+pub fn Room.with_feedback(r: room.Room, id: str, mut out: std.json.ObjectBuilder) -> Vec<str> {
+    let f = r.feedback_on(id)
+    let i = r.book.find(id) ?? return []
+    let k = r.book.notes[i].asks.len()
+    if !f.refs.is_empty() { out.push("refs", js.json.array([std.json.Value.Str("notes/img/${id}_a${k}_$n.jpg") for n in 0..f.refs.len()])) }
+    if !f.drawn.is_empty() { out.push("drawn", js.json.array([with_place(d).json() for d in f.drawn])) }
+    f.refs
+}
+
+/// Forgets what was added for options that are not the newest any more.
+pub fn Room.drop_old_feedback(mut r: room.Room) {
+    if !r.book.loaded { return }
+    let old: Vec<str> = []
+    for id in r.feedback.keys_view() { if r.feedback.lookup(id) != .Some(r.feedback_on(id)) { old.push(id.clone()) } }
+    for id in old { let _ = r.feedback.remove(id) }
+}

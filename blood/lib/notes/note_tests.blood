@@ -25,7 +25,7 @@ test "each state has its list: by the film, and what is done by when" {
         note(",\"t\":0.5")
     ]
     assert listed(all, .Open, Filter {}, .Usual) == [5, 0]
-    assert listed(all, .Choosing, Filter {}, .Usual) == [1] && listed(all, .Asking, Filter {}, .Usual) == [2]
+    assert listed(all, .Waiting, Filter {}, .Usual) == [1, 2]
     assert listed(all, .Done, Filter {}, .Usual) == [4, 3] && listed(all, .Done, Filter {}, .FilmFirst) == [3, 4]
 }
 

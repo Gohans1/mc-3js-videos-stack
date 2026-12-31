@@ -26,7 +26,9 @@ const HELP: str = """
                                                 (bun run options ID <list.json>), then fix it the way they picked.
       bun run note edit ID [options] [text]     change the fix you handed in (same as done --amend): what you do not name
                                                 carries over; the earlier one stays in the history
-      bun run note ask ID "your question"       not sure what they want: the question waits for their answer
+      bun run note ask ID "your question"       only what you cannot build before you know: it waits for their answer
+                                                Something to show, or a collision with what must always be so: bun run
+                                                options ID <list.json>. Both reach the creator at "Needs you", as often as needed
       bun run note learned ID "the rule, where" for a note they asked you to remember (bun run notes lists those): the
                                                 lasting rule you drew and where you kept it (this film: src or lessons/,
                                                 every film: ../../lessons/, nested .md ok), shown on their note
@@ -68,7 +70,7 @@ const LIST_HELP: str = """
       --review-rating SCORE         exact creator's score of an older note (integer 1–10)
       --ref-direction more|less|none  closer to ref, further from ref, or unset
       --key-action yes|no           filter narration timing markers
-      --state open|fixing|check|done  to claim, being fixed (alias: claimed; includes elapsed time), waiting for the creator's choice or answer, or done;
+      --state open|fixing|check|done  to claim, being fixed (alias: claimed; includes elapsed time), waiting for the creator, or done;
                                     the last two purposes have no state
       --grep TEXT                   case-insensitive search across note text, replies/asks/fixes, id, and tags
       --from TIME / --to TIME      inclusive recorded playback bounds (seconds or mm:ss)

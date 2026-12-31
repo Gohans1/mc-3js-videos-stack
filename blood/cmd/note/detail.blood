@@ -90,8 +90,7 @@ priv fn head(row: std.json.Value) -> str {
     match notes.state_of(row) {
         .Open => ""
         .Fixing => " (FIXING)"
-        .Choosing => " (WAITS FOR THE CREATOR'S CHOICE)"
-        .Asking => " (WAITS FOR THE CREATOR'S ANSWER)"
+        .Waiting => " (WAITS FOR THE CREATOR)"
         .Done => " (DONE)"
     }
 }
@@ -108,11 +107,13 @@ priv fn option_lines(dir: str, row: std.json.Value) -> Vec<str> {
     let round = notes.Round.read(raw)
     let is_answered = js.json.has(raw, "picked")
     out.push("options you sent${if rounds.len() > 1 { ", round ${rounds.len()}" } else { "" }}${if is_answered && round.picked.is_empty() { " (none picked)" } else { "" }}:")
+    if !round.text.is_empty() { out.push("  you said: ${round.text}") }
+    if !round.against.is_empty() { out.push("  it cannot hold together with: ${std.text.join(round.against, ", ")}") }
     let made = js.json.list(js.json.get(raw, "options"))
     for i in 0..round.options.len() {
         let option: view notes.Choice = round.options[i]
         let make = js.json.text(made[i], "make")
-        out.push("  ${if round.picked.contains(i + 1) { "PICKED " } else { "" }}${i + 1} ${option.name}: ${in_film(dir, option.picture)}${if make.is_empty() { "" } else { " · made with: $make" }}${if option.did.is_empty() { "" } else { " · you built it into the film: ${option.did}" }}")
+        out.push("  ${if round.picked.contains(i + 1) { "PICKED " } else { "" }}${i + 1} ${option.name}${if option.picture.is_empty() { "" } else { ": ${in_film(dir, option.picture)}" }}${if option.breaks { " · breaks what must always be so" } else { "" }}${if make.is_empty() { "" } else { " · made with: $make" }}${if option.did.is_empty() { "" } else { " · you built it into the film: ${option.did}" }}")
     }
     let state = notes.state_of(row)
     if (state == .Open || state == .Fixing) && is_answered && !round.picked.contains(1) && !round.options.is_empty() && !round.options[0].did.is_empty() {
@@ -166,7 +167,19 @@ priv fn turn_lines(dir: str, turn: notes.Turn) -> Vec<str> {
     let made = js.json.text(fix, "checkpoint")
     let build = if made.is_empty() { "" } else { " ($made)" }
     if turn.reworded { return ["creator reworded it, it was: ${turn.text}"] }
-    if !turn.by_ai { return ["creator answered: ${turn.text}"] }
+    if !turn.by_ai {
+        let said: Vec<str> = ["creator answered: ${turn.text}"]
+        for mark in js.json.list(js.json.get(turn.said, "drawn")) {
+            let on = js.json.whole(mark, "on") ?? 0
+            let picture = js.json.text(mark, "picture")
+            said.push("  they marked ${if on == 0 { "the film before" } else { "option $on" }}${if picture.is_empty() { "" } else { ": ${in_film(dir, picture)}" }}")
+            let pin = js.json.get(mark, "pin")
+            if !(pin is .Null) { said.push("    tap: ${percent(js.json.number(pin, "x") ?? 0.0)} across, ${percent(js.json.number(pin, "y") ?? 0.0)} down") }
+            for one in js.json.list(js.json.get(mark, "marks")) { said.push("    ${drawn(one)}") }
+        }
+        for path in js.json.strs(js.json.get(turn.said, "refs")) { said.push("  they added a picture: ${in_film(dir, path)}") }
+        return said
+    }
     let out: Vec<str> = []
     if turn.ask { out.push("you asked: ${turn.text}") } else if js.json.has(fix, "rating") {
         out.push("AI self-score ${figure(fix, "rating")}/10${if turn.text.is_empty() { "" } else { " · ${turn.text}" }}$build")

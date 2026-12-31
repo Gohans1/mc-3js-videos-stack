@@ -37,13 +37,21 @@ priv fn Parcel.lighter(p: room.Parcel) -> Option<room.Parcel> {
 /// The words somebody wrote in it.
 pub fn Parcel.words(p: room.Parcel) -> str {
     let value = p.value()
-    let again = js.json.text(value, "again")
+    let again = js.json.text(js.json.get(value, "again"), "text")
     let pick = js.json.text(js.json.get(value, "pick"), "text")
     if !again.is_empty() { again } else if !pick.is_empty() { pick } else { js.json.text(value, "text") }
 }
 
 priv fn Parcel.body(p: room.Parcel) -> str {
-    if !p.note.is_empty() { return p.what.clone() }
+    if !p.note.is_empty() {
+        let value = p.value()
+        for step in ["pick", "again"] {
+            let words = js.json.get(value, step)
+            // The names stand for pictures that are sent now, or that were too much to send.
+            if js.json.has(words, "refs") { return std.json.encode(js.json.set(value, step, if p.refs.is_empty() { js.json.without(words, ["refs"]) } else { js.json.set(words, "refs", js.json.of(p.refs)) })) }
+        }
+        return p.what.clone()
+    }
     let out = std.json.object()
     out.push("note", p.value())
     if !p.frame.is_empty() { out.push("img", .Str(p.frame.clone())) }

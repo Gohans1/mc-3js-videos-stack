@@ -36,7 +36,7 @@ test("a note that wants options says so wherever the AI reads it, and gives the 
   ];
   assert.equal(notes.change("a", { options: { options } }).ok, true);
   assert.deepEqual(readFileSync(join(dir, "notes/img/a_o0_2.png")), PNG_1X1);
-  assert.match(list(dir).stdout, /waits for the creator's choice among 2 options/);
+  assert.match(list(dir).stdout, /waits for the creator/);
 
   const round = JSON.parse(readFileSync(join(dir, "notes/notes.jsonl"), "utf8")).rounds[0].at;
   assert.equal(notes.change("a", { pick: { round, picked: [2] } }).ok, true);

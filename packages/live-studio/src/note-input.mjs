@@ -83,10 +83,13 @@ export const NoteChange = z.object({
     .optional(),
   options: z
     .object({
+      text: z.string().optional(),
+      against: z.array(z.string().min(1)).optional(),
       options: z.array(
         z.object({
           name: z.string(),
-          data: z.string(),
+          data: z.string().optional(),
+          breaks: z.boolean().optional(),
           why: z.string().optional(),
           make: z.string().optional(),
           did: z.string().optional(),

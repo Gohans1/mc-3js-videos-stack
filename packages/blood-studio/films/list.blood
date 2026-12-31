@@ -27,7 +27,7 @@ priv fn film_row(repo: str, place: films.Place) -> protocol.FilmRow needs { std.
     for row in (try rows(dir)).ok() ?? [] {
         if !notes.is_note(row) || notes.kind_of(row) != .Fix { continue }
         match notes.state_of(row) {
-            .Choosing | .Asking => out.waiting += 1
+            .Waiting => out.waiting += 1
             .Open | .Fixing => out.open += 1
             .Done => {}
         }

@@ -1,0 +1,95 @@
+/// What somebody adds to their answer besides words: pictures of their own, and marks on the pictures of the AI.
+namespace app
+
+/// What lies on the picture `on`, `w` by `h` points large.
+priv fn marks_of(s: app.Model, c: Choosing, on: u64, w: f32, h: f32) -> Vec<ink.Item> {
+    let r: view room.Room = s.room
+    let drawn = r.feedback_on(c.seen.id).on(on)
+    // All of it belongs to one picture, whatever the time.
+    let sheet = ink.Sheet.new(w.to_f64(), h.to_f64(), 0.0, r.colors)
+    for m in drawn.marks { sheet.mark(ink.Mark { t: 0.0, ..m.clone() }, r.colors.draft, 1.0, { _ => 0.0 }) }
+    if drawn.pin is .Some(at) { sheet.pin(at, r.colors.draft) }
+    if r.draws_on == on && r.pen.live is .Some(m) { sheet.mark(ink.Mark { t: 0.0, ..m.clone() }, r.colors.draft, 1.0, { _ => 0.0 }) }
+    sheet.items.clone()
+}
+
+/// The marks over the picture `on`, and the hand that draws them where it `takes` one.
+priv fn sheet_over(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, c: Choosing, on: u64, w: f32, h: f32, takes: bool) {
+    let items = marks_of(s, c, on, w, h)
+    if items.is_empty() && !takes { return }
+    v.stack("sheet", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+        if takes {
+            v.rect("hand", ui.Box { w: .Fill, h: .Fill, style: own.clear })
+            let holds = s.room.pen.holds()
+            v.on_input(|move ev| match ev.kind {
+                .Down { button, .. } if button == .Left => drew(on, .Down, ev, true)
+                .Move if holds => drew(on, .Move, ev, true)
+                .Up { .. } => drew(on, .Up, ev, false)
+                .Cancel => drew(on, .Cancel, ev, false)
+                _ => .Pass
+            })
+            // `web/room.js` knows by this name that a finger draws here and does not scroll.
+            v.describe(0u8, if on == 0 { "Draw on the film before" } else { "Draw on option $on" })
+        }
+        painted(s, mut v, own, items, w, h)
+    })
+}
+
+priv fn drew(on: u64, hand: room.Hand, ev: ui.InputEvent, down: bool) -> ui.Reply<app.Msg> {
+    let touch = ink.Touch { id: 1, x: ev.x.to_f64(), y: ev.y.to_f64(), button: 0, buttons: if down { 1 } else { 0 } }
+    .Send(.Film(.DrawOn { on, hand, touch, width: ev.rect.w.to_f64(), height: ev.rect.h.to_f64() }))
+}
+
+/// A picture of the decision with what is drawn on it.
+priv fn drawn_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, key: str, on: u64, address: str, r: ui.Rect, takes: bool) {
+    put_at(mut v, key, r, own.clear, |mut v| {
+        v.describe(0u8, if on == 0 { "The film before" } else { "Option $on" })
+        note_picture(s, mut v, look, address)
+        if address.is_empty() {
+            v.col("no picture", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| { v.text_box("text", "No picture", .Fill, .Fixed(18.0), own.center) })
+            return
+        }
+        sheet_over(s, mut v, own, c, on, r.w, r.h, takes && s.room.can_write)
+    })
+}
+
+/// Without a tool a tap points, and a drag becomes the arrow, box or line it looks like.
+priv fn pens() -> Vec<(Option<ink.Kind>, app.Sign, str)> { [(.None, .Pen, "Tap to point, drag to draw"), (.Some(ink.Kind.Arrow), .Arrow, "Draw an arrow"), (.Some(ink.Kind.Box), .Box, "Draw a box")] }
+
+const TOOL_GAP: f32 = 4.0
+
+priv fn tools_w(s: app.Model, c: Choosing, size: f32) -> f32 { (size + TOOL_GAP) * (pens().len() + (if s.room.feedback_on(c.seen.id).drawn.is_empty() { 0 } else { 1 })).to_f32() - TOOL_GAP }
+
+/// What draws on the pictures, and what takes the newest mark back.
+priv fn draw_tools(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, size: f32) {
+    v.row("draw tools", ui.Box { w: .Fixed(tools_w(s, c, size)), h: .Fixed(size), gap: TOOL_GAP }, |mut v| {
+        for pen in pens() {
+            let on = c.seen.draws && c.seen.tool == pen.0
+            sign_button(mut v, pen.2, pen.1, pen.2, size, if on { look.accent } else { look.button }, if on { own.on_accent } else { own.ink }, .Film(.DrawOptions { on: !on, tool: if on { .None } else { pen.0 } }))
+        }
+        if !s.room.feedback_on(c.seen.id).drawn.is_empty() { sign_button(mut v, "undo", .Undo, "Take back the last mark", size, look.quiet, own.ink, .Film(.UndoMark)) }
+    })
+}
+
+priv fn added_w(s: app.Model, c: Choosing, size: f32) -> f32 {
+    let n = s.room.feedback_on(c.seen.id).refs.len()
+    (size + TOOL_GAP) * (n + (if n < room.MOST_PICTURES { 1 } else { 0 })).to_f32() - TOOL_GAP
+}
+
+/// The person's own pictures, each a press away from being removed, and what adds one.
+priv fn added_pictures(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, size: f32) {
+    let refs = s.room.feedback_on(c.seen.id).refs
+    v.row("added", ui.Box { w: .Fixed(added_w(s, c, size)), h: .Fixed(size), gap: TOOL_GAP }, |mut v| {
+        if refs.len() < room.MOST_PICTURES { sign_button(mut v, "add", .Picture, "Add pictures, or paste them", size, look.button, own.ink, .Film(.Choose)) }
+        for i in 0..refs.len() {
+            v.stack_ix(i, ui.Box { w: .Fixed(size), h: .Fixed(size), style: look.picture }, |mut v| {
+                v.on_click(.Film(.DropPicture { at: i }))
+                v.describe(0u8, "Remove picture ${i + 1}")
+                if s.room.slot(refs[i]) is .Some(slot) { app.shot(s, mut v, look.picture, slot, .Fixed(size)) }
+                v.stack("on it", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+                    put_at(mut v, "off", rect(size - 16.0, 0.0, 16.0, 16.0), own.video_ground, |mut v| { sign_view(mut v, "sign", .Close, 16.0, own.on_accent) })
+                })
+            })
+        }
+    })
+}

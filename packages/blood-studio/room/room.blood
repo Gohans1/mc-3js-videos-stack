@@ -22,6 +22,10 @@ pub struct Room {
     pub open: Set<str> = Set.new()
     /// Words that wait in a card or with the options, by their place.
     pub words: Map<str, str> = Map.new()
+    /// What else goes with the answer to a note, by its id.
+    pub feedback: Map<str, room.Feedback> = Map.new()
+    /// The picture of a decision the pen is on.
+    pub draws_on: u64 = 0
     /// The note whose options somebody asked for before the notes were read.
     pub looks_for: str = ""
     /// Slots of the last `Ready`.
@@ -79,6 +83,8 @@ pub struct Notice {
     pub detail: str = ""
     pub tone: room.Tone = .Plain
     pub undo: Option<room.Undo> = .None
+    /// The note it asks to think over.
+    pub about: str = ""
     /// 0 when it stays until somebody closes it.
     until: i64 = 0
 }
@@ -86,7 +92,8 @@ pub struct Notice {
 pub enum Undo {
     Draft { writer: room.Writer }
     Words { id: str, text: str }
-    Picture { at: u64, url: str }
+    /// `note` is empty for the note being written.
+    Picture { note: str, at: u64, url: str }
     Deleted { id: str }
 }
 
@@ -100,6 +107,7 @@ const SWIPE: f64 = 50.0
 /// A picture of the video that takes longer than this does not come; `web/video-stage.js` gives up before.
 const CAPTURE_MS: i64 = 30000
 pub const ALWAYS_HINT: str = "What must stay like this? (may stay empty)"
+const SAY_WHAT: str = "Pick one, or say what you want. / asks for more options"
 const NOT_KEPT: str = "This device cannot keep what you write. Save it before you close."
 
 /// Letters at `size` points; other than plain ones count as a wide letter.
@@ -174,6 +182,9 @@ pub fn Room.enter(mut r: room.Room, film: str) {
     if r.drafts.lookup("film/$film/words") is .Some(kept) {
         for pair in js.json.entries(std.json.Value.parse(kept) ?? .Null) { if pair.1 is .Str(text) { r.words.insert(pair.0.clone(), text.clone()) } }
     }
+    if r.drafts.lookup("film/$film/feedback") is .Some(kept) {
+        for pair in js.json.entries(std.json.Value.parse(kept) ?? .Null) { r.feedback.insert(pair.0.clone(), Feedback.read(pair.1)) }
+    }
     if r.drafts.lookup("film/$film/note") is .Some(kept) && Writer.read(kept) is .Some(writer) {
         r.writer = writer
         if r.drafts.lookup("film/$film/pictures") is .Some(pictures) { r.writer.refs = js.json.strs(std.json.Value.parse(pictures) ?? .Null) }
@@ -208,6 +219,7 @@ pub fn Room.leave(mut r: room.Room) {
     r.looks_for = ""
     r.open = Set.new()
     r.words = Map.new()
+    r.feedback = Map.new()
     r.focus = ""
     r.back = .None
     r.settle()
@@ -221,6 +233,7 @@ pub fn Room.read(mut r: room.Room) {
 
 pub fn Room.renew(mut r: room.Room) {
     r.book.renew(r.id, r.post)
+    r.drop_old_feedback()
     r.follow_options()
     r.name_pictures()
 }
@@ -231,16 +244,21 @@ pub fn Room.send(mut r: room.Room, parcel: room.Parcel) {
     r.post.push_on(r.now, r.can_write, mut r.orders)
 }
 
-pub fn Room.post_change(mut r: room.Room, id: str, what: std.json.Value) {
-    let parcel = Parcel { id: r.post.name(), film: r.id.clone(), note: id.clone(), what: std.json.encode(what), at: r.now_iso() }
+pub fn Room.post_change(mut r: room.Room, id: str, what: std.json.Value) { r.post_with(id, what, []) }
+
+priv fn Room.post_with(mut r: room.Room, id: str, what: std.json.Value, refs: Vec<str>) {
+    let parcel = Parcel { id: r.post.name(), film: r.id.clone(), note: id.clone(), what: std.json.encode(what), at: r.now_iso(), refs: refs.clone() }
     r.send(parcel)
 }
 
 /// Changes a note here and on the server; `said` once it is done. False when it cannot be.
-pub fn Room.change(mut r: room.Room, id: str, what: std.json.Value, said: str) -> bool {
+pub fn Room.change(mut r: room.Room, id: str, what: std.json.Value, said: str) -> bool { r.change_with(id, what, [], said) }
+
+/// The same with pictures the server stores along with it.
+priv fn Room.change_with(mut r: room.Room, id: str, what: std.json.Value, refs: Vec<str>, said: str) -> bool {
     let why = r.book.refusal(id, what, r.now_iso())
     if !why.is_empty() { r.warn(why, ""); return false }
-    r.post_change(id, what)
+    r.post_with(id, what, refs)
     if !said.is_empty() { r.say(said) }
     true
 }
@@ -341,18 +359,22 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .Write => if r.writer.mode != .Closed { r.focus_on("note") }
         .Draw => if r.writer.tool.is_some() { r.writer.tool = .None } else { r.draw(.Pen) }
         .Tool { kind } => if kind is .Some(k) { r.draw(k) } else { r.writer.tool = .None }
-        .UndoMark => { let _ = r.writer.undo() }
+        .UndoMark => if r.deciding() is .Some(id) { r.change_feedback(id, |mut f| { f.undo() }) } else { let _ = r.writer.undo() }
         .ClearMarks => if r.writer.mode == .New { r.writer.marks = [] }
         .Kind { kind } => if r.writer.mode == .New || r.writer.mode == .Edit { r.writer.kind = kind }
         .WantOptions => if r.writer.mode == .New || r.writer.mode == .Edit { r.writer.toggle_options() }
-        .Choose => if r.writer.mode == .New && r.can_write { r.orders.push(.Choose) }
-        .DropPicture { at } => if r.writer.mode == .New && at < r.writer.refs.len() {
+        .Choose => if (r.writer.mode == .New || r.deciding().is_some()) && r.can_write { r.orders.push(.Choose) }
+        .DropPicture { at } => if r.deciding() is .Some(id) {
+            let url = r.feedback_on(id).refs.get_cloned(at) ?? return
+            r.change_feedback(id, |mut f| { let _ = f.refs.remove(at) ?? "" })
+            r.offer("Picture removed", .Picture { note: id, at, url })
+        } else if r.writer.mode == .New && at < r.writer.refs.len() {
             let url = r.writer.refs[at].clone()
             let _ = r.writer.refs.remove(at) ?? ""
-            r.offer("Reference picture removed", .Picture { at, url })
+            r.offer("Reference picture removed", .Picture { note: "", at, url })
         }
         .Save => r.save()
-        .Close => if r.focus.starts_with("picks/") || r.focus.starts_with("always/") { r.focus = "" } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
+        .Close => if r.focus.starts_with("picks/") || r.focus.starts_with("always/") || r.focus.starts_with("answer/") && r.look is .Options { .. } { r.focus = "" } else if r.look is .Options { seen } && seen.draws { r.act(.DrawOptions { on: false, tool: .None }) } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
         .Back => if !r.writer.undo() { let _ = r.go_back() }
 
         .Edit { id } => r.edit(id)
@@ -373,15 +395,21 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .SendAnswer { id } => {
             let words = (r.words.lookup("answer/$id") ?? "").trim().clone()
             if words.is_empty() { return }
-            if r.change(id, step_of("again", .Str(words)), "Sent back to AI: note at ${r.moment_of(id)}") { r.drop_words("answer/$id") }
+            let next = r.after_answer(id)
+            let again = std.json.object()
+            again.push("text", .Str(words))
+            let refs = r.with_feedback(id, mut again)
+            if !r.change_with(id, step_of("again", again.finish()), refs, "Sent to AI: note at ${r.moment_of(id)}") { return }
+            r.drop_words("answer/$id")
+            let _ = r.feedback.remove(id)
+            if next is .Some(look) { r.decide(look) }
         }
         .SayAlways { id } => r.focus_on("always/$id")
         .SaveAlways { id } => if r.change(id, step_of("always", r.always_words(id)), "Always like this from now on") { r.drop_words("always/$id") }
         .OpenOptions { id } => {
             r.pause()
             r.looks_for = if r.book.loaded { "" } else { id.clone() }
-            r.look = r.options_of(id)
-            r.name_pictures()
+            r.decide(r.options_of(id))
         }
         .LookAt { option } => r.change_options(|mut view| { view.at = option })
         .LookClose { option } => { r.focus = ""; r.change_options(|mut view| { view.at = option; view.large = true }) }
@@ -412,9 +440,24 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .SendPicks { id } => {
             let view = r.seen_of(id) ?? if r.options_of(id) is .Options { seen } { seen.clone() } else { return }
             let answer = r.answer(view) ?? return
-            r.answer_options(view, answer.picked, if answer.ends { "Option 1 stays: done" } else { "Sent to AI: ${std.text.join(["$n" for n in answer.picked], ", ")}" })
+            r.answer_options(view, answer.picked, if answer.ends { "Option 1 stays: done" } else if answer.picked.is_empty() { "Sent to AI: note at ${r.moment_of(id)}" } else { "Sent to AI: ${std.text.join(["$n" for n in answer.picked], ", ")}" })
         }
-        .TryAgain { id } => if r.seen_of(id) is .Some(view) { r.answer_options(view, [], "Sent to AI: others, please") }
+        .DrawOptions { on, tool } => {
+            let _ = r.pen.cancel()
+            r.change_options(|mut view| { view.draws = on; view.tool = tool })
+        }
+        .DrawOn { on, hand, touch, width, height } => {
+            r.draw_on(on, hand, touch, width, height)
+            if hand == .Move { return }
+        }
+
+        .NextWaiting { forward } => if r.look is .Options { seen } && r.beside(seen.id, forward) is .Some(id) { r.decide(r.options_of(id)) }
+        .Rethink { id, gone } => {
+            r.notices.retain { n => n.about != id }
+            if gone { r.act(.Delete { id: id.clone() }); return }
+            r.look = .Nothing
+            r.edit(id)
+        }
 
         .Visit { id, t } => { r.look = .Nothing; r.visit(id, t) }
         .Next { forward } => r.next(forward)
@@ -446,11 +489,39 @@ priv fn Room.drop_words(mut r: room.Room, place: str) {
     if r.focus == place { r.focus = "" }
 }
 
-/// The view of the newest options of a note; `.Nothing` when it has none.
+/// Lays the view of a decision over the room. Where words are the whole answer, they can be written at once.
+priv fn Room.decide(mut r: room.Room, look: room.Look) {
+    r.look = look.clone()
+    r.focus = ""
+    let _ = r.pen.cancel()
+    if look is .Options { seen } && !r.phone && r.asked(seen.id) is .Some(round) && round.options.is_empty() { r.focus_on("answer/${seen.id}") }
+    r.name_pictures()
+}
+
+/// What the AI sent for the note `id`, last.
+pub fn Room.asked(r: room.Room, id: str) -> Option<notes.Round> { r.book.notes[r.book.find(id) ?? return .None].round() }
+
+/// The note that waits before or after the note `id` in the film, around its ends; `.None` when no other does.
+priv fn Room.beside(r: room.Room, id: str, forward: bool) -> Option<str> {
+    let all = r.waiting()
+    let at = all.find_index({ i => r.book.notes[i].id == id }) ?? return .None
+    if all.len() < 2 { return .None }
+    .Some(r.book.notes[all[(at + (if forward { 1 } else { all.len() - 1 })) % all.len()]].id.clone())
+}
+
+/// What to show once the note `id` is answered in the view of decisions: the next that waits. `.None` where it is
+/// answered outside of that view.
+priv fn Room.after_answer(r: room.Room, id: str) -> Option<room.Look> {
+    if r.seen_of(id).is_none() { return .None }
+    .Some(if r.beside(id, true) is .Some(next) { r.options_of(next) } else { .Nothing })
+}
+
+/// The view of what the AI sent for a note; `.Nothing` when it sent nothing.
 pub fn Room.options_of(r: room.Room, id: str) -> room.Look {
     let i = r.book.find(id) ?? return .Nothing
     let round = r.book.notes[i].round() ?? return .Nothing
-    .Options { seen: OptionsView { id: id.clone(), round: round.at, picked: round.picked.clone() } }
+    let kept = r.feedback_on(id).picked
+    .Options { seen: OptionsView { id: id.clone(), round: round.at, picked: if kept.is_empty() { round.picked.clone() } else { kept } } }
 }
 
 /// The view of options, while it is that of the note `id`.
@@ -458,14 +529,15 @@ priv fn Room.seen_of(r: room.Room, id: str) -> Option<room.OptionsView> {
     if r.look is .Options { seen } && seen.id == id { .Some(seen.clone()) } else { .None }
 }
 
-/// What sending the choice in `view` says; with nothing chosen it is the first option, where the film holds that one.
+/// What sending the choice in `view` says. With nothing chosen, words say what they want; without those too it is the
+/// first option, where the film holds that one.
 pub fn Room.answer(r: room.Room, view: room.OptionsView) -> Option<room.Answer> {
     let round = r.book.notes[r.book.find(view.id) ?? return .None].round() ?? return .None
     let built = round.is_built()
-    if view.picked.is_empty() && !built { return .None }
-    let picked: Vec<u64> = if view.picked.is_empty() { [1] } else { view.picked.clone() }
-    let ends = built && picked == [1] && r.picks_words(view.id).is_empty()
-    .Some(Answer { picked, ends })
+    let is_plain = r.picks_words(view.id).is_empty()
+    if view.picked.is_empty() && !is_plain { return .Some(Answer { picked: [], ends: false }) }
+    let ends = built && is_plain && !r.feedback_on(view.id).has_pictures() && (view.picked.is_empty() || view.picked == [1])
+    if ends { .Some(Answer { picked: [1], ends }) } else if view.picked.is_empty() { .None } else { .Some(Answer { picked: view.picked.clone(), ends }) }
 }
 
 /// The note that is to say what must stay, as a change takes it.
@@ -483,7 +555,7 @@ priv fn Room.behind(r: room.Room) -> room.Look {
     if r.look is .Options { seen: view } && view.large { .Options { seen: OptionsView { large: false, before: false, ..view.clone() } } } else { .Nothing }
 }
 
-priv fn Room.change_options(mut r: room.Room, change: |mut room.OptionsView|) {
+pub fn Room.change_options(mut r: room.Room, change: |mut room.OptionsView|) {
     let .Options { seen: view } = r.look else { return }
     let next = view.clone()
     let i = r.book.find(next.id) ?? return
@@ -492,6 +564,7 @@ priv fn Room.change_options(mut r: room.Room, change: |mut room.OptionsView|) {
     change(mut next)
     if next.at < 1 || next.at > round.options.len() { next.at = before }
     next.picked.retain { n => n >= 1 && n <= round.options.len() }
+    if next.picked != view.picked { r.change_feedback(next.id, |mut f| { f.picked = next.picked.clone() }) }
     r.look = .Options { seen: next }
     r.name_pictures()
 }
@@ -509,14 +582,45 @@ priv fn Room.answer_options(mut r: room.Room, view: room.OptionsView, picked: Ve
     let pick = std.json.object()
     pick.push("round", .Str(view.round.clone()))
     pick.push("picked", js.json.of(picked))
-    let words = r.picks_words(id)
-    if !words.is_empty() { pick.push("text", .Str(words)) }
+    let wish = notes.wish(r.picks_words(id))
+    if !wish.words.is_empty() { pick.push("text", .Str(wish.words.clone())) }
+    if wish.count is .Some(n) { pick.push("wantsOptions", js.json.of(n)) }
+    let refs = r.with_feedback(id, mut pick)
     let holds = view.always && !picked.is_empty()
+    let next = r.after_answer(id)
+    let against = r.given_up(id, picked)
     if holds { pick.push("always", r.always_words(id)) }
-    if !r.change(id, step_of("pick", pick.finish()), said) { return }
+    if !r.change_with(id, step_of("pick", pick.finish()), refs, said) { return }
     r.drop_words(place)
+    let _ = r.feedback.remove(id)
     if holds { r.drop_words("always/$id") }
-    r.look = .Nothing
+    if next is .Some(look) { r.decide(look) }
+    for one in against {
+        let i = r.book.find(one) ?? continue
+        let n: view notes.Note = r.book.notes[i]
+        let (title, words) = ("You chose against ${r.name_of(one)}", "“${n.text}”")
+        r.notices.retain { n => n.about != one }
+        r.tell(title, words, .Plain, .None, true)
+        r.notices[r.notices.len() - 1].about = one.clone()
+    }
+}
+
+/// The notes that must always hold and no longer do with these options.
+priv fn Room.given_up(r: room.Room, id: str, picked: Vec<u64>) -> Vec<str> {
+    let round = r.asked(id) ?? return []
+    if picked.any({ n => n <= round.options.len() && round.options[n - 1].breaks }) { r.standing(round) } else { [] }
+}
+
+/// Those of the notes a round collides with that still stand.
+pub fn Room.standing(r: room.Room, round: notes.Round) -> Vec<str> {
+    [id.clone() for id in round.against if r.book.find(id) is .Some(i) && r.book.notes[i].kind.stands()]
+}
+
+/// `Always #31`
+pub fn Room.name_of(r: room.Room, id: str) -> str {
+    let i = r.book.find(id) ?? return ""
+    let number = if r.book.numbers.lookup(id) is .Some(k) { " #$k" } else { "" }
+    "${if r.book.notes[i].kind == .Rule { "Rule" } else { "Always" }}$number"
 }
 
 priv fn Room.take_back(mut r: room.Room, notice: u64) {
@@ -527,7 +631,9 @@ priv fn Room.take_back(mut r: room.Room, notice: u64) {
         .Draft { writer } => r.take_up(writer)
         .Words { id, text } => { let _ = r.change(id, step_of("text", .Str(text.clone())), "") }
         .Deleted { id } => r.post_change(id, step_of("restore", .Bool(true)))
-        .Picture { at, url } => if r.writer.mode == .New && r.writer.refs.len() < MOST_PICTURES { r.writer.refs.insert(std.num.min(at, r.writer.refs.len()), url.clone()) ?? () }
+        .Picture { note, at, url } => if !note.is_empty() {
+            r.change_feedback(note, |mut f| { if f.refs.len() < MOST_PICTURES { f.refs.insert(std.num.min(at, f.refs.len()), url.clone()) ?? () } })
+        } else if r.writer.mode == .New && r.writer.refs.len() < MOST_PICTURES { r.writer.refs.insert(std.num.min(at, r.writer.refs.len()), url.clone()) ?? () }
     }
 }
 
@@ -602,11 +708,9 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
         .Failed { turn } => { if turn != r.tape.turn { return false }; r.video_failed() }
         .Captured { id, frame, crop, more } => r.captured(id, frame, crop, more)
         .Picked { pictures, unread } => {
+            if r.writer.mode != .New && r.deciding().is_none() { return false }
             for name in unread { r.tell("Couldn’t read ${if name.is_empty() { "that picture" } else { name.clone() }}", "", .Bad, .None, false) }
-            if r.writer.mode != .New { return true }
-            if r.writer.refs.len() + pictures.len() > MOST_PICTURES { r.warn("$MOST_PICTURES pictures at most on one note", "") }
-            for url in pictures { if r.writer.refs.len() < MOST_PICTURES { r.writer.refs.push(url.clone()) } }
-            r.name_pictures()
+            r.add_pictures(pictures)
         }
         .Wrote { id, text } => {
             if id == "note" { r.writer.write(text) } else if text.is_empty() { let _ = r.words.remove(id) } else { r.words.insert(id.clone(), text.clone()) }
@@ -658,7 +762,7 @@ pub fn Room.settle(mut r: room.Room) {
     r.ready_pictures()
     r.keep_drafts()
     let text = if r.focus == "note" { r.writer.words.clone() } else { r.words.lookup(r.focus) ?? "" }
-    let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { "Anything to change? “3, but darker”" } else if r.focus.starts_with("always/") { ALWAYS_HINT } else if r.focus.is_empty() { "" } else { r.writer.hint() }
+    let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { r.picks_hint(r.focus[6..]) } else if r.focus.starts_with("always/") { ALWAYS_HINT } else if r.focus.is_empty() { "" } else { r.writer.hint() }
     let next = Told { id: r.focus.clone(), hint, text, open: r.can_write && !(r.focus == "note" && r.writer.mode == .Saving) }
     if next == r.told { return }
     r.orders.push(.Field {
@@ -668,11 +772,20 @@ pub fn Room.settle(mut r: room.Room) {
     r.told = next
 }
 
+/// What the empty place for words asks for: they may stay empty once something is picked.
+pub fn Room.picks_hint(r: room.Room, id: str) -> str {
+    let has_picked = if r.seen_of(id) is .Some(view) { !view.picked.is_empty() } else { false }
+    if r.asked(id) is .Some(round) && round.options.len() == 1 { "Not quite? Say what to change" } else if has_picked { "Anything to change? “3, but darker”" } else { SAY_WHAT }
+}
+
 priv fn Room.keep_drafts(mut r: room.Room) {
     if r.id.is_empty() { return }
     r.keep("note", r.writer.kept())
     let pictures = if r.writer.is_new() && !r.writer.refs.is_empty() { std.json.encode(r.writer.refs) } else { "" }
     r.keep("pictures", pictures)
+    let more = std.json.object()
+    for id in r.feedback.keys_view() { if r.feedback.lookup(id) is .Some(f) { more.push(id, f.json()) } }
+    r.keep("feedback", if r.feedback.is_empty() { "" } else { std.json.encode(more.finish()) })
     let words = std.json.object()
     for place in r.words.keys_view() { words.push(place, .Str(r.words.lookup(place) ?? "")) }
     r.keep("words", if r.words.is_empty() { "" } else { std.json.encode(words.finish()) })

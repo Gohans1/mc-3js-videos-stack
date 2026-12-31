@@ -38,6 +38,7 @@ const to = (n, state) => {
 const referenceFixIssue =
   "this reference cue guides matching the source and cannot be marked fixed";
 const STANDS = "this says what must always be so: there is nothing to fix, only to keep in mind";
+const WAITS = "this note waits for the creator: it is yours again when they answered";
 const REPAIR_STEPS = ["claim", "fix", "done", "options", "pick", "wantsOptions"];
 
 export const fixIssue = (n, fix) => {
@@ -53,10 +54,7 @@ export const fixIssue = (n, fix) => {
   if (fix?.ask && !fix.what?.trim?.()) return "a question needs words";
   if (state === "done")
     return "this note is done: it is yours again when the creator reopens it (bun run note edit ID changes the fix you handed in)";
-  if (isAsking(n))
-    return "this note waits for the creator's answer to your question: it is yours again when they answer";
-  if (isChoosing(n))
-    return "this note waits for the creator to choose from your options: it is yours again when they do";
+  if (isAsking(n) || isChoosing(n)) return WAITS;
   if (fix?.ask) return;
   if (wantedOptions(n) !== undefined)
     return "the creator wants pictures to choose from first: bun run options ID <list.json> (bun run options --help)";
@@ -139,7 +137,7 @@ const sendOptions = (n, sent, at) => {
   if (n.purpose === "reference") return referenceFixIssue;
   if (noteState(n) === "done")
     return "this note is done: it is yours again when the creator reopens it";
-  if (isAsking(n)) return "this note waits for the creator's answer to your question";
+  const against = sent?.against ?? [];
   const options = [];
   for (const item of sent?.options ?? []) {
     const option = {};
@@ -147,26 +145,47 @@ const sendOptions = (n, sent, at) => {
       const text = typeof item?.[key] === "string" ? item[key].trim() : "";
       if (text) option[key] = text;
     }
-    for (const key of ["name", "picture"])
-      if (!option[key]) return `option ${options.length + 1} needs its ${key}`;
+    if (!option.name) return `option ${options.length + 1} needs its name`;
     if (!options.length && !option.did)
       return "option 1 is the one you would take: build it into the film first, then say what you changed in its did";
     if (options.length && option.did)
       return `option ${options.length + 1} has a did, but only option 1 is in the film`;
+    if (item.breaks) {
+      if (!against.length)
+        return `option ${options.length + 1} breaks something: name what in against`;
+      option.breaks = true;
+    }
     options.push(option);
   }
-  if (options.length < FEWEST_OPTIONS || options.length > MOST_OPTIONS)
-    return `a note takes ${FEWEST_OPTIONS} to ${MOST_OPTIONS} options at a time, got ${options.length}`;
-  n.rounds = [...(n.rounds ?? []), { at, options }];
+  const fewest = wantedOptions(n) === undefined ? 1 : FEWEST_OPTIONS;
+  if (options.length < fewest || options.length > MOST_OPTIONS)
+    return `this note takes ${fewest} to ${MOST_OPTIONS} options at a time, got ${options.length}`;
+  n.rounds = [
+    ...(n.rounds ?? []),
+    {
+      at,
+      ...(sent.text?.trim() ? { text: sent.text.trim() } : {}),
+      ...(against.length ? { against } : {}),
+      options,
+    },
+  ];
   to(n, "check");
 };
 
-const keepsFilm = (round, picked, words) =>
+const withPictures = (said, from) => {
+  for (const key of ["refs", "drawn"]) if (from?.[key]?.length) said[key] = from[key];
+  return said;
+};
+
+const keepsFilm = (round, picked, pick) =>
   round.answeredAt === undefined &&
   Boolean(round.options[0].did) &&
   picked.length === 1 &&
   picked[0] === 1 &&
-  !words;
+  !pick.text?.trim() &&
+  pick.wantsOptions === undefined &&
+  !pick.refs?.length &&
+  !pick.drawn?.length;
 
 const pickOptions = (n, pick, at) => {
   const round = lastRound(n);
@@ -180,17 +199,20 @@ const pickOptions = (n, pick, at) => {
   )
     return `a choice is the number of an option, from 1 to ${count}, once`;
   const words = pick.text?.trim() ?? "";
+  if (!picked.length && !words && pick.wantsOptions === undefined)
+    return "choose an option, or say what you want";
   const { words: _before, ...rest } = round;
   n.rounds = [
     ...n.rounds.slice(0, -1),
     { ...rest, picked, answeredAt: at, ...(words ? { words } : {}) },
   ];
   const names = picked.map((k) => `${k} (${round.options[k - 1].name})`).join(", ");
-  const said = names ? `Picked ${names}` : "None of these, try again";
-  n.asks = [...(n.asks ?? []), { text: words ? `${said}: ${words}` : `${said}.`, at }];
-  if (picked.length) delete n.wantsOptions;
-  else n.wantsOptions = wantedOptions(n) ?? 0;
-  if (keepsFilm(round, picked, words))
+  const said = names ? `Picked ${names}` : "None of these";
+  const answer = { text: words ? `${said}: ${words}` : `${said}.`, at };
+  n.asks = [...(n.asks ?? []), withPictures(answer, pick)];
+  if (pick.wantsOptions === undefined) delete n.wantsOptions;
+  else n.wantsOptions = pick.wantsOptions;
+  if (keepsFilm(round, picked, pick))
     appendFix(n, { what: round.options[0].did, after: round.options[0].picture, t: n.t }, at);
   else to(n, "open");
 };
@@ -221,7 +243,7 @@ const STEPS = {
     const state = noteState(n);
     if (state === "done") return;
     if (n.purpose === "reference") return referenceFixIssue;
-    if (state === "check") return "this note waits for the creator's choice or answer";
+    if (state === "check") return WAITS;
     appendFix(n, { what: "marked done" }, at);
   },
   options: sendOptions,
@@ -233,9 +255,10 @@ const STEPS = {
     else
       return `wantsOptions takes ${FEWEST_OPTIONS} to ${MOST_OPTIONS}, 0 for as many as make sense, or null`;
   },
-  again: (n, text, at) => {
+  again: (n, said, at) => {
+    const text = typeof said === "string" ? said : said?.text;
     if (typeof text !== "string" || !text.trim()) return "again takes the creator's words";
-    n.asks = [...(n.asks ?? []), { text, at }];
+    n.asks = [...(n.asks ?? []), withPictures({ text, at }, said)];
     to(n, "open");
   },
   text: (n, text, at) => {

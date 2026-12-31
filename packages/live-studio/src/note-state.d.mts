@@ -27,7 +27,7 @@ export type NoteChange =
       };
     }
   | { done: boolean }
-  | { options: { options: (Omit<NoteOption, "picture"> & { data: string })[] } }
+  | { options: { text?: string; against?: string[]; options: (Omit<NoteOption, "picture"> & { data?: string })[] } }
   | { pick: { round: string; picked: number[]; text?: string } }
   | { wantsOptions: number | null }
   | { again: string }
@@ -36,13 +36,16 @@ export type NoteChange =
   | { learned: { what: string } };
 export interface NoteOption {
   name: string;
-  picture: string;
+  picture?: string;
+  breaks?: boolean;
   why?: string;
   make?: string;
   did?: string;
 }
 export interface NoteRound {
   at: string;
+  text?: string;
+  against?: string[];
   options: NoteOption[];
   picked?: number[];
   answeredAt?: string;

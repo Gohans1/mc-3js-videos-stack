@@ -259,6 +259,10 @@ export const createNotes = (project) => {
     const files = [];
     const options = [];
     for (const { data, ...option } of c.options.options ?? []) {
+      if (!data) {
+        options.push(option);
+        continue;
+      }
       const picture = readDataUrl(data);
       const number = options.length + 1;
       if (!picture?.bytes.length)
@@ -267,7 +271,7 @@ export const createNotes = (project) => {
       options.push({ ...option, picture: `notes/img/${name}` });
       files.push({ name, bytes: picture.bytes });
     }
-    return { ok: true, change: { options: { options } }, files };
+    return { ok: true, change: { options: { ...c.options, options } }, files };
   };
 
   const addUnlocked = ({ note, img: picture, crop, strip, frames, refs }, stamp) => {

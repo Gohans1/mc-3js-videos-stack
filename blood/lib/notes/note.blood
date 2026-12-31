@@ -74,22 +74,27 @@ pub struct Fix {
     pub has_camera: bool = false
 }
 
-/// One picture of several to choose from.
+/// One of several to choose from.
 @derive(Eq)
 pub struct Choice {
     pub name: str
     /// Why the AI would take it.
     pub why: str = ""
-    /// Inside the film's folder.
-    pub picture: str
+    /// Inside the film's folder; empty when words say it all.
+    pub picture: str = ""
     /// What the AI changed in the film for it; empty while it is not in the film.
     pub did: str = ""
+    /// It cannot hold together with what `Round.against` names.
+    pub breaks: bool = false
 }
 
-/// Options the AI sent together. The first is the one it would take.
+/// What the AI sent for the creator to decide. The first option is the one it would take; a question has none.
 @derive(Eq)
 pub struct Round {
     pub at: str
+    pub text: str = ""
+    /// The notes that must always hold and collide with this one.
+    pub against: Vec<str> = []
     pub options: Vec<notes.Choice>
     /// What the creator chose, as numbers from 1; empty once `answered` says they wanted others.
     pub picked: Vec<u64> = []
@@ -99,10 +104,50 @@ pub struct Round {
 /// Whether the film holds the first option while the creator chooses, so that keeping it leaves nothing to do.
 pub fn Round.is_built(r: notes.Round) -> bool { r.answered.is_empty() && !r.options.is_empty() && !r.options[0].did.is_empty() }
 
+/// What the creator marked on a picture of a round.
+@derive(Eq)
+pub struct Drawn {
+    /// The number of the option; 0 for the film as it was.
+    pub on: u64
+    pub pin: Option<ink.Point> = .None
+    pub marks: Vec<ink.Mark> = []
+    /// That picture with the marks on it, inside the film's folder; empty while there is none.
+    pub picture: str = ""
+}
+
+pub fn Drawn.read(row: std.json.Value) -> notes.Drawn {
+    let pin = js.json.get(row, "pin")
+    let marks: Vec<ink.Mark> = []
+    for item in members(row, "marks") { if ink.Mark.read(item) is .Some(m) && !m.pts.is_empty() { marks.push(m.clone()) } }
+    Drawn {
+        on: js.json.whole(row, "on") ?? 0
+        pin: if js.json.number(pin, "x") is .Some(x) && js.json.number(pin, "y") is .Some(y) { .Some(ink.Point { x, y }) } else { .None }
+        marks
+        picture: js.json.text(row, "picture")
+    }
+}
+
+pub fn Drawn.json(d: notes.Drawn) -> std.json.Value {
+    let out = std.json.object()
+    out.push("on", js.json.of(d.on))
+    if d.pin is .Some(p) {
+        let at = std.json.object()
+        at.push("x", js.json.of(p.x))
+        at.push("y", js.json.of(p.y))
+        out.push("pin", at.finish())
+    }
+    if !d.marks.is_empty() { out.push("marks", js.json.array([m.json() for m in d.marks])) }
+    if !d.picture.is_empty() { out.push("picture", .Str(d.picture.clone())) }
+    out.finish()
+}
+
 @derive(Eq)
 pub struct Said {
     pub text: str
     pub at: str
+    /// Pictures the creator added, inside the film's folder.
+    pub refs: Vec<str> = []
+    pub drawn: Vec<notes.Drawn> = []
 }
 
 /// A note as the app shows it. What is missing is empty.
@@ -156,7 +201,7 @@ pub fn is_note(row: std.json.Value) -> bool {
 priv fn members(row: std.json.Value, key: str) -> Vec<std.json.Value> { js.json.list(js.json.get(row, key)) }
 
 priv fn spoken(row: std.json.Value, key: str, words: str) -> Vec<notes.Said> {
-    [Said { text: js.json.text(item, words), at: js.json.text(item, "at") } for item in members(row, key)]
+    [Said { text: js.json.text(item, words), at: js.json.text(item, "at"), refs: js.json.strs(js.json.get(item, "refs")), drawn: [Drawn.read(one) for one in members(item, "drawn")] } for item in members(row, key)]
 }
 
 priv fn Fix.read(row: std.json.Value) -> notes.Fix {
@@ -174,13 +219,13 @@ priv fn Fix.read(row: std.json.Value) -> notes.Fix {
 }
 
 pub fn Round.read(row: std.json.Value) -> notes.Round {
-    let options = [Choice { name: js.json.text(item, "name"), why: js.json.text(item, "why"), picture: js.json.text(item, "picture"), did: js.json.text(item, "did") } for item in members(row, "options")]
+    let options = [Choice { name: js.json.text(item, "name"), why: js.json.text(item, "why"), picture: js.json.text(item, "picture"), did: js.json.text(item, "did"), breaks: js.json.truthy(js.json.get(item, "breaks")) } for item in members(row, "options")]
     let picked: Vec<u64> = []
     for item in members(row, "picked") {
         let n = if item is .Number(x) { std.num.parse_u64(x.text) ?? 0 } else { 0 }
         if n > 0 && n <= options.len() { picked.push(n) }
     }
-    Round { at: js.json.text(row, "at"), options, picked, answered: js.json.text(row, "answeredAt") }
+    Round { at: js.json.text(row, "at"), text: js.json.text(row, "text"), against: js.json.strs(js.json.get(row, "against")), options, picked, answered: js.json.text(row, "answeredAt") }
 }
 
 /// `.None` when it names no note.
@@ -252,8 +297,16 @@ pub fn Note.read(row: std.json.Value) -> Option<notes.Note> {
     })
 }
 
-/// The options the creator chooses from, or chose from last.
-pub fn Note.round(n: notes.Note) -> Option<notes.Round> { n.rounds.get_cloned(n.rounds.len() - std.num.min(n.rounds.len(), 1)) }
+/// What the creator decides now, or decided last.
+pub fn Note.round(n: notes.Note) -> Option<notes.Round> {
+    let last = n.rounds.get_cloned(n.rounds.len() - std.num.min(n.rounds.len(), 1))
+    if n.state != .Waiting || last is .Some(round) && round.answered.is_empty() { return last }
+    let fix = n.fixes.get_cloned(n.fixes.len() - std.num.min(n.fixes.len(), 1)) ?? return .None
+    .Some(Round { at: fix.at, text: fix.what, options: [] })
+}
+
+/// Whether the creator answered and the AI has to act on it.
+pub fn Note.is_sent_back(n: notes.Note) -> bool { n.state == .Open && n.thread().ask.is_some() }
 
 /// The fix whose picture, place or reason to have none is newest, else the newest fix.
 pub fn Note.proof(n: notes.Note) -> Option<notes.Fix> {

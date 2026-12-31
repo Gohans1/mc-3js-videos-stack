@@ -1,0 +1,99 @@
+/// What the creator drew on a picture, painted into a copy of it, so that the AI sees it as they did.
+namespace films
+
+/// As the room paints what is being written, and what lies around it.
+const PINK: str = "#ce5d97"
+const DARK: str = "#100f0f"
+const SHADE: str = "rgba(16,15,15,0.82)"
+const QUALITY: u32 = 90
+const PIXELS: u64 = 40_000_000
+
+/// Red, green, blue and how much covers, of a colour as `ink` names it.
+priv fn color_of(name: str) -> (f64, f64, f64, f64) {
+    if name == PINK { (206.0, 93.0, 151.0, 1.0) } else { (16.0, 15.0, 15.0, if name == DARK { 1.0 } else { 0.82 }) }
+}
+
+/// Paints what `far` says is nearer than half of `width`: the distance of a point from the line's middle.
+priv fn paint(mut p: image.Image, area: (f64, f64, f64, f64), width: f64, color: str, far: |f64, f64| -> f64) {
+    let (red, green, blue, alpha) = color_of(color)
+    let edge = width / 2.0 + 1.0
+    let (w, h) = (p.w.to_f64(), p.h.to_f64())
+    let (left, top) = (std.num.clamp(area.0 - edge, 0.0, w).to_u64(), std.num.clamp(area.1 - edge, 0.0, h).to_u64())
+    let (right, bottom) = (std.num.clamp(area.2 + edge, 0.0, w).to_u64(), std.num.clamp(area.3 + edge, 0.0, h).to_u64())
+    for y in top..bottom {
+        for x in left..right {
+            let much = std.num.clamp(edge - 0.5 - far(x.to_f64() + 0.5, y.to_f64() + 0.5), 0.0, 1.0) * alpha
+            if much <= 0.0 { continue }
+            let at = (y * p.w.to_u64() + x) * 4
+            for (k, one) in [(0u64, red), (1, green), (2, blue)] { p.pixels[at + k] = (p.pixels[at + k].to_f64() * (1.0 - much) + one * much + 0.5).to_u8() }
+        }
+    }
+}
+
+/// The points of a line in turn, x and y; back to the first when it is closed.
+priv fn line(mut p: image.Image, at: Vec<f64>, closed: bool, width: f64, color: str) {
+    let ends = at.clone()
+    if closed && at.len() > 4 { ends.push(at[0]); ends.push(at[1]) }
+    if ends.len() < 4 { return }
+    let area = (ends[0], ends[1], ends[0], ends[1])
+    for i in 0..ends.len() / 2 { area = (std.num.min(area.0, ends[i * 2]), std.num.min(area.1, ends[i * 2 + 1]), std.num.max(area.2, ends[i * 2]), std.num.max(area.3, ends[i * 2 + 1])) }
+    paint(mut p, area, width, color, |x, y| {
+        let best = std.f64.INFINITY
+        for i in 1..ends.len() / 2 {
+            let (ax, ay, bx, by) = (ends[i * 2 - 2], ends[i * 2 - 1], ends[i * 2], ends[i * 2 + 1])
+            let long = (bx - ax) * (bx - ax) + (by - ay) * (by - ay)
+            let part = if long > 0.0 { std.num.clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / long, 0.0, 1.0) } else { 0.0 }
+            best = std.num.min(best, (x - ax - part * (bx - ax)).hypot(y - ay - part * (by - ay)))
+        }
+        best
+    })
+}
+
+/// `picture` with the marks and the pin on it.
+priv fn drawn_on(move picture: image.Image, drawn: notes.Drawn, t: f64) -> image.Image {
+    let out = picture
+    let colors = ink.Colors { draft: PINK, saved: PINK, shade: SHADE, words: "", here: PINK, hollow: DARK }
+    let sheet = ink.Sheet.new(out.w.to_f64(), out.h.to_f64(), t, colors)
+    for m in drawn.marks { sheet.mark(ink.Mark { t, ..m.clone() }, PINK, 1.0, { _ => 0.0 }) }
+    if drawn.pin is .Some(at) { sheet.pin(at, PINK) }
+    for item in sheet.items {
+        match item {
+            .Line { at, closed, width, stroke, .. } => line(mut out, at, closed, width, stroke)
+            .Dot { x, y, r, width, stroke, .. } => paint(mut out, (x - r, y - r, x + r, y + r), width, stroke, |px, py| ((px - x).hypot(py - y) - r).abs())
+            .Block { .. } | .Words { .. } => {}
+        }
+    }
+    out
+}
+
+/// The note with a painted picture for everything drawn with the creator's last words. One whose picture cannot be read
+/// keeps its marks alone.
+priv fn with_drawings(dir: str, row: std.json.Value) -> std.json.Value needs { std.sys.Fs } fails { std.sys.IoError } {
+    let note = notes.Note.read(row) ?? return row.clone()
+    if note.asks.is_empty() || note.rounds.is_empty() && note.frame.is_empty() { return row.clone() }
+    let last = note.asks.len() - 1
+    let options: Vec<notes.Choice> = if note.rounds.is_empty() { [] } else { note.rounds[note.rounds.len() - 1].options.clone() }
+    let all: Vec<std.json.Value> = []
+    for one in note.asks[last].drawn {
+        let from: view str = if one.on == 0 { note.frame } else if one.on <= options.len() { options[one.on - 1].picture } else { "" }
+        let name = "${note.id}_d${last}_${one.on}.jpg"
+        let kept = one.clone()
+        if !from.is_empty() && painted(dir, js.path.name(from), one, note.t) is .Some(bytes) {
+            std.sys.Fs.write("$dir/notes/img/$name", bytes)?
+            kept.picture = "notes/img/$name"
+        }
+        all.push(kept.json())
+    }
+    if all.is_empty() { return row.clone() }
+    let asks = js.json.list(js.json.get(row, "asks"))
+    asks[last] = js.json.set(asks[last], "drawn", js.json.array(all))
+    js.json.set(row, "asks", js.json.array(asks))
+}
+
+priv fn painted(dir: str, name: str, drawn: notes.Drawn, t: f64) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    if !is_picture(name) { return .None }
+    try {
+        let picture = image.flatten_rgba(image.decode(std.sys.Fs.read("$dir/notes/img/$name")?, image.Caps { max_pixels: PIXELS })?, 0xffff_ffffu32)?
+        .Some(image.jpeg_encode(drawn_on(picture, drawn, t), QUALITY)?)
+    } catch { std.sys.IoError { .. } | image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => .None }
+}

@@ -10,7 +10,6 @@ import {
 } from "./note-feedback-format.mjs";
 import { noteLessonFormat, toLearn } from "./note-format.mjs";
 import {
-  isChoosing,
   lastRound,
   noteState,
   noteThread,
@@ -166,7 +165,7 @@ export const noteDetailFormat = ({
   const STATE_HEAD = {
     open: "",
     fixing: " (FIXING)",
-    check: " (WAITS FOR THE CREATOR'S ANSWER)",
+    check: " (WAITS FOR THE CREATOR)",
     done: " (DONE)",
   };
   const BACK_HEAD = {
@@ -177,9 +176,7 @@ export const noteDetailFormat = ({
   const stateHead = (n, thread) =>
     isBack(n)
       ? BACK_HEAD[backKind(n, thread)]
-      : isChoosing(n)
-        ? " (WAITS FOR THE CREATOR'S CHOICE)"
-        : STATE_HEAD[noteState(n)];
+      : STATE_HEAD[noteState(n)];
   const optionLines = (n) => {
     const lines = [];
     const wanted = wantedOptions(n);
@@ -192,13 +189,15 @@ export const noteDetailFormat = ({
     lines.push(
       `options you sent${n.rounds.length > 1 ? `, round ${n.rounds.length}` : ""}${round.picked?.length === 0 ? " (none picked)" : ""}:`,
     );
+    if (round.text) lines.push(`  you said: ${round.text}`);
+    if (round.against) lines.push(`  it cannot hold together with: ${round.against.join(", ")}`);
     const replaced =
       ["open", "fixing"].includes(noteState(n)) && round.picked && !round.picked.includes(1);
     round.options.forEach((option, i) => {
       const picked = round.picked?.includes(i + 1) ? "PICKED " : "";
       const how = option.make ? ` · made with: ${option.make}` : "";
       const built = option.did ? ` · you built it into the film: ${option.did}` : "";
-      lines.push(`  ${picked}${i + 1} ${option.name}: ${posix(option.picture)}${how}${built}`);
+      lines.push(`  ${picked}${i + 1} ${option.name}${option.picture ? `: ${posix(option.picture)}` : ""}${option.breaks ? " · breaks what must always be so" : ""}${how}${built}`);
     });
     if (replaced && round.options[0].did)
       lines.push("  the film may still hold option 1, which they did not take: replace it");

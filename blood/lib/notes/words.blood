@@ -11,6 +11,8 @@ pub struct Turn {
     pub reworded: bool = false
     /// The fix as the file keeps it; null for the creator's words.
     pub fix: std.json.Value = .Null
+    /// The creator's words as the file keeps them, with the pictures that came along; null for all else.
+    pub said: std.json.Value = .Null
 }
 
 /// The note's own words first, then everything after them.
@@ -19,7 +21,7 @@ pub fn turns(row: std.json.Value) -> Vec<notes.Turn> {
     for fix in js.json.list(js.json.get(row, "fixes")) {
         later.push(Turn { by_ai: true, text: js.json.text(fix, "what"), at: js.json.text(fix, "at"), ask: js.json.truthy(js.json.get(fix, "ask")), fix: fix.clone() })
     }
-    for ask in js.json.list(js.json.get(row, "asks")) { later.push(Turn { by_ai: false, text: js.json.text(ask, "text"), at: js.json.text(ask, "at") }) }
+    for ask in js.json.list(js.json.get(row, "asks")) { later.push(Turn { by_ai: false, text: js.json.text(ask, "text"), at: js.json.text(ask, "at"), said: ask.clone() }) }
     for edit in js.json.list(js.json.get(row, "edits")) { later.push(Turn { by_ai: false, text: js.json.text(edit, "was"), at: js.json.text(edit, "at"), reworded: true }) }
     later.sort_by { (a: notes.Turn, b: notes.Turn) -> std.Ordering => a.at.cmp(b.at) }
     let out: Vec<notes.Turn> = [Turn { by_ai: false, text: js.json.text(row, "text"), at: js.json.text(row, "at") }]
@@ -46,7 +48,7 @@ pub fn is_to_learn(row: std.json.Value) -> bool {
 
 /// The state by the name the file and the commands use.
 pub fn state_name(row: std.json.Value) -> str {
-    match state_of(row) { .Open => "open", .Fixing => "fixing", .Choosing | .Asking => "check", .Done => "done" }
+    match state_of(row) { .Open => "open", .Fixing => "fixing", .Waiting => "check", .Done => "done" }
 }
 
 /// A fix's time of work, as `1:33`.

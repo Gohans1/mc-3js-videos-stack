@@ -346,14 +346,16 @@ test "an option is chosen for good with one press, and that is written down when
     assert r.count(.Standing) == 0 && r.book.notes[0].always_once_done && r.words.is_empty()
 }
 
-test "without a choice only other options can be asked for" {
+test "without a choice words are needed" {
     let r = ready()
     let _ = r.hear(with_options(ROUND, 3))
     r.act(.OpenOptions { id: "c3" })
     r.act(.SendPicks { id: "c3" })
-    assert looked(r).id == "c3" && r.book.notes[0].state == .Choosing
-    r.act(.TryAgain { id: "c3" })
-    assert r.look == .Nothing && r.book.notes[0].state == .Open && r.book.notes[0].wants == .Some(0)
+    assert looked(r).id == "c3" && r.book.notes[0].state == .Waiting
+    // Words say what they want, and a slash in them asks for more options.
+    let _ = r.hear(.Wrote { id: "picks/c3", text: "warmer /4" })
+    r.act(.SendPicks { id: "c3" })
+    assert r.look == .Nothing && r.book.notes[0].state == .Open && r.book.notes[0].wants == .Some(4) && r.book.notes[0].asks[0].text == "None of these: warmer"
 }
 
 test "the first option is kept with one press where the film holds it, and an empty line keeps nothing" {
@@ -361,13 +363,57 @@ test "the first option is kept with one press where the film holds it, and an em
     let _ = r.hear(options_sent(ROUND, 3, "sun lower"))
     r.act(.OpenOptions { id: "c3" })
     let _ = r.hear(.Pressed { id: "picks/c3", key: "Enter" })
-    assert r.book.notes[0].state == .Choosing
+    assert r.book.notes[0].state == .Waiting
     let _ = r.hear(.Wrote { id: "picks/c3", text: "darker" })
-    assert r.answer(looked(r)) == .Some(Answer { picked: [1], ends: false })
+    assert r.answer(looked(r)) == .Some(Answer { picked: [], ends: false })
     let _ = r.hear(.Wrote { id: "picks/c3", text: "" })
     r.act(.Close)
     r.act(.SendPicks { id: "c3" })
     assert r.look == .Nothing && r.book.notes[0].state == .Done && r.book.notes[0].fixes[0].what == "sun lower"
+}
+
+/// Draws from one place of a picture of a decision, 100 by 100 pixels large, to another.
+priv fn draw(mut r: room.Room, on: u64, from: f64, to: f64) {
+    for (hand, x) in [(Hand.Down, from), (.Move, to), (.Up, to)] { r.act(.DrawOn { on, hand, touch: ink.Touch { id: 1, x, y: 50.0 }, width: 100.0, height: 100.0 }) }
+}
+
+test "an answer takes pictures and drawings along, which outlive a reload and end with a newer round" {
+    let r = ready()
+    let _ = r.hear(options_sent(ROUND, 3, "sun lower"))
+    r.act(.OpenOptions { id: "c3" })
+    r.act(.DrawOptions { on: true, tool: .Some(ink.Kind.Arrow) })
+    draw(mut r, 2, 10.0, 90.0)
+    draw(mut r, 2, 20.0, 80.0)
+    r.act(.UndoMark)
+    r.act(.DrawOptions { on: true, tool: .None })
+    draw(mut r, 1, 30.0, 30.0)
+    let _ = r.hear(.Picked { pictures: ["data:image/jpeg;base64,AAAA"], unread: [] })
+    // The film holds the first option, but this says more than that it may stay.
+    assert looked(r).at == 1 && r.answer(looked(r)) == .None
+    r.act(.PickOption { option: 2 })
+    let kept = ""
+    for order in taken(mut r) { if order is .Keep { id, draft } && id == "film/cruise/feedback" { kept = draft.clone() } }
+    let again = ready()
+    again.drafts.insert("film/other/feedback", kept.clone())
+    again.enter("other")
+    assert again.feedback.lookup("c3") == r.feedback.lookup("c3") && again.feedback.lookup("c3").is_some()
+    r.act(.Close)
+    r.act(.OpenOptions { id: "c3" })
+    assert looked(r).picked == [2]
+
+    r.act(.SendPicks { id: "c3" })
+    let pick = js.json.get(std.json.Value.parse((went(taken(mut r)) ?? ("", "")).1) ?? .Null, "pick")
+    assert js.json.strs(js.json.get(pick, "refs")) == ["data:image/jpeg;base64,AAAA"]
+    let drawn = r.book.notes[0].asks[0].drawn
+    assert [d.on for d in drawn] == [2, 1] && drawn[0].marks.len() == 1 && drawn[0].marks[0].kind == .Arrow && drawn[0].marks[0].hits == ["option 2", "option 2"] && drawn[1].pin.is_some()
+    assert r.feedback.is_empty() && r.book.notes[0].state == .Open
+
+    let _ = r.hear(with_options("2026-12-27T00:08:00.000Z", 2))
+    r.act(.OpenOptions { id: "c3" })
+    draw(mut r, 1, 10.0, 90.0)
+    assert r.feedback.len() == 1
+    let _ = r.hear(with_options("2026-12-27T00:09:00.000Z", 2))
+    assert r.feedback.is_empty()
 }
 
 test "a link to options opens them once the notes are there, and newer options take their place" {
@@ -383,6 +429,55 @@ test "a link to options opens them once the notes are there, and newer options t
     assert looked(r).at == 3 && looked(r).picked == [3]
     let _ = r.hear(with_options("2026-12-27T00:09:00.000Z", 2))
     assert looked(r) == OptionsView { id: "c3", round: "2026-12-27T00:09:00.000Z" }
+}
+
+priv fn waiting_row(id: str, t: str, more: str) -> str { "{\"id\":\"$id\",\"at\":\"2026-12-27T00:00:0${id.len()}.000Z\",\"t\":$t,\"shot\":0,\"time\":\"\",\"text\":\"words of $id\",$more}" }
+
+priv fn two_ways(more: str, breaks: str) -> str { "\"state\":\"check\",\"rounds\":[{\"at\":\"$ROUND\",$more\"options\":[{\"name\":\"Lighter\",\"did\":\"sun 4\"$breaks},{\"name\":\"Dark\"}]}]" }
+
+/// Four notes that wait, written out of order: a question at 13 s, one at 9 s that collides with what must always be so,
+/// and two more at 4 s and 20 s.
+priv fn four_waiting() -> room.News {
+    let all: Vec<str> = [
+        waiting_row("q", "13", "\"state\":\"check\",\"fixes\":[{\"what\":\"which door?\",\"at\":\"$ROUND\",\"ask\":true}]"), waiting_row("last", "20", two_ways("", "")),
+        waiting_row("a", "4", two_ways("", "")), waiting_row("both", "9", two_ways("\"against\":[\"dark\"],", ",\"breaks\":true")), waiting_row("dark", "9", "\"purpose\":\"always\"")
+    ]
+    .Notes { film: "cruise", body: "{\"notes\":[${std.text.join(all, ",")}],\"numbers\":{\"dark\":31}}" }
+}
+
+test "what needs the person goes by the film, and leaves the moment it is answered" {
+    let r = ready()
+    let _ = r.hear(four_waiting())
+    assert [r.book.notes[i].id.clone() for i in r.waiting()] == ["a", "both", "q", "last"] && r.count(.Yours) == 4
+    r.act(.OpenOptions { id: "a" })
+    r.act(.SendPicks { id: "a" })
+    assert looked(r).id == "both" && r.count(.Yours) == 3 && r.count(.Done) == 1
+    // Passed over, it comes again after the last.
+    r.act(.NextWaiting { forward: true })
+    assert looked(r).id == "q" && r.focus == "answer/q"
+    let _ = r.hear(.Wrote { id: "answer/q", text: "the iron one" })
+    let _ = r.hear(.Pressed { id: "answer/q", key: "Enter" })
+    assert looked(r).id == "last" && r.words.is_empty() && r.book.notes[r.book.find("q") ?? 0].state == .Open && r.count(.Yours) == 2
+    r.act(.PickOption { option: 2 })
+    r.act(.SendPicks { id: "last" })
+    assert looked(r).id == "both"
+    r.act(.SendPicks { id: "both" })
+    assert r.look == .Nothing && r.count(.Yours) == 0
+}
+
+test "who chooses against what must always be so can take that away at once" {
+    for (option, asks) in [(1u64, 1u64), (2, 0)] {
+        let r = ready()
+        let _ = r.hear(four_waiting())
+        r.act(.OpenOptions { id: "both" })
+        r.act(.PickOption { option })
+        r.act(.SendPicks { id: "both" })
+        assert r.notices.len() == asks
+        if asks == 0 { continue }
+        assert r.notices[0].title == "You chose against Always #31" && r.notices[0].about == "dark"
+        r.act(.Rethink { id: "dark", gone: true })
+        assert r.count(.Standing) == 0 && !r.notices.any({ n => n.about == "dark" }) && looked(r).id == "q"
+    }
 }
 
 test "a finger brings the option beside the one it draws aside, and stops at the last" {

@@ -45,11 +45,21 @@ A note tagged `[wants 5 options to choose from]` (or `[wants options …]`: as m
 
 1. Claim the note, then make each option its own answer to it, at the note's second and framing unless those are the question. Keep every option's values, so that the pick can be built. Leave the one you would take in the film, finished as a fix would be: it is option 1, and a creator who likes it only keeps it.
 2. Open every picture, and drop the ones you would not defend.
-3. Write the list, then run `bun run options ID <list.json>` (`--help` shows a list; 2 to 20, each with `picture` and `name`, optionally `why` for the creator and `make` for you). Option 1 also takes `did`, what you changed in the film for it, and its picture is a frame of the film as it is now. Pictures are copied to notes/img, at most 1920 px long, so the originals may go.
+3. Write the list, then run `bun run options ID <list.json>` (`--help` shows a list; 1 to 20, each with `name` and, unless there is nothing to see, `picture`; optionally `why` for the creator and `make` for you). Option 1 also takes `did`, what you changed in the film for it, and its picture is a frame of the film as it is now. Pictures are copied to notes/img, at most 1920 px long, so the originals may go.
 4. Give the creator the printed link: it opens these options, on the phone too. `bun run notes --wait 60` in the background ends when they chose.
-5. Option 1 kept: the note is done, with `did` as its fix and the option's picture as After. Anything else comes back to you: `bun run notes ID` shows the pick, their words and the `make` of each option. Put what they picked in the film in place of option 1 and close the note with `note done` as any fix. "None of these, try again" keeps the wish: send others, a new first one in the film.
+5. Option 1 kept: the note is done, with `did` as its fix and the option's picture as After. Anything else comes back to you: `bun run notes ID` shows the pick, their words and the `make` of each option. Put what they picked in the film in place of option 1 and close the note with `note done` as any fix. "None of these" comes with words that say what they want instead: fix it that way. The creator may also add pictures of their own and draw on your options: open every path under their answer, the marked copies first.
 
-Sending again before they choose replaces what they see. Every round stays on the note.
+Sending again before they choose replaces what they see. Every round stays on the note, and there may be as many as it takes: when what they sent back still collides or leaves something to decide, send options or ask again.
+
+`--text "one short sentence"` puts your words over the options. The pictures are the proof of the work, so write only what they cannot show, and mostly nothing.
+
+## What needs the creator
+
+A fix goes straight to done. Only three things reach the creator, all in one place, "Needs you" in Blood Studio, in the order of the film: options they asked for, a doubt, and a collision. There they keep your option 1, which closes the note, or send it back with picks, words, pictures and drawings, which makes it yours again.
+
+A doubt needs your best guess, not only a question: build it, then send it with the other readings as options, or alone. `note ask` is for what you cannot build before you know.
+
+A collision is a note and something that must always be so that no fix can meet together; when one can, do that and hand it in. Else, on the very note you are fixing: build the way you would take, make the others worth seeing, then `bun run options ID <list.json> --against 31` (numbers or ids, several with commas). Mark every option that gives the Always or rule up with `"breaks": true`. One option is enough when there is only one good way. If they choose a breaking one, Studio offers them to edit or delete the Always; it is theirs, so leave it alone.
 
 ## What must always be so
 

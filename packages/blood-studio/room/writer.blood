@@ -249,12 +249,7 @@ priv fn Room.still(r: room.Room, t: f64, width: f64, height: f64, pin: Option<no
     let sheet = ink.Sheet.new(width, height, t, r.colors)
     let size = sheet.letters()
     for m in r.writer.marks { sheet.mark(m, r.colors.draft, 1.0, { text => r.width_of(text, size) }) }
-    if pin is .Some(p) {
-        let k = std.num.clamp(std.num.max(width, height) / 960.0, 0.75, 1.4)
-        let (x, y) = (p.at.x * width, p.at.y * height)
-        sheet.items.push(.Dot { x, y, r: 14.0 * k, width: 3.0 * k, stroke: r.accent.clone(), fill: "", alpha: 1.0 })
-        sheet.items.push(.Dot { x, y, r: 16.0 * k, width: std.num.max(1.0, k), stroke: "#100f0f", fill: "", alpha: 1.0 })
-    }
+    if pin is .Some(p) { sheet.pin(p.at, r.accent) }
     let (at, _) = room.in_video(t, r.tape.start, r.tape.duration)
     Still { t: js.rounded(t, 3), at, items: sheet.items.clone() }
 }

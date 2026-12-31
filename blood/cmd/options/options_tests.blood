@@ -25,6 +25,7 @@ test "options reach the note with their pictures no larger than a screen, and a 
         assert ask(dir, "[{\"image\":\"large.png\",\"name\":\"Dusk\"},{\"picture\":\"small.webp\",\"name\":\"Noon\"}]")?.contains("option 1 has \"image\"")
         assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\"},{\"picture\":\"large.png\",\"name\":\"Noon\"}]")?.contains("options 1 and 2 are the same picture")
         assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\"}]")?.contains("2 to 20 options")
+        assert said(["--film", dir.clone(), "1", "list.json", "--against", "1"]).contains("--against names an Always or a rule")
         assert std.sys.Fs.read_text("$dir/notes/notes.jsonl")? == NOTE
 
         assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\",\"make\":\"KEY 3200 K\"},{\"picture\":\"small.webp\",\"name\":\"Noon\"}]")?.contains("sent 2 options")
@@ -32,7 +33,7 @@ test "options reach the note with their pictures no larger than a screen, and a 
             assert false
             return
         }
-        assert note.state == .Choosing
+        assert note.state == .Waiting
         let sizes: Vec<(u32, u32)> = []
         for option in (note.round() ?? notes.Round { at: "", options: [] }).options {
             let stored = canvas.open("$dir/${option.picture}")?

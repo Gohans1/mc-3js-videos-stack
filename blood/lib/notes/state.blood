@@ -6,10 +6,8 @@ pub enum State {
     /// The AI has to fix it.
     Open
     Fixing
-    /// The AI sent pictures and waits for the creator to choose. On the disk it is a `check`.
-    Choosing
-    /// The AI asked something and waits for the creator. On the disk it is a `check`.
-    Asking
+    /// The creator has to choose from what the AI sent, or to answer it. On the disk it is a `check`.
+    Waiting
     Done
 }
 
@@ -21,9 +19,11 @@ const REFERENCE: str = "this reference cue guides matching the source and cannot
 
 const STANDS: str = "this says what must always be so: there is nothing to fix, only to keep in mind"
 
-/// How many pictures the AI may send for one note at a time.
+/// How many options the creator can ask for at a time. Unasked, the AI may send a single one.
 pub const FEWEST_OPTIONS: u64 = 2
 pub const MOST_OPTIONS: u64 = 20
+
+const WAITS: str = "this note waits for the creator: it is yours again when they answered"
 
 priv fn last_fix(row: std.json.Value) -> std.json.Value {
     let fixes = js.json.list(js.json.get(row, "fixes"))
@@ -47,7 +47,7 @@ pub fn state_of(row: std.json.Value) -> notes.State {
         "open" => .Open
         "fixing" => .Fixing
         // A fix that waited for a score, from when there were scores, is done.
-        "check" => if last_round(row) is .Some(round) && is_waiting(round) { .Choosing } else if js.json.truthy(js.json.get(last_fix(row), "ask")) { .Asking } else { .Done }
+        "check" => if last_round(row) is .Some(round) && is_waiting(round) || js.json.truthy(js.json.get(last_fix(row), "ask")) { .Waiting } else { .Done }
         "done" => .Done
         _ => if js.json.truthy(js.json.get(row, "done")) { .Done } else { .Open }
     }
@@ -58,7 +58,7 @@ priv fn is_everywhere(row: std.json.Value) -> bool { kind_of(row) == .Rule && js
 
 /// `done` tells programs that know nothing else to leave the note alone.
 priv fn turned(row: std.json.Value, state: notes.State) -> std.json.Value {
-    let name = match state { .Open => "open", .Fixing => "fixing", .Choosing | .Asking => "check", .Done => "done" }
+    let name = match state { .Open => "open", .Fixing => "fixing", .Waiting => "check", .Done => "done" }
     let out = js.json.set(js.json.set(row, "state", .Str(name.clone())), "done", .Bool(name == "check" || name == "done"))
     if state == .Fixing { out } else { js.json.without(out, ["claimedAt"]) }
 }
@@ -75,6 +75,13 @@ priv fn said(text: str, at: str) -> std.json.Value {
     out.push("text", .Str(text.clone()))
     out.push("at", .Str(at.clone()))
     out.finish()
+}
+
+/// What else goes with the creator's words in `from`: their own pictures, and what they drew on those of the AI.
+priv fn with_pictures(said: std.json.Value, from: std.json.Value) -> std.json.Value {
+    let out = said.clone()
+    for key in ["refs", "drawn"] { if !js.json.list(js.json.get(from, key)).is_empty() { out = js.json.set(out, key, js.json.get(from, key)) } }
+    out
 }
 
 /// Milliseconds since 1970 of a time as the notes write it.
@@ -96,8 +103,7 @@ pub fn fix_issue(row: std.json.Value, fix: std.json.Value) -> str {
     if ask && (js.json.str(fix, "what") ?? "").trim().is_empty() { return "a question needs words" }
     match state {
         .Done => return "this note is done: it is yours again when the creator reopens it (bun run note edit ID changes the fix you handed in)"
-        .Asking => return "this note waits for the creator's answer to your question: it is yours again when they answer"
-        .Choosing => return "this note waits for the creator to choose from your options: it is yours again when they do"
+        .Waiting => return WAITS
         .Open | .Fixing => {}
     }
     if ask { return "" }
@@ -150,7 +156,7 @@ priv fn with_fix(row: std.json.Value, fix: std.json.Value, at: str) -> std.json.
     if js.json.number(fix, "t") is .Some(t) && t >= 0.0 { out.push("t", js.json.of(js.rounded(t, 3))) }
     let cam = camera(js.json.get(fix, "cam"))
     if !(cam is .Null) { out.push("cam", cam) }
-    turned(added(row, "fixes", out.finish()), if ask { .Asking } else { .Done })
+    turned(added(row, "fixes", out.finish()), if ask { .Waiting } else { .Done })
 }
 
 /// Another try at the fix handed in last: what is not said again stays as it was, and the time worked
@@ -181,44 +187,50 @@ priv fn with_better_fix(row: std.json.Value, fix: std.json.Value, at: str) -> st
     js.json.set(out, "fixes", js.json.array(fixes))
 }
 
-/// Pictures the AI made for the creator to choose from; the first is the one it would take.
+/// What the AI sends the creator to choose from, the first the one it would take: `text` says what the options cannot,
+/// `against` names the notes that must always hold and cannot hold together with this one.
 priv fn with_options(row: std.json.Value, sent: std.json.Value, at: str) -> std.json.Value fails { notes.Refused } {
     if kind_of(row) == .Reference { fail Refused { why: REFERENCE } }
     if state_of(row) == .Done { fail Refused { why: "this note is done: it is yours again when the creator reopens it" } }
-    if state_of(row) == .Asking { fail Refused { why: "this note waits for the creator's answer to your question" } }
+    let against = js.json.strs(js.json.get(sent, "against"))
+    if against.any({ id => !is_id(id) }) { fail Refused { why: "against takes the ids of notes" } }
     let options: Vec<std.json.Value> = []
     for item in js.json.list(js.json.get(sent, "options")) {
         let n = options.len() + 1
         let one = std.json.object()
-        for key in ["name", "picture"] {
-            let text = js.json.text(item, key).trim()
-            if text.is_empty() { fail Refused { why: "option $n needs its $key" } }
-            one.push(key, .Str(text))
-        }
-        for key in ["why", "make", "did"] {
+        if js.json.text(item, "name").trim().is_empty() { fail Refused { why: "option $n needs its name" } }
+        for key in ["name", "picture", "why", "make", "did"] {
             let text = js.json.text(item, key).trim()
             if !text.is_empty() { one.push(key, .Str(text)) }
         }
         let built = !js.json.text(item, "did").trim().is_empty()
         if n == 1 && !built { fail Refused { why: "option 1 is the one you would take: build it into the film first, then say what you changed in its did" } }
         if n > 1 && built { fail Refused { why: "option $n has a did, but only option 1 is in the film" } }
+        if js.json.truthy(js.json.get(item, "breaks")) {
+            if against.is_empty() { fail Refused { why: "option $n breaks something: name what in against" } }
+            one.push("breaks", .Bool(true))
+        }
         options.push(one.finish())
     }
-    if options.len() < FEWEST_OPTIONS || options.len() > MOST_OPTIONS { fail Refused { why: "a note takes $FEWEST_OPTIONS to $MOST_OPTIONS options at a time, got ${options.len()}" } }
+    let fewest: u64 = if wanted(row).is_some() { FEWEST_OPTIONS } else { 1 }
+    if options.len() < fewest || options.len() > MOST_OPTIONS { fail Refused { why: "this note takes $fewest to $MOST_OPTIONS options at a time, got ${options.len()}" } }
     let round = std.json.object()
     round.push("at", .Str(at.clone()))
+    let text = js.json.text(sent, "text").trim()
+    if !text.is_empty() { round.push("text", .Str(text)) }
+    if !against.is_empty() { round.push("against", js.json.get(sent, "against")) }
     round.push("options", js.json.array(options))
-    turned(added(row, "rounds", round.finish()), .Choosing)
+    turned(added(row, "rounds", round.finish()), .Waiting)
 }
 
 /// What the creator chose, in words, for everybody who reads the thread.
 priv fn choice(options: Vec<std.json.Value>, picked: Vec<u64>, words: str) -> str {
     let names = ["$n (${js.json.text(options[n - 1], "name")})" for n in picked]
-    let said = if names.is_empty() { "None of these, try again" } else { "Picked ${std.text.join(names, ", ")}" }
+    let said = if names.is_empty() { "None of these" } else { "Picked ${std.text.join(names, ", ")}" }
     if words.is_empty() { "$said." } else { "$said: $words" }
 }
 
-/// The creator chose among the newest options, by their numbers from 1; with no number they want others.
+/// The creator chose among the newest options, by their numbers from 1; with no number their words say what they want.
 /// Keeping the first as it is in the film ends the note. They may choose again later, which opens it again.
 priv fn with_picks(row: std.json.Value, pick: std.json.Value, at: str) -> std.json.Value fails { notes.Refused } {
     let rounds = js.json.list(js.json.get(row, "rounds"))
@@ -234,21 +246,22 @@ priv fn with_picks(row: std.json.Value, pick: std.json.Value, at: str) -> std.js
         picked.push(n)
     }
     let words = js.json.text(pick, "text").trim()
+    let wants = wanted(pick)
+    if picked.is_empty() && js.json.has(pick, "always") { fail Refused { why: "choose the option that must stay" } }
+    if picked.is_empty() && words.is_empty() && wants.is_none() { fail Refused { why: "choose an option, or say what you want" } }
     let round = js.json.set(js.json.set(rounds[last], "picked", js.json.array([js.json.of(n) for n in picked])), "answeredAt", .Str(at.clone()))
     rounds[last] = if words.is_empty() { js.json.without(round, ["words"]) } else { js.json.set(round, "words", .Str(words.clone())) }
-    let out = js.json.without(added(js.json.set(row, "rounds", js.json.array(rounds)), "asks", said(choice(options, picked, words), at)), ["always"])
-    if js.json.has(pick, "always") {
-        if picked.is_empty() { fail Refused { why: "choose the option that must stay" } }
-        out = with_always(out, js.json.get(pick, "always"))?
-    }
-    if words.is_empty() && picked == [1] && Round.read(offered).is_built() {
+    let out = js.json.without(added(js.json.set(row, "rounds", js.json.array(rounds)), "asks", with_pictures(said(choice(options, picked, words), at), pick)), ["always", "wantsOptions"])
+    if js.json.has(pick, "always") { out = with_always(out, js.json.get(pick, "always"))? }
+    let is_plain = words.is_empty() && wants.is_none() && ["refs", "drawn"].all({ key => js.json.list(js.json.get(pick, key)).is_empty() })
+    if is_plain && picked == [1] && Round.read(offered).is_built() {
         let fix = std.json.object()
         fix.push("what", js.json.get(options[0], "did"))
         fix.push("after", js.json.get(options[0], "picture"))
         fix.push("t", js.json.get(row, "t"))
-        return with_fix(js.json.without(out, ["wantsOptions"]), fix.finish(), at)
+        return with_fix(out, fix.finish(), at)
     }
-    if !picked.is_empty() { out = js.json.without(out, ["wantsOptions"]) } else if wanted(out).is_none() { out = js.json.set(out, "wantsOptions", js.json.of(0u64)) }
+    if wants is .Some(n) { out = js.json.set(out, "wantsOptions", js.json.of(n)) }
     turned(out, .Open)
 }
 
@@ -331,7 +344,7 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
             if !js.json.truthy(value) { return turned(row, .Open) }
             if state == .Done { return row.clone() }
             if reference { fail Refused { why: REFERENCE } }
-            if state == .Choosing || state == .Asking { fail Refused { why: "this note waits for the creator's choice or answer" } }
+            if state == .Waiting { fail Refused { why: WAITS } }
             let fix = std.json.object()
             fix.push("what", .Str("marked done"))
             with_fix(row, fix.finish(), at)
@@ -349,9 +362,9 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
             js.json.set(row, "wantsOptions", value)
         }
         "again" => {
-            let words = if value is .Str(text) { text.clone() } else { "" }
+            let words = if value is .Str(text) { text.clone() } else { js.json.text(value, "text") }
             if words.trim().is_empty() { fail Refused { why: "again takes the creator's words" } }
-            turned(added(row, "asks", said(words, at)), .Open)
+            turned(added(row, "asks", with_pictures(said(words, at), value)), .Open)
         }
         "text" => {
             let .Str(words) = value else { fail Refused { why: "text takes the note's new words" } }

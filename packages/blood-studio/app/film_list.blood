@@ -33,7 +33,7 @@ priv fn link_buttons(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
 priv fn film_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, i: u64, whole: f32) {
     let film: view protocol.FilmRow = s.films.list[i]
     let counts: Vec<(app.Tone, str)> = []
-    if film.waiting > 0 { counts.push((.Choose, if film.waiting == 1 { "1 needs you" } else { "${film.waiting} need you" })) }
+    if film.waiting > 0 { counts.push((.Yours, if film.waiting == 1 { "1 needs you" } else { "${film.waiting} need you" })) }
     if film.open > 0 { counts.push((.Open, "${film.open} to fix")) }
     let counts_w: f32 = 0.0
     for c in counts { counts_w += s.fonts.width(c.1, app.LABEL) + 20.0 }

@@ -29,11 +29,7 @@ priv fn state_tag(row: std.json.Value, now: i64) -> str {
     match notes.state_of(row) {
         .Open => ""
         .Fixing => if on_it(row, now) is .Some(ms) { "fixing · ${notes.lasting(ms)}" } else { "fixing" }
-        .Choosing => {
-            let rounds = js.json.list(js.json.get(row, "rounds"))
-            "waits for the creator's choice among ${js.json.list(js.json.get(rounds[rounds.len() - 1], "options")).len()} options"
-        }
-        .Asking => "waits for the creator's answer"
+        .Waiting => "waits for the creator"
         .Done => "done"
     }
 }

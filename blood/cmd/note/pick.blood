@@ -152,7 +152,7 @@ priv fn takes(w: Wanted, one: Listed) -> bool {
 /// Back to the AI, being fixed, open, waiting, done.
 priv fn rank(row: std.json.Value) -> u64 {
     if notes.is_back(row) { return 0 }
-    match notes.state_of(row) { .Fixing => 1, .Open => 2, .Choosing | .Asking => 3, .Done => 4 }
+    match notes.state_of(row) { .Fixing => 1, .Open => 2, .Waiting => 3, .Done => 4 }
 }
 
 priv fn by_written(a: Listed, b: Listed) -> std.Ordering {

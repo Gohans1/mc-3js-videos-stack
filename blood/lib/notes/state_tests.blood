@@ -42,7 +42,7 @@ test "release, a question and new words each end a claim" {
     }
     assert why(n, "{\"release\":true}", "t").contains("no active claim")
     n = after(after(n, "{\"claim\":true}", CLAIMED), "{\"fix\":{\"ask\":true,\"what\":\"Which part?\"}}", "t")
-    assert state_of(n) == .Asking && member(n, "state") == "\"check\"" && !js.json.has(n, "claimedAt")
+    assert state_of(n) == .Waiting && member(n, "state") == "\"check\"" && !js.json.has(n, "claimedAt")
 }
 
 test "a fix made under an earlier claim cannot end a new attempt" {
@@ -80,8 +80,13 @@ test "what must always be so holds no work until it is a note to fix again" {
 
 test "a question waits for its answer" {
     let n = after(door(), "{\"fix\":{\"what\":\"the iron door?\",\"ask\":true}}", "t1")
-    for step in ["{\"fix\":{}}", "{\"done\":true}", OPTIONS] { assert why(n, step, "t2").contains("answer") }
+    for step in ["{\"fix\":{}}", "{\"done\":true}"] { assert why(n, step, "t2").contains("answer") }
     assert state_of(after(n, "{\"again\":\"the iron one\"}", "t3")) == .Open
+    // Something to choose from asks better.
+    let asked = json("{\"id\":\"a\",\"t\":1,\"time\":\"\",\"shot\":0,\"text\":\"\",\"state\":\"check\",\"fixes\":[{\"what\":\"iron?\",\"at\":\"t1\",\"ask\":true}]}")
+    for (row, text, count) in [(asked.clone(), "iron?", 0u64), (after(asked, OPTIONS, "t2"), "", 2)] {
+        assert Note.read(row) is .Some(shown) && shown.round() is .Some(round) && round.text == text && round.options.len() == count
+    }
 }
 
 const OPTIONS: str = "{\"options\":{\"options\":[{\"name\":\"Dusk\",\"why\":\"calm\",\"make\":\"--sun 4\",\"did\":\"sun down to 4\",\"picture\":\"notes/img/a_o0_1.webp\"},{\"name\":\"Noon\",\"picture\":\"notes/img/a_o0_2.webp\"}]}}"
@@ -90,8 +95,8 @@ test "a note that wants options is not done before the creator chose" {
     let n = after(after(door(), "{\"wantsOptions\":2}", "t0"), "{\"claim\":true}", CLAIMED)
     assert why(n, "{\"fix\":{}}", "t1").contains("bun run options")
     n = after(n, OPTIONS, "t1")
-    assert state_of(n) == .Choosing && member(n, "state") == "\"check\"" && member(n, "done") == "true" && !js.json.has(n, "claimedAt")
-    assert why(n, "{\"fix\":{}}", "t2").contains("choose")
+    assert state_of(n) == .Waiting && member(n, "state") == "\"check\"" && member(n, "done") == "true" && !js.json.has(n, "claimedAt")
+    assert why(n, "{\"fix\":{}}", "t2").contains("waits for the creator")
     n = after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[2,1],\"text\":\" darker \"}}", "t2")
     assert state_of(n) == .Open && wanted(n).is_none()
     assert member(n, "asks") == "[{\"text\":\"Picked 2 (Noon), 1 (Dusk): darker\",\"at\":\"t2\"}]"
@@ -101,8 +106,9 @@ test "a note that wants options is not done before the creator chose" {
 
 test "none of them asks for another round, and a choice counts only for the newest" {
     let n = after(door(), OPTIONS, "t1")
-    n = after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[]}}", "t2")
-    assert state_of(n) == .Open && wanted(n) == .Some(0) && member(n, "asks").contains("None of these, try again.")
+    assert why(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[]}}", "t2").contains("say what you want")
+    n = after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[],\"text\":\"warmer\",\"wantsOptions\":3}}", "t2")
+    assert state_of(n) == .Open && wanted(n) == .Some(3) && member(n, "asks").contains("None of these: warmer")
     n = after(n, OPTIONS, "t3")
     assert why(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[1]}}", "t4").contains("new options")
     for bad in ["[0]", "[3]", "[1,1]", "[1.5]"] { assert why(n, "{\"pick\":{\"round\":\"t3\",\"picked\":$bad}}", "t4").contains("from 1 to 2") }
@@ -121,18 +127,28 @@ test "keeping the option that is already in the film ends the note with its pict
         n = after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":$picked}}", at)
         assert state_of(n) == .Open
     }
-    for pick in ["\"picked\":[1],\"text\":\"darker\"", "\"picked\":[1,2]"] {
+    for pick in ["\"picked\":[1],\"text\":\"darker\"", "\"picked\":[1,2]", "\"picked\":[1],\"drawn\":[{\"on\":1,\"pin\":{\"x\":0.5,\"y\":0.5}}]"] {
         assert state_of(after(after(door(), OPTIONS, "t1"), "{\"pick\":{\"round\":\"t1\",$pick}}", "t2")) == .Open
     }
 }
 
-test "options need a name, a picture and company, and the first is in the film" {
+test "options need a name, and the first is in the film" {
     let one = "{\"name\":\"Dusk\",\"picture\":\"p\",\"did\":\"sun 4\"}"
     assert why(door(), "{\"options\":{\"options\":[{\"name\":\"Dusk\",\"picture\":\"p\"},$one]}}", "t").contains("build it into the film first")
     assert why(door(), "{\"options\":{\"options\":[$one,$one]}}", "t").contains("option 2 has a did")
-    assert why(door(), "{\"options\":{\"options\":[$one]}}", "t").contains("2 to 20 options at a time, got 1")
-    assert why(door(), "{\"options\":{\"options\":[$one,{\"name\":\"Noon\"}]}}", "t") == "option 2 needs its picture"
+    assert state_of(after(door(), "{\"options\":{\"options\":[$one]}}", "t")) == .Waiting
+    assert why(after(door(), "{\"wantsOptions\":2}", "t0"), "{\"options\":{\"options\":[$one]}}", "t").contains("2 to 20 options at a time, got 1")
+    assert why(door(), "{\"options\":{\"options\":[$one,{\"picture\":\"p\"}]}}", "t") == "option 2 needs its name"
     for bad in ["1", "21", "2.5", "\"x\""] { assert why(door(), "{\"wantsOptions\":$bad}", "t").contains("wantsOptions takes") }
+}
+
+test "a note that collides with what must always be so says with what, and needs no picture" {
+    let ways = "\"options\":[{\"name\":\"Lighter\",\"did\":\"sun 4\",\"breaks\":true},{\"name\":\"As dark as before\"}]"
+    assert why(door(), "{\"options\":{$ways}}", "t").contains("name what in against")
+    let n = after(door(), "{\"options\":{\"text\":\" one or the other \",\"against\":[\"dark1\"],$ways}}", "t1")
+    let round = Round.read(js.json.list(js.json.get(n, "rounds"))[0])
+    assert round.text == "one or the other" && round.against == ["dark1"] && [o.breaks for o in round.options] == [true, false]
+    assert state_of(after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[1]}}", "t2")) == .Done
 }
 
 test "a better try replaces the fix handed in and keeps what it does not say" {

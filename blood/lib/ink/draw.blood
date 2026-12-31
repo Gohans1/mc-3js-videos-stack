@@ -132,6 +132,14 @@ priv fn Sheet.path(mut s: ink.Sheet, m: ink.Mark, pts: Vec<ink.Point>, flat: Vec
     }
 }
 
+/// A ring around a place somebody pointed at.
+pub fn Sheet.pin(mut s: ink.Sheet, at: ink.Point, color: str) {
+    let k = s.scale()
+    let (x, y) = (at.x * s.width, at.y * s.height)
+    s.items.push(.Dot { x, y, r: 14.0 * k, width: 3.0 * k, stroke: color.clone(), fill: "", alpha: 1.0 })
+    s.items.push(.Dot { x, y, r: 16.0 * k, width: std.num.max(1.0, k), stroke: s.colors.hollow.clone(), fill: "", alpha: 1.0 })
+}
+
 /// `text` on one line and at most `most` wide, with `…` for what is left out.
 pub fn cut(text: str, most: f64, width_of: |str| -> f64) -> str {
     let words = std.text.join(std.text.split_whitespace(text), " ")

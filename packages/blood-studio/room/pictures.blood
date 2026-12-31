@@ -45,11 +45,11 @@ pub fn small(address: str) -> str {
 pub fn tile(address: str) -> str { narrowed(address, 480) }
 
 priv fn narrowed(address: str, w: u64) -> str {
-    if address.starts_with("data:") { address.clone() } else { "${address.replace("/picture/", "/small/")}?w=$w" }
+    if address.is_empty() || address.starts_with("data:") { address.clone() } else { "${address.replace("/picture/", "/small/")}?w=$w" }
 }
 
-/// The addresses of the pictures of options, in their order.
-pub fn Room.option_pictures(r: room.Room, round: notes.Round) -> Vec<str> { [r.address(js.path.name(o.picture)) for o in round.options] }
+/// The addresses of the pictures of options, in their order; empty for one without.
+pub fn Room.option_pictures(r: room.Room, round: notes.Round) -> Vec<str> { [if o.picture.is_empty() { "" } else { r.address(js.path.name(o.picture)) } for o in round.options] }
 
 /// So many pictures of options show on a card.
 pub const FIRST_OPTIONS: u64 = 4
@@ -68,10 +68,14 @@ pub fn Room.name_pictures(mut r: room.Room) {
             let options = r.option_pictures(round)
             let looks = if r.look is .Options { seen } { seen.id == n.id } else { false }
             for i in 0..options.len() {
-                if looks || i < FIRST_OPTIONS && n.state == .Choosing { wanted.push(room.tile(options[i])) }
+                if looks || i < FIRST_OPTIONS && n.state == .Waiting { wanted.push(room.tile(options[i])) }
                 if looks { wanted.push(options[i].clone()) }
             }
-            if looks { wanted.push(media.before.clone()) }
+            if looks {
+                wanted.push(media.before.clone())
+                wanted.push(media.after.clone())
+                for one in r.feedback_on(n.id).refs { wanted.push(one.clone()) }
+            }
         }
         if r.look is .Pictures { id, .. } && id == n.id { for one in [media.before.clone(), media.crop.clone(), media.after.clone()] { wanted.push(one.clone()) }; for one in media.refs { wanted.push(one.clone()) } }
     }

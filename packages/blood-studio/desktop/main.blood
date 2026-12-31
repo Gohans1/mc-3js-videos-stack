@@ -124,7 +124,7 @@ priv fn drain_page(mut model: app.Model, mut viewer: Viewer, rooms: desktop.Room
         let tab: u64 = 0
         while line[tab] != '\t' { tab += 1 }
         let kind = std.text.from_utf8_lossy(line.view_of()[0..tab])
-        let takes_pictures = rooms.words.id == "note"
+        let takes_pictures = !rooms.words.id.is_empty()
         if kind == "image" {
             if takes_pictures { let _ = slow.try_send(.TakePicture { bytes: line.view_of()[tab + 1..len].to_vec() }) }
             continue

@@ -129,7 +129,7 @@ test "a fix handed in stores the note that holds on to it too, once" {
     }
 }
 
-test "options are stored with their pictures under names of their own, and one without a picture stores nothing" {
+test "options are stored with their pictures under names of their own, and one with a broken picture stores nothing" {
     provide { std.sys.Host } {
         let home = std.r#test.TempDir.with_prefix("films-")?
         defer home.close_quiet()
@@ -137,13 +137,36 @@ test "options are stored with their pictures under names of their own, and one w
         film_with(dir, [])?
         add(dir, arrived("a")?)?
         let webp = "data:image/webp;base64,UklGRg=="
-        let refused = try { change(dir, "a", json("{\"options\":{\"options\":[{\"name\":\"Noon\",\"data\":\"$webp\"},{\"name\":\"Dusk\"}]}}"), "")?; false } catch { Trouble.Refused { why } => why.contains("option 2"), _ => ? }
+        let refused = try { change(dir, "a", json("{\"options\":{\"options\":[{\"name\":\"Noon\",\"data\":\"$webp\"},{\"name\":\"Dusk\",\"data\":\"x\"}]}}"), "")?; false } catch { Trouble.Refused { why } => why.contains("option 2"), _ => ? }
         assert refused && !std.sys.Fs.exists("$dir/notes/img/a_o0_1.webp")?
         change(dir, "a", json("{\"options\":{\"options\":[{\"name\":\"Noon\",\"data\":\"$webp\",\"did\":\"sun up\"},{\"name\":\"Dusk\",\"data\":\"$JPEG\",\"why\":\"calmer\"}]}}"), "")?
         let .Some(kept) = notes.Note.read(rows(dir)?[0]) else { assert false; return }
         let .Some(round) = kept.round() else { assert false; return }
-        assert kept.state == .Choosing && [o.picture.clone() for o in round.options] == ["notes/img/a_o0_1.webp", "notes/img/a_o0_2.jpg"]
+        assert kept.state == .Waiting && [o.picture.clone() for o in round.options] == ["notes/img/a_o0_1.webp", "notes/img/a_o0_2.jpg"]
         assert std.sys.Fs.read_text("$dir/notes/img/a_o0_1.webp")? == "RIFF" && !std.sys.Fs.read_text("$dir/notes/notes.jsonl")?.contains("base64")
+    }
+}
+
+test "the creator's answer keeps the pictures they added, and what they drew is painted on a copy of the option" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [])?
+        add(dir, arrived("a")?)?
+        let white = "data:image/png;base64,"
+        let png = image.png_encode(image.Image { w: 200, h: 100, pixels: Vec.filled<u8>(80000, 255) })?
+        std.enc.push_base64(mut white, png.view_of(), png.len(), .Standard)
+        change(dir, "a", json("{\"options\":{\"options\":[{\"name\":\"Noon\",\"data\":\"$white\",\"did\":\"sun up\"}]}}"), "")?
+        let at = js.json.text(js.json.list(js.json.get(rows(dir)?[0], "rounds"))[0], "at")
+        change(dir, "a", json("{\"pick\":{\"round\":\"$at\",\"picked\":[1],\"refs\":[\"$JPEG\"],\"drawn\":[{\"on\":1,\"marks\":[{\"kind\":\"box\",\"t\":1,\"pts\":[[0.25,0.2],[0.75,0.8]]}]}]}}"), "")?
+        let .Some(kept) = notes.Note.read(rows(dir)?[0]) else { assert false; return }
+        assert kept.state == .Open && kept.asks[0].refs == ["notes/img/a_a0_0.jpg"] && kept.asks[0].drawn[0].picture == "notes/img/a_d0_1.jpg"
+        assert std.sys.Fs.exists("$dir/notes/img/a_a0_0.jpg")? && !std.sys.Fs.read_text("$dir/notes/notes.jsonl")?.contains("base64")
+        let painted = image.decode(std.sys.Fs.read("$dir/notes/img/a_d0_1.jpg")?, image.Caps.default())?
+        // The left side of the box is pink, its middle as it was.
+        let (side, middle) = ((50 * 200 + 50) * 4u64, (50 * 200 + 100) * 4u64)
+        assert painted.pixels[side].to_u64() > painted.pixels[side + 1].to_u64() + 60 && painted.pixels[middle + 1] > 245
     }
 }
 
@@ -170,7 +193,7 @@ test "notes that cannot be read now are not written over, and a broken line stay
 }
 
 test "a picture is asked for by a name notes give, and gets no larger" {
-    for good in ["m1.jpg", "m1_crop.jpg", "m1_strip.jpg", "m1_f0.jpg", "m1_r12.jpg", "m1_fix3.webp", "m1_o0_12.webp"] { assert is_picture(good) }
+    for good in ["m1.jpg", "m1_crop.jpg", "m1_strip.jpg", "m1_f0.jpg", "m1_r12.jpg", "m1_fix3.webp", "m1_o0_12.webp", "m1_a0_1.jpg", "m1_d2_0.jpg"] { assert is_picture(good) }
     for bad in ["../m1.jpg", "m1", "m1.gif", "m1_f.jpg", "m1_x1.jpg", "m1_fix.jpg", "M1.jpg", "m1_f0_f1.jpg", "m1_12.jpg", "m1_o0.webp", "m1_o_1.webp", "m1_o0_1_2.webp", "m1_r0_1.webp"] { assert !is_picture(bad) }
 }
 
