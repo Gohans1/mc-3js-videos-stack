@@ -307,7 +307,7 @@ describe("VRAM lossless fixes: Shadows, Static Bakes, Sky, Assets, Residency & S
 
     const { renderer } = makeStubRenderer(1280, 720);
     try {
-      const skyNone = await loadSky(renderer, "none-test.hdr", { backdrop: "none", sun: "key" });
+      const skyNone = await loadSky(renderer, "none-test.hdr", { backdrop: "none", sun: "key", keepEquirect: false });
       expect((skyNone.equirect.image as { data: unknown }).data).toBeNull();
       skyNone.dispose();
 

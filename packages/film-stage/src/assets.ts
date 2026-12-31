@@ -1720,7 +1720,7 @@ export async function loadSky(
   let dome: THREE.Object3D | null = null;
   try {
     const unclipped = equirect.image as Equirect;
-    const keepEquirect = backdrop !== "none" ? true : (options.keepEquirect ?? false);
+    const keepEquirect = backdrop !== "none" || (options.keepEquirect ?? true);
     equirect.mapping = THREE.EquirectangularReflectionMapping;
     equirect.type = THREE.HalfFloatType;
     if (keepEquirect) {
@@ -1786,8 +1786,8 @@ export async function loadSky(
       lightSource = null;
     }
     finalEquirect = equirect;
+    if (backdrop === "none") equirect.dispose();
     if (!keepEquirect) {
-      equirect.dispose();
       finalEquirect = new THREE.DataTexture(null, 0, 0);
       finalEquirect.mapping = THREE.EquirectangularReflectionMapping;
       finalEquirect.type = THREE.HalfFloatType;

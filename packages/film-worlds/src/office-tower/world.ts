@@ -91,7 +91,7 @@ export function reflectSky(
 }
 
 export const SKY = { file: "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr", rotationDeg: 35 } as const;
-export const loadDaySky = (renderer: THREE.WebGLRenderer, { keepEquirect = false } = {}) =>
+export const loadDaySky = (renderer: THREE.WebGLRenderer, { keepEquirect = true } = {}) =>
   loadSky(renderer, worldUrl(SKY.file), { backdrop: "none", sun: "key", rotationDeg: SKY.rotationDeg, keepEquirect });
 
 export const SET_SKIES: Record<SetName, { turn: number; view: number }> = {

@@ -137,7 +137,13 @@ describe("WS-1 FIX-20 loadSky luminance summary, keepEquirect guard & actionable
     THREE.PMREMGenerator.prototype.dispose = () => {};
     const renderer = {} as THREE.WebGLRenderer;
     try {
-      const noneSky = await loadSky(renderer, "none.hdr", { backdrop: "none", sun: "sky" });
+      const drawnByFilm = await loadSky(renderer, "none.hdr", { backdrop: "none", sun: "sky" });
+      expect(drawnByFilm.hasEquirect).toBe(true);
+      expect(drawnByFilm.equirect.image.width).toBe(w);
+      expect(THREE.DataUtils.fromHalfFloat(drawnByFilm.equirect.image.data![0]!)).toBeCloseTo(0.5, 2);
+      drawnByFilm.dispose();
+
+      const noneSky = await loadSky(renderer, "none.hdr", { backdrop: "none", sun: "sky", keepEquirect: false });
       expect((noneSky.equirect.image as { data: unknown }).data).toBeNull();
       expect(noneSky.hasEquirect).toBe(false);
       expect(Number.isFinite(noneSky.luminance)).toBe(true);
@@ -154,6 +160,34 @@ describe("WS-1 FIX-20 loadSky luminance summary, keepEquirect guard & actionable
       expect(sphereSky.hasEquirect).toBe(true);
       expect((sphereSky.equirect.source.data as { data?: unknown })?.data).not.toBeNull();
       sphereSky.dispose();
+    } finally {
+      HDRLoader.prototype.loadAsync = origHdr;
+      THREE.PMREMGenerator.prototype.fromEquirectangular = origPmrem;
+      THREE.PMREMGenerator.prototype.dispose = origDispose;
+    }
+  });
+});
+
+describe("loadSky without a backdrop", () => {
+  test("a soft sky's picture leaves the card after its light is baked, until the film draws it", async () => {
+    const w = 16;
+    const h = 8;
+    const equirect = new THREE.DataTexture(new Float32Array(w * h * 4).fill(0.5), w, h, THREE.RGBAFormat, THREE.FloatType);
+    const origHdr = HDRLoader.prototype.loadAsync;
+    const origPmrem = THREE.PMREMGenerator.prototype.fromEquirectangular;
+    const origDispose = THREE.PMREMGenerator.prototype.dispose;
+    const events: string[] = [];
+    equirect.addEventListener("dispose", () => events.push("off the card"));
+    HDRLoader.prototype.loadAsync = async () => equirect;
+    THREE.PMREMGenerator.prototype.fromEquirectangular = () => {
+      events.push("light baked");
+      return { texture: new THREE.CubeTexture(), dispose() {} } as unknown as THREE.WebGLRenderTarget;
+    };
+    THREE.PMREMGenerator.prototype.dispose = () => {};
+    try {
+      const sky = await loadSky({} as THREE.WebGLRenderer, "soft.hdr", { backdrop: "none", sun: "sky", groundBounce: false });
+      expect(events).toEqual(["light baked", "off the card"]);
+      expect(sky.equirect.image.data).not.toBeNull();
     } finally {
       HDRLoader.prototype.loadAsync = origHdr;
       THREE.PMREMGenerator.prototype.fromEquirectangular = origPmrem;
