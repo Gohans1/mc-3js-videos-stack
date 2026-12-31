@@ -7,6 +7,7 @@ priv struct Args {
     @cli.Command(default: "8787", help: "port on 127.0.0.1") port: u16,
     @cli.Command(default: "dist", value_name: "DIR", help: "the built app") dir: str,
     @cli.Command(help: "listen to the whole network; there is no password") lan: bool,
+    @cli.Command(help: "never start drawing card pictures; those there are still shown") no_card_pictures: bool,
 }
 
 /// Two may each wait for a light copy of a video, which takes a while.
@@ -33,6 +34,7 @@ priv fn open_app(args: Args, config: catalog.Config, packs: Vec<str>) -> server.
 /// Everything that can fail and holds nothing to hand back, then the server itself.
 priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, std.tasks.Tasks } fails { Stop } {
     let config = catalog.Config.discover() catch { catalog.Failed { message } => fail Stop { message: message.clone() } }
+    config.draws_pictures = !args.no_card_pictures
     let logs = config.cache.clone()
     try { std.sys.Fs.make_dir_all(logs)? } catch {
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot create $logs: $kind" },

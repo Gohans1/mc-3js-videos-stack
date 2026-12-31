@@ -28,3 +28,17 @@ test "a world part's file comes from the film that shows the world, or from the 
         assert world_file("repo", packs, "worlds/airport/../../secret.glb").is_none()
     }
 }
+
+test "the picture tool is started for a change of the catalog, and never when it is switched off" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("pictures-")?
+        defer home.close_quiet()
+        let repo = slashes(home.path())
+        std.sys.Fs.make_dir_all("$repo/packages/blood-studio/tools/pictures")?
+        std.sys.write_text("$repo/packages/blood-studio/tools/pictures/run.ts", "await Bun.write('started.txt', 'yes')")?
+        draw_pictures(catalog.Config { repo: repo.clone(), cache: "$repo/cache", draws_pictures: false })
+        assert !files.is_file("$repo/started.txt")
+        draw_pictures(catalog.Config { repo: repo.clone(), cache: "$repo/cache" })
+        assert files.is_file("$repo/started.txt")
+    }
+}

@@ -11,6 +11,8 @@ pub struct Config {
     /// The folder `tools/pictures` draws into; `<pictures>-index/index.tsv` lists what is there.
     pub pictures: str = ""
     pub bun: str = "bun"
+    /// Whether the server may start `tools/pictures` when the catalog changed.
+    pub draws_pictures: bool = true
 }
 
 /// Watch its folder, not the pictures': a picture run writes thousands of files there.

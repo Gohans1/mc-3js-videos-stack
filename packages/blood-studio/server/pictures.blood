@@ -49,6 +49,7 @@ pub fn is_world_path(path: str) -> bool {
 /// once while the first still draws. It starts detached: drawing for hours in the background, it must
 /// not be part of this server's job, which ends with everything in it.
 pub fn draw_pictures(config: catalog.Config) needs { std.sys.Process, std.sys.Stdio } {
+    if !config.draws_pictures { return }
     let command = std.sys.command("bun")
     std.sys.arg(mut command, "${config.repo}/packages/blood-studio/tools/pictures/run.ts")
     std.sys.arg(mut command, "--detach")
