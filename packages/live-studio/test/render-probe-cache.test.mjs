@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import * as THREE from "three";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import {
   collectProbeTargets,
   measureProbeTarget,
@@ -34,7 +35,6 @@ import { setTiming } from "../src/timing-state.mjs";
 import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER = fileURLToPath(new URL("../render.mjs", import.meta.url));
-const FRAMECHECK = fileURLToPath(new URL("../framecheck.mjs", import.meta.url));
 
 const copyDemo = (dir) => {
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
@@ -619,7 +619,7 @@ test("render CLI validates pre-Chrome flags and skips dot-dirs", { timeout: 3000
   writeFileSync(join(dir, "renders/.chrome-cache/slot-0/cache.mp4"), "ignored");
   writeFileSync(join(dir, "renders/.prev/old.mp4"), "ignored");
   writeFileSync(join(dir, "renders/chunks/c00.mp4"), "listed");
-  const fc = run(FRAMECHECK, ["renders/missing.mp4"]);
+  const fc = spawnSync(MC, ["framecheck", "renders/missing.mp4"], { cwd: dir, encoding: "utf8" });
   assert.ok(fc.status === 2 && /renders\/chunks\/c00\.mp4/.test(fc.stderr));
   assert.doesNotMatch(fc.stderr, /\.chrome-cache|\.prev/);
 });

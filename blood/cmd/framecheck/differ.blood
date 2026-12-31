@@ -1,0 +1,59 @@
+/// How sharp and how light two videos are, and where one is unlike the other for a while.
+namespace framecheck
+
+@derive(Copy)
+priv struct Look { detail: f64, light: f64 }
+
+/// A stretch where ours is `ratio` times the reference.
+@derive(Copy)
+priv struct Run { from: f64, to: f64, ratio: f64 }
+
+priv fn look_of(grey: [u8], width: u64) -> Look {
+    let light = 0.0
+    for v in grey { light += v.to_f64() }
+    let (sum, squares, n): (f64, f64, f64) = (0.0, 0.0, 0.0)
+    for y in 1..std.num.max(grey.len() / width, 2) - 1 {
+        for x in 1..std.num.max(width, 2) - 1 {
+            let i = y * width + x
+            let v = 4.0 * grey[i].to_f64() - grey[i - 1].to_f64() - grey[i + 1].to_f64() - grey[i - width].to_f64() - grey[i + width].to_f64()
+            sum += v
+            squares += v * v
+            n += 1.0
+        }
+    }
+    let mean = if n > 0.0 { sum / n } else { 0.0 }
+    Look { detail: if n > 0.0 { squares / n - mean * mean } else { 0.0 }, light: light / std.num.max(grey.len(), 1).to_f64() }
+}
+
+/// Which side of `low` to `high` a ratio is on: -1, 0 or 1.
+priv fn side(ratio: f64, low: f64, high: f64) -> i64 { if ratio < low { -1 } else if ratio > high { 1 } else { 0 } }
+
+/// Where the ratios, one every `step` seconds, stay outside `low` to `high` on one side for `long` seconds.
+priv fn runs_outside(ratios: Vec<f64>, step: f64, low: f64, high: f64, long: f64) -> Vec<Run> {
+    let out: Vec<Run> = []
+    let i: u64 = 0
+    while i < ratios.len() {
+        let here = side(ratios[i], low, high)
+        let (j, logs) = (i, 0.0f64)
+        while j < ratios.len() && side(ratios[j], low, high) == here {
+            logs += ratios[j].ln()
+            j += 1
+        }
+        if here != 0 && (j - i).to_f64() * step >= long { out.push(Run { from: i.to_f64() * step, to: (j - 1).to_f64() * step, ratio: (logs / (j - i).to_f64()).exp() }) }
+        i = j
+    }
+    out
+}
+
+test "a stretch keeps to one side and lasts long enough" {
+    let ratios: Vec<f64> = [1.0, 0.25, 0.25, 0.25, 4.0, 4.0, 1.0, 4.0, 4.0, 4.0]
+    let found = runs_outside(ratios, 0.25, 0.5, 2.0, 0.75)
+    assert found.len() == 2 && found[0].from == 0.25 && found[0].to == 0.75 && (found[0].ratio - 0.25).abs() < 1e-9
+    assert found[1].from == 1.75 && found[1].to == 2.25 && (found[1].ratio - 4.0).abs() < 1e-9
+}
+
+test "an even picture has no detail, and a checkered one has much" {
+    let checkered: Vec<u8> = [if (i % 8 + i / 8) % 2 == 0 { 0 } else { 200 } for i in 0..64u64]
+    assert look_of(Vec.filled<u8>(64, 90), 8).detail == 0.0 && look_of(Vec.filled<u8>(64, 90), 8).light == 90.0
+    assert look_of(checkered, 8).detail > 100000.0 && look_of(checkered, 8).light == 100.0
+}

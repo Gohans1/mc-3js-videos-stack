@@ -13,10 +13,12 @@ priv struct Moved {
 /// Sorted by `old`.
 priv fn moved() -> Vec<Moved> {
     [
+        Moved { old: "packages/live-studio/framecheck.mjs", name: "framecheck" },
         Moved { old: "packages/live-studio/note.mjs", name: "note" },
         Moved { old: "packages/live-studio/notes.mjs", name: "notes" },
         Moved { old: "packages/live-studio/skills.mjs", name: "skills" },
         Moved { old: "packages/live-studio/src/lite.mjs", name: "studio:lite" },
+        Moved { old: "packages/live-studio/sweep.mjs", name: "sweep" },
         Moved { old: "packages/real-actor/scripts/render-preview-dance.ts", name: "dance:render" },
         Moved { old: "packages/real-actor/scripts/save-preview-catalog.ts", name: "dance:save" },
         Moved { old: "packages/real-actor/scripts/use-preview-dance.ts", name: "dance:use" },
@@ -32,6 +34,7 @@ priv fn moved() -> Vec<Moved> {
         Moved { old: "scripts/review/scenes.py", name: "scenes" },
         Moved { old: "scripts/review/sheet.py", name: "sheet" },
         Moved { old: "scripts/shader.ts", name: "shader" },
+        Moved { old: "scripts/sound-kit.ts", name: "sound:kit" },
         Moved { old: "scripts/sound/get_sfx.py", name: "sfx:get" },
         Moved { old: "scripts/sound/listen.py", name: "listen" },
         Moved { old: "scripts/sound/mix.py", name: "mix" },

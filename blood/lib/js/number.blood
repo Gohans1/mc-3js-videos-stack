@@ -50,7 +50,7 @@ pub fn number(x: f64) -> str {
     "${digits[..at]}.${digits[at..]}"
 }
 
-/// `+x.toFixed(places)`, for up to 3 places. JavaScript rounds the exact value of `x`: 0.0045 is
+/// `+x.toFixed(places)`, for up to 6 places. JavaScript rounds the exact value of `x`: 0.0045 is
 /// stored a little lower than it is written, so it becomes 0.004.
 pub fn rounded(x: f64, places: u64) -> f64 {
     let bits = x.to_bits()
@@ -58,11 +58,16 @@ pub fn rounded(x: f64, places: u64) -> f64 {
     // From 2^53 on a number is whole; NaN and Infinity stay as they are.
     if power >= 1075 { return x }
     let shift = 1075 - power
-    if shift >= 64 { return 0.0 }
+    if shift >= 96 { return 0.0 }
     let scale: u64 = 1
     for _ in 0..places { scale *= 10 }
-    let exact = ((bits & 0x000f_ffff_ffff_ffffu64) | 0x0010_0000_0000_0000u64) * scale
-    let units = (exact >> shift) + ((exact >> (shift - 1)) & 1u64)
+    // The product has up to 73 bits, so it is kept as `high * 2^32 + low`.
+    let whole = (bits & 0x000f_ffff_ffff_ffffu64) | 0x0010_0000_0000_0000u64
+    let below = (whole & 0xffff_ffffu64) * scale
+    let high = (whole >> 32u64) * scale + (below >> 32u64)
+    let low = below & 0xffff_ffffu64
+    let half = if shift > 32 { high >> (shift - 33) } else { low >> (shift - 1) }
+    let units = (if shift >= 32 { high >> (shift - 32) } else { (high << (32 - shift)) | (low >> shift) }) + (half & 1u64)
     let size = parse_number("${units}e-$places")
     if x < 0.0 { -size } else { size }
 }
@@ -128,6 +133,7 @@ test "rounding is toFixed, by the exact value" {
         (0.0045, 3, "0.004"), (0.0005, 3, "0.001"), (0.0015, 3, "0.002"), (1.0005, 3, "1"), (1.0625, 3, "1.063"), (-1.0625, 3, "-1.063")
         (1.23456, 3, "1.235"), (0.9999, 3, "1"), (2.5, 0, "3"), (0.25, 1, "0.3"), (1.005, 2, "1"), (0.0, 3, "0"), (1e-9, 3, "0"), (5e-324, 3, "0")
         (8796093022208.123, 3, "8796093022208.123"), (9007199254740992.0, 3, "9007199254740992"), (1e300, 3, "1e+300")
+        (0.79234567, 4, "0.7923"), (0.00005, 4, "0.0001"), (0.00004999, 4, "0"), (0.123455, 5, "0.12345"), (0.0000051, 5, "0.00001"), (4194304.123456, 6, "4194304.123456"), (1e-13, 6, "0")
     ]
     for c in cases { assert number(rounded(c.0, c.1)) == c.2 }
     assert rounded(std.f64.NAN, 3).is_nan()

@@ -33,8 +33,6 @@
     "packages/live-studio/app/start.ts": 1,
     "packages/live-studio/app/studio.css": 1,
     "packages/live-studio/check.mjs": 1,
-    "packages/live-studio/checks/frames.mjs": 1,
-    "packages/live-studio/framecheck.mjs": 1,
     "packages/live-studio/init.mjs": 3,
     "packages/live-studio/render.mjs": 3,
     "packages/live-studio/render/accum.ts": 3,

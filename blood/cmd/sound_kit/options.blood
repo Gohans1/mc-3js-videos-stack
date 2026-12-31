@@ -1,0 +1,131 @@
+/// `mc sound:kit`: its words, and which options each command takes.
+namespace sound_kit
+
+const HELP: str = """
+    Manage the shared Core Sound Kit (sound-kit/core.json) for both Human curation and AI sound selection.
+    Categories: bgm, whoosh, pop-ui, impact, riser, ambience, foley-core, comedy-glitch
+    Statuses:   inbox (staged for human triage), core (approved go-to kit), pass (skipped during triage; pushed to bottom, still searchable by AI), ban (excluded from AI search)
+    Shared Favorites boost recommendations among approved sounds. Use find --star or --unstar to change a favorite when the creator asks.
+
+    Usage:
+      bun run sound:kit stats [--json]
+      bun run sound:kit list [--category <cat>] [--status inbox|core|pass|ban] [--min-rating 0-5] [--json]
+      bun run sound:kit recommend [--category <cat>] [--q "<words>"] [--top 5] [--dur min-max] [--min-rating 0-5] [--ref <id>] [--recent a,b] [--json]
+      bun run sound:kit add <id...> [--category <cat>] [--status inbox|core|pass|ban] [--rating 0-5] [--name "..."] [--tags a,b] [--note "..."] [--by ai|human] [--skip-existing] [--json]
+      bun run sound:kit keep <id...> [--category <cat>] [--rating 0-5] [--name "..."] [--tags a,b] [--note "..."] [--by ai|human] [--json]
+      bun run sound:kit set <id> [--status inbox|core|pass|ban] [--category <cat>] [--rating 0-5] [--name "..."] [--tags a,b] [--note "..."] [--by ai|human] [--json]
+      bun run sound:kit tag <id> [tag...] [--tags a,b] [--name "..."] [--note "..."] [--category <cat>] [--json]
+      bun run sound:kit rename <id> [name] [--category <cat>] [--json]
+      bun run sound:kit tags [--json]
+      bun run sound:kit views [list] [--json]
+      bun run sound:kit views save <name> [--id <id>] [--icon <emoji>] [--scope core|popular|all] [--tags a,b] [--categories a,b] [--sources a,b] [--min-rating 0-5] [--group-mode none|selected-vs-other|by-tag|by-category] [--sort-by stars-desc|stars-asc|name-asc|recent|used|elo] [--json]
+      bun run sound:kit views delete <id> [--json]
+      bun run sound:kit remove <id...> [--json]
+      bun run sound:kit ab show [--json]
+      bun run sound:kit ab clear [--json]
+      bun run sound:kit ab set <id1> [id2 id3 id4] [--json]
+      bun run sound:kit ab pick <winner> [--category <cat>] [--ban-losers] [--clear] [--reason "..."] [--context "..."] [--json]
+      bun run sound:kit similar <id> [--limit 12] [--stage] [--category <cat>] [--json]
+      bun run sound:kit decisions [--limit 20] [--json]
+      bun run sound:kit seed [--per-category 8] [--dry-run] [--json]
+
+    Examples:
+      bun run sound:kit recommend --category whoosh --q "short whip" --min-rating 4 --top 5
+      bun run sound:kit list --category bgm --status core --min-rating 3
+      bun run sound:kit add mixkit-275 of-sfx-rising-cork-pops-570fa4 --category pop-ui --status inbox
+      bun run sound:kit ab set bgm-convergence bgm-code-switch
+      bun run sound:kit ab pick bgm-convergence --category bgm --reason "tighter tense pulse"
+      bun run sound:kit similar of-bgm-night-suspense-pulse-2b878e --limit 10 --stage
+    """
+
+const OPTIONS: str = "--category CAT|--status STATUS|--rating 0-5|--min-rating 0-5|--name TEXT|--tags A,B|--note TEXT|--by ai,human|--reason TEXT|--context TEXT|--limit N|--per-category N|--q WORDS|--top N|--dur MIN-MAX|--ref ID|--recent A,B|--id ID|--icon EMOJI|--scope SCOPE|--categories A,B|--sources A,B|--group-mode MODE|--sort-by ORDER|--json|--stage|--skip-existing|--ban-losers|--clear|--dry-run"
+
+/// The options of one command; empty when there is no such command.
+priv fn taken(command: str) -> str {
+    match command {
+        "stats" | "tags" | "views list" | "views delete" | "remove" | "ab show" | "ab clear" | "ab set" => "--json"
+        "list" => "--category --status --min-rating --json"
+        "recommend" => "--category --q --top --dur --min-rating --ref --recent --json"
+        "add" => "--category --status --rating --name --tags --note --by --skip-existing --json"
+        "keep" => "--category --rating --name --tags --note --by --json"
+        "set" => "--category --status --rating --name --tags --note --by --json"
+        "tag" => "--category --tags --name --note --by --json"
+        "rename" => "--category --name --json"
+        "views save" => "--id --icon --scope --tags --categories --sources --min-rating --group-mode --sort-by --json"
+        "ab pick" => "--category --ban-losers --clear --reason --context --json"
+        "similar" => "--limit --stage --category --json"
+        "decisions" => "--limit --json"
+        "seed" => "--per-category --dry-run --json"
+        _ => ""
+    }
+}
+
+pub struct Asked { command: str, words: Vec<str>, given: args.Given }
+
+pub fn refuse(why: str) -> args.Halt { args.wrong(why) }
+
+priv fn rest_of(words: Vec<str>) -> Vec<str> { if words.is_empty() { [] } else { words.slice(1, words.len()) } }
+
+pub fn asked(argv: Vec<str>) -> Asked needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let given = args.read(args.Rules { help: HELP, options: OPTIONS.split("|") }, argv)?
+    let words = rest_of(given.words)
+    let command = std.text.lower(given.words.get_cloned(0) ?? "stats")
+    if command == "views" || command == "ab" {
+        let sub = std.text.lower(words.get_cloned(0) ?? (if command == "ab" { "show" } else { "list" }))
+        words = rest_of(words)
+        if taken("$command $sub").is_empty() { fail refuse("Unknown $command subcommand \"$sub\". Use ${if command == "ab" { "show, set, pick or clear" } else { "list, save, or delete" }}.") }
+        command = "$command $sub"
+    }
+    let own = taken(command)
+    if own.is_empty() { fail refuse("Unknown command \"$command\"") }
+    for o in given.options { if !own.split(" ").contains(o.flag) { fail refuse("Option ${o.flag} is not valid for \"$command\". Allowed: $own") } }
+    Asked { command, words, given }
+}
+
+pub fn Asked.has(a: Asked, flag: str) -> bool { a.given.has(flag) }
+
+pub fn Asked.value(a: Asked, flag: str) -> Option<str> { a.given.value(flag) }
+
+/// The members of a comma list, trimmed.
+pub fn members(text: str) -> Vec<str> { [part.trim().clone() for part in text.split(",") if !part.trim().is_empty()] }
+
+pub fn Asked.members(a: Asked, flag: str) -> Option<Vec<str>> { if a.value(flag) is .Some(text) { .Some(members(text)) } else { .None } }
+
+/// The value of `flag`, one of `known`.
+pub fn Asked.one_of(a: Asked, flag: str, known: Vec<str>) -> Option<str> fails { args.Halt } {
+    let .Some(typed) = a.value(flag) else { return .None }
+    let value = std.text.lower(typed)
+    if !known.contains(value) { fail refuse("$flag is ${std.text.join(known, ", ")}, not \"$typed\"") }
+    .Some(value)
+}
+
+pub fn Asked.stars(a: Asked, flag: str) -> Option<u64> fails { args.Halt } {
+    let .Some(typed) = a.value(flag) else { return .None }
+    if typed.len() != 1 || typed.byte(0) < '0' || typed.byte(0) > '5' { fail refuse("$flag must be an integer from 0 to 5, got \"$typed\"") }
+    .Some((typed.byte(0) - '0').to_u64())
+}
+
+pub fn Asked.count(a: Asked, flag: str, otherwise: u64, most: u64) -> u64 fails { args.Halt } {
+    let .Some(typed) = a.value(flag) else { return otherwise }
+    let n = if entries.is_digits(typed) { std.num.parse_u64(typed) ?? 0 } else { 0 }
+    if n < 1 || n > most { fail refuse("$flag must be a whole number from 1 to $most, got \"$typed\"") }
+    n
+}
+
+/// `--dur 0-1.5`
+pub fn Asked.span(a: Asked) -> (Option<f64>, Option<f64>) fails { args.Halt } {
+    let .Some(typed) = a.value("--dur") else { return (.None, .None) }
+    let ends = [std.num.parse_f64(part) ?? -1.0 for part in typed.split("-")]
+    if ends.len() != 2 || ends[0] < 0.0 || ends[1] < ends[0] { fail refuse("--dur takes min-max seconds, e.g. --dur 0-1.5, got \"$typed\"") }
+    (.Some(ends[0]), .Some(ends[1]))
+}
+
+/// The words as sound ids, at least one and at most `most`.
+pub fn Asked.ids(a: Asked, most: u64) -> Vec<str> fails { args.Halt } {
+    if a.words.is_empty() { fail refuse("${a.command} requires ${if most == 1 { "a sound id" } else { "at least one sound id" }}") }
+    if a.words.len() > most { fail refuse("${a.command} takes at most $most sound id${if most == 1 { "" } else { "s" }}") }
+    for id in a.words { if !is_sound_id(id) { fail refuse("Invalid sound id \"$id\"") } }
+    a.words.clone()
+}
+
+pub fn Asked.no_words(a: Asked) fails { args.Halt } { if !a.words.is_empty() { fail refuse("${a.command} takes no more words, got \"${a.words[0]}\"") } }

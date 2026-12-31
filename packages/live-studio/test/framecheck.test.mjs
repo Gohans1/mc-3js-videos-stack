@@ -4,12 +4,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { mediaFixture } from "../../../scripts/test/media-fixture.mjs";
+import { MC } from "../../../scripts/test/mc.ts";
 import { writeRenderEvidence } from "../src/video.mjs";
 
-const FRAMECHECK = fileURLToPath(new URL("../framecheck.mjs", import.meta.url));
 const media = mediaFixture();
 
 const film = (t, ratio) => {
@@ -22,7 +21,7 @@ const film = (t, ratio) => {
   return dir;
 };
 const framecheck = (dir, ...args) =>
-  spawnSync("bun", [FRAMECHECK, ...args], {
+  spawnSync(MC, ["framecheck", ...args], {
     cwd: dir,
     encoding: "utf8",
     timeout: 60000,

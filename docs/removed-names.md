@@ -30,6 +30,8 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/test-guard.mjs` | `dist/bin/mc.exe test:guard` | only the root `package.json` |
 | `packages/live-studio/note.mjs` | `dist/bin/mc.exe note` | the `note` script of films made before the move to Blood |
 | `packages/live-studio/notes.mjs` | `dist/bin/mc.exe notes` | the `notes` script of films made before the move to Blood |
+| `packages/live-studio/framecheck.mjs` | `dist/bin/mc.exe framecheck` | the `framecheck` script of films made before the move to Blood |
+| `packages/live-studio/sweep.mjs` | `dist/bin/mc.exe sweep` | the `sweep` script of films made before the move to Blood |
 | `scripts/gap.ts` | `dist/bin/mc.exe gap` | the `gap` script of films made before the move to Blood |
 | `scripts/media.mjs` | `dist/bin/mc.exe media` | the `media` script of films made before the move to Blood |
 | `scripts/shader.ts` | `dist/bin/mc.exe shader` | the `shader` script of films made before the move to Blood |
@@ -45,6 +47,7 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/review/scenes.py` | `dist/bin/mc.exe scenes` | the `scenes` script of films made before the move to Blood |
 | `scripts/review/sheet.py` | `dist/bin/mc.exe sheet` | the `sheet` script of films made before the move to Blood |
 | `scripts/sound/listen.py` | `dist/bin/mc.exe listen` | the `listen` script of films made before the move to Blood |
+| `scripts/sound-kit.ts` | `dist/bin/mc.exe sound:kit` | the `sound:kit` script of films made before the move to Blood |
 | `scripts/sound/mix.py` | `dist/bin/mc.exe mix` | the `mix` script of films made before the move to Blood |
 | `scripts/setup.mjs` | `dist/bin/mc.exe setup` | only the root `package.json`; it always sets up the photoreal computer, so `--profile` is gone |
 | `scripts/setup_check.ts` | `dist/bin/mc.exe setup:check` | only the root `package.json`; it always sets up the photoreal computer, so `--profile` is gone |

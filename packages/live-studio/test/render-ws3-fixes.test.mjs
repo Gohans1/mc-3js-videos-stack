@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { meter, SHIMMER } from "../checks/frames.mjs";
 import { lightingWarnings } from "../checks/lighting.ts";
 import { runFilmCli } from "../film.mjs";
 import { encodeChunkFrames, isNonEncoderError, NonEncoderRenderError } from "../render/encode.ts";
@@ -464,24 +463,6 @@ test("FIX-45: check --quiet, own-tools filter, lookdev-guard, frames pan/shimmer
   assert.equal(checkQuiet.status, 0, checkQuiet.stderr);
   assert.match(checkQuiet.stdout, /studio:lite --detach/);
   assert.doesNotMatch(checkQuiet.stdout, /⚠/);
-
-  assert.equal(SHIMMER, 0.01);
-  const W = 16,
-    H = 9;
-  const m = meter(W, H);
-  for (let i = 0; i < 20; i++) {
-    const f = new Uint8Array(W * H * 3);
-    const boost = i === 10 ? 12 : 0;
-    for (let p = 0; p < W * H; p++) {
-      const v = Math.min(255, ((p + i) % 2 === 0 ? 40 : 180) + boost);
-      f.fill(v, p * 3, p * 3 + 3);
-    }
-    m.push(f);
-  }
-  assert.equal(
-    m.report(30).faults.some((x) => x.kind === "FLASH"),
-    false,
-  );
 
   const wp = spawnSync("bun", [WRONG_PLACE, "render"], { cwd: dir, encoding: "utf8" });
   assert.equal(wp.status, 2);

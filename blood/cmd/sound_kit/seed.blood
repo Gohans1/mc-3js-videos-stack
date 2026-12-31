@@ -1,0 +1,102 @@
+/// The first sounds of an empty kit, put in the inbox for the creator to judge.
+namespace sound_kit
+
+@derive(std.Json)
+pub struct Seed { id: str, category: str, tags: Vec<str> = [], note: str }
+
+/// What the ear said of a catalogued sound.
+pub struct Heard { role: str, score: f64 }
+
+/// The sounds of `scripts/sfx-catalogue.json` an ear agreed with.
+pub fn heard(v: std.json.Value) -> Map<str, Heard> {
+    let out: Map<str, Heard> = Map.new()
+    for row in js.json.list(js.json.get(v, "sounds")) {
+        let ear = js.json.get(row, "ear")
+        let id = js.json.text(row, "id")
+        if id.is_empty() || js.json.text(ear, "verdict") == "miss" { continue }
+        let score = 10.0 + (js.json.number(ear, "real") ?? 0.0) * 2.0 + std.num.min(js.json.number(ear, "z") ?? 0.0, 5.0) * 0.4
+        out.insert(id, Heard { role: js.json.text(row, "role"), score })
+    }
+    out
+}
+
+const MOODS: str = "tense playful lofi cinematic upbeat warm electronic"
+
+/// The first two telling words of a title, so that one title gives one sound.
+priv fn title_key(x: Sound) -> str {
+    let out: Vec<str> = []
+    let word = ""
+    for c in std.text.lower("${x.title} ").chars() {
+        if c >= 'a' && c <= 'z' { word.push_char(std.text.Char(c)); continue }
+        if word.len() >= 3 && !"the and sfx sound".split(" ").contains(word) && out.len() < 2 { out.push(word.clone()) }
+        word = ""
+    }
+    std.text.join(out, " ")
+}
+
+priv fn family(x: Sound) -> str { if x.family.is_empty() { x.name.clone() } else { x.family.clone() } }
+
+/// `most` of `pool`, one of each family; a title seen before waits until the others are taken.
+priv fn distinct(pool: Vec<Sound>, most: u64) -> Vec<Sound> {
+    let (families, titles): (Set<str>, Set<str>) = (Set.new(), Set.new())
+    let (out, later): (Vec<Sound>, Vec<Sound>) = ([], [])
+    for x in pool {
+        if out.len() >= most { break }
+        if families.contains(family(x)) { continue }
+        let title = title_key(x)
+        if !title.is_empty() && !titles.insert(title) { later.push(x.clone()); continue }
+        families.insert(family(x))
+        out.push(x.clone())
+    }
+    for x in later { if out.len() < most && families.insert(family(x)) { out.push(x.clone()) } }
+    out
+}
+
+/// Music by mood in turn, so that no mood fills the inbox.
+priv fn music(pool: Vec<Sound>, most: u64) -> Vec<Sound> {
+    let families: Set<str> = Set.new()
+    let out: Vec<Sound> = []
+    let queues: Vec<Vec<Sound>> = [[x.clone() for x in pool if std.text.lower(x.category) == mood] for mood in MOODS.split(" ")]
+    let longest: u64 = 0
+    for q in queues { longest = std.num.max(longest, q.len()) }
+    for turn in 0..longest {
+        for q in queues { if turn < q.len() && out.len() < most && families.insert(family(q[turn])) { out.push(q[turn].clone()) } }
+    }
+    for x in pool { if out.len() < most && families.insert(family(x)) { out.push(x.clone()) } }
+    out
+}
+
+priv fn shop(source: str) -> f64 { match source { "openfilm" => 3.0, "mixkit" => 2.5, "sonniss" => 1.5, _ => 0.0 } }
+
+/// Up to `each` new sounds of every category.
+pub fn seeds(shelf: Shelf, heard: Map<str, Heard>, known: Map<str, Item>, each: u64) -> Vec<Seed> {
+    let pools: Map<str, Vec<Sound>> = Map.new()
+    for x in shelf.sounds {
+        if known.contains(x.name) || x.kind == "mc" { continue }
+        let .Some(category) = shelf.sorter.category(x) else { continue }
+        if category == "bgm" && x.seconds > 0.0 && x.seconds < 20.0 { continue }
+        if category != "bgm" && category != "ambience" && x.seconds > 12.0 { continue }
+        let pool = pools.lookup(category) ?? []
+        pool.push(x.clone())
+        pools.insert(category, pool)
+    }
+    let out: Vec<Seed> = []
+    for category in category_ids() {
+        let pool = pools.lookup(category) ?? []
+        pool.sort_by { (a: Sound, b: Sound) -> std.Ordering => js.text.compare(a.name, b.name) }
+        if category == "bgm" {
+            for x in music(pool, each) { out.push(Seed { id: x.name.clone(), category: category.clone(), tags: tags_of([x.category.clone()]), note: "seeded for triage" }) }
+            continue
+        }
+        let ranked: Vec<(f64, Sound)> = [((if heard.lookup(x.name) is .Some(h) { h.score } else { 0.0 }) + shop(x.source), x.clone()) for x in pool]
+        ranked.sort_by { (a: (f64, Sound), b: (f64, Sound)) -> std.Ordering => if a.0 != b.0 { b.0.cmp(a.0) } else { js.text.compare(a.1.name, b.1.name) } }
+        for x in distinct([row.1.clone() for row in ranked], each) {
+            let tags: Vec<str> = []
+            if category == "whoosh" && x.seconds > 0.0 { tags.push(if x.seconds <= 0.6 { "short" } else if x.seconds <= 1.2 { "medium" } else { "long" }) }
+            let own = heard.lookup(x.name)
+            if own is .Some(h) && !h.role.is_empty() { tags.push(h.role.split(".")[0].clone()) }
+            out.push(Seed { id: x.name.clone(), category: category.clone(), tags, note: if own.is_some() { "earshot-verified candidate" } else { "seeded for triage" } })
+        }
+    }
+    out
+}

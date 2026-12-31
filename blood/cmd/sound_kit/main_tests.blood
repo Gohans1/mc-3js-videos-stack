@@ -1,0 +1,137 @@
+/// The commands against a kit in a folder of their own.
+namespace sound_kit
+
+priv fn library() -> Vec<Sound> {
+    let out: Vec<Sound> = [
+        Sound { name: "bgm-tense-pulse", kind: "bgm", category: "tense", title: "Tense Synth Pulse", about: "driving curious synth", source: "openfilm", seconds: 90.0 }
+        Sound { name: "bgm-cheesy-circus", kind: "bgm", category: "playful", title: "Cheesy Circus Loop", about: "clown brass", source: "mixkit", seconds: 60.0 }
+        Sound { name: "whoosh-fast-air", category: "transitions", title: "Fast Air Whoosh", about: "clean whip", source: "mixkit", seconds: 0.45, family: "whoosh-air" }
+        Sound { name: "whoosh-fast-air-2", category: "transitions", title: "Fast Air Whoosh 2", about: "clean whip", source: "mixkit", seconds: 0.48, family: "whoosh-air" }
+        Sound { name: "whoosh-sword-foil", category: "transitions", title: "Fencing Foil Swoosh", about: "sword fight", source: "sonniss", seconds: 0.6 }
+        Sound { name: "pop-crisp-ui", category: "clicks", title: "Crisp Bubble Pop", about: "clean UI", source: "mixkit", seconds: 0.18 }
+    ]
+    for mood in "lofi cinematic upbeat warm electronic tense".split(" ") { out.push(Sound { name: "bgm-$mood", kind: "bgm", category: mood.clone(), title: mood.clone(), source: "openfilm", seconds: 60.0 }) }
+    out
+}
+
+priv fn desk_in(root: str) -> Desk {
+    let place = entries.Place { root: root.clone(), local: "$root\\vault", film: root.clone() }
+    Desk { kit: Kit { file: entries.kit_file(place) }, place, index: "$root\\none.sqlite", sounds: .Some(library()) }
+}
+
+/// What the command line prints, or why it stops.
+priv fn say(d: Desk, line: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+    let argv = [word.replace("_", " ") for word in line.split(" ")]
+    answer(d, argv) catch { args.Halt { err, .. } => err.clone() }
+}
+
+priv fn parsed(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
+test "a sound already judged keeps its place in the kit when it is added again" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("kit-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path().clone())
+        assert say(d, "keep whoosh-fast-air --category impact --by human") == "Updated sound kit: added 1, updated 0, skipped 0 (whoosh-fast-air:impact/core)\n"
+        let _ = say(d, "set whoosh-sword-foil --status ban")
+        assert say(d, "add whoosh-fast-air whoosh-sword-foil pop-crisp-ui --tags Short,whip,short --note crisp").contains("whoosh-fast-air:impact/core, whoosh-sword-foil:whoosh/ban, pop-crisp-ui:pop-ui/inbox")
+        let s = d.kit.read()?
+        assert s.items.get("pop-crisp-ui")?.tags == ["short", "whip"] && s.items.get("pop-crisp-ui")?.added_by == "ai"
+        assert say(d, "add whoosh-fast-air bgm-tense-pulse --skip-existing").contains("added 1, updated 0, skipped 1")
+        assert say(d, "rename whoosh-fast-air Quick air") == "Renamed whoosh-fast-air -> \"Quick air\"\n"
+        assert say(d, "remove whoosh-sword-foil") == "Removed whoosh-sword-foil from sound kit.\n"
+        assert !d.kit.read()?.items.contains("whoosh-sword-foil")
+        let _ = entries.set_stars(d.place, "default", [entries.Star { is_sound: true, id: "whoosh-fast-air" }], true)?
+        assert say(d, "list --category impact").starts_with("impact         core   ★ whoosh-fast-air \"Quick air\"")
+        assert say(d, "stats").contains("total: 3 (core: 1, inbox: 2, pass: 0, ban: 0)")
+    }
+}
+
+test "a wrong word stops the command before the kit changes" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("kit-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path().clone())
+        let cases: Vec<(str, str)> = [
+            ("set x --tier 1", "unknown option --tier")
+            ("list --note x", "Option --note is not valid for \"list\"")
+            ("remove pop-crisp-ui constructor", "Invalid sound id")
+            ("add ../x", "Invalid sound id")
+            ("add pop-crisp-ui --rating 6", "0 to 5")
+            ("add zzz", "Could not infer category for \"zzz\"")
+            ("add pop-crisp-ui --note ${"x".repeat(300)}", "at most 240")
+            ("ab pick pop-crisp-ui", "tray is empty")
+            ("ab set a b c d e", "at most 4")
+            ("similar pop-crisp-ui --category impact", "requires --stage")
+            ("recommend --dur 2-1", "--dur takes min-max")
+        ]
+        for c in cases { assert say(d, c.0).contains(c.1) }
+        assert !files.exists(d.kit.file)
+    }
+}
+
+test "the winner of the tray rises, the losers fall, and advice follows" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("kit-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path().clone())
+        assert say(d, "ab set whoosh-fast-air whoosh-sword-foil") == "A/B tray: A=whoosh-fast-air  B=whoosh-sword-foil\n"
+        assert say(d, "ab pick typo").contains("not in the A/B tray")
+        assert say(d, "ab pick whoosh-fast-air --ban-losers --reason sword_weird --context whip_pan") == "Picked whoosh-fast-air -> core (whoosh, elo 1516); losers: whoosh-sword-foil [banned]\n"
+        let s = d.kit.read()?
+        assert s.slots == ["whoosh-fast-air"] && s.items.get("whoosh-sword-foil")?.elo == 1484.0
+        assert s.items.get("whoosh-sword-foil")?.note == "rejected vs whoosh-fast-air: sword weird"
+        assert say(d, "decisions") == "[whoosh] winner=whoosh-fast-air vs whoosh-sword-foil — sword weird [context: whip pan]\n"
+        let _ = say(d, "keep pop-crisp-ui")
+        let advice = parsed(say(d, "recommend --q whip --json"))
+        assert js.json.text(advice, "mode") == "preference-mmr" && js.json.text(js.json.list(js.json.get(advice, "picks"))[0], "id") == "whoosh-fast-air"
+        assert say(d, "recommend --dur 5-9").starts_with("No core sounds matched those filters (2 approved")
+        // Its own family and the banned one are no neighbours.
+        let near = parsed(say(d, "similar whoosh-fast-air --stage --json"))
+        assert [js.json.text(hit, "name") for hit in js.json.list(js.json.get(near, "hits"))] == ["pop-crisp-ui"]
+    }
+}
+
+test "views keep their id and their first date" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("kit-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path().clone())
+        assert say(d, "views save Căng thẳng! --tags Tense").starts_with("Saved view cang-thang:")
+        assert say(d, "views save Căng thẳng").starts_with("Saved view cang-thang-2:")
+        let first = d.kit.read()?.views[0].created_at.clone()
+        assert say(d, "views save Mới --id cang-thang --scope all").contains("Mới")
+        let v = d.kit.read()?.views[0].clone()
+        assert v.name == "Mới" && v.scope == "all" && v.created_at == first
+        assert say(d, "views delete cang-thang") == "Deleted view cang-thang.\n" && d.kit.read()?.views.len() == 1
+    }
+}
+
+test "seeding takes each mood in turn and touches nothing on a dry run" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("kit-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path().clone())
+        let dry = parsed(say(d, "seed --per-category 7 --dry-run --json"))
+        let moods = [js.json.strs(js.json.get(x, "tags"))[0].clone() for x in js.json.list(js.json.get(dry, "items")) if js.json.text(x, "category") == "bgm"]
+        assert entries.unique(moods).len() == 7
+        assert !files.exists(d.kit.file)
+        assert say(d, "seed --per-category 1").starts_with("Seeded inbox: added 3 candidates (bgm:1, whoosh:1, pop-ui:1,")
+    }
+}
+
+test "the file stays as the archived Studio writes it" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("kit-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path().clone())
+        let item = "{\n      \"id\": \"a\",\n      \"category\": \"bgm\",\n      \"status\": \"core\",\n      \"rating\": 0,\n      \"displayName\": \"\",\n      \"tags\": [],\n      \"note\": \"\",\n      \"addedBy\": \"ai\",\n      \"tier\": 0,\n      \"elo\": 1490.8,\n      \"wins\": 0,\n      \"losses\": 1,\n      \"picks\": 0,\n      \"lastUsedAt\": null,\n      \"updatedAt\": \"2026-11-24T09:16:36.037Z\"\n    }"
+        let text = "{\n  \"version\": 1,\n  \"items\": {\n    \"a\": $item\n  },\n  \"abSlots\": [],\n  \"decisions\": [],\n  \"customViews\": []\n}\n"
+        std.sys.Fs.make_dir_all(js.path.parent(d.kit.file))?
+        std.sys.write_text(d.kit.file, text)?
+        let _ = d.kit.change() { mut s => s.slots = ["a"]; true }?
+        assert files.read(d.kit.file)? == text.replace("\"abSlots\": []", "\"abSlots\": [\n    \"a\"\n  ]")
+        std.sys.write_text(d.kit.file, text.replace("\"core\"", "\"odd\""))?
+        assert say(d, "list").contains("unknown status \"odd\"")
+    }
+}

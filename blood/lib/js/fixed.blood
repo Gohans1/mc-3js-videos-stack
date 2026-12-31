@@ -1,7 +1,7 @@
 /// `Number.prototype.toFixed`.
 namespace js
 
-/// `x.toFixed(places)`, for up to 3 places.
+/// `x.toFixed(places)`, for up to 6 places.
 pub fn fixed(x: f64, places: u64) -> str {
     if x.is_nan() { return "NaN" }
     if x < 0.0 { return "-${fixed(-x, places)}" }

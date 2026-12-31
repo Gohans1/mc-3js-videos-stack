@@ -173,7 +173,7 @@ priv fn write_stars(file: str, all: Stars) needs { std.sys.Clock, std.sys.Fs, st
 /// Studio's own lock for these files (`withFileLock` in `sound-kit.mjs`): an empty
 /// `<file>.lock`, left by a dead program when it is older than 10 s. Not `files.with_lock`, whose
 /// lock has another name.
-priv fn take_lock(lock: str) needs { std.sys.Clock, std.sys.Fs } fails { Broken } {
+pub fn take_lock(lock: str) needs { std.sys.Clock, std.sys.Fs } fails { Broken } {
     for _ in 0..350 {
         if (try files.create(lock, "")) is .Ok(_) { return }
         let age = if (try std.sys.Fs.stat(lock)) is .Ok(found) { (std.sys.Clock.wall().ns - found.modified.ns) / 1000000 } else { 0 }

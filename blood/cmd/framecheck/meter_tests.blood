@@ -1,0 +1,70 @@
+namespace framecheck
+
+const WIDE: u64 = 16
+const PIXELS: u64 = 144
+
+/// A slanted grey picture that moves with `i`.
+priv fn slant(level: u64, i: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for p in 0..PIXELS { let v = std.num.min(255, level + (p + i) % WIDE * 2).to_u8(); for _ in 0..3 { out.push(v) } }
+    out
+}
+
+priv fn plain(level: u8) -> Vec<u8> { Vec.filled<u8>(PIXELS * 3, level) }
+
+priv fn faults_of(all: Vec<Vec<u8>>, rate: f64, cuts: Vec<f64>) -> Vec<Fault> {
+    let m = Meter {}
+    for one in all { take(mut m, one) }
+    faults_in(m, Shown { times: [i.to_f64() / rate for i in 0..all.len()], last: 1.0 / rate, cuts: cuts.clone() })
+}
+
+priv fn kinds(all: Vec<Fault>) -> Vec<str> { [name_of(one.kind) for one in all] }
+
+test "a steady moving picture has no faults, and no picture has none" {
+    assert faults_of([slant(100, i) for i in 0..60], 30.0, []).is_empty()
+    assert faults_of([], 30.0, []).is_empty()
+    assert faults_of([slant(100, 0)], 30.0, []).is_empty()
+}
+
+test "a black picture, black ones in a row, a flash and a held still are told apart" {
+    assert kinds(faults_of([if i == 20 { plain(0) } else { slant(100, i) } for i in 0..60], 30.0, [])) == ["BLACK"]
+    assert kinds(faults_of([if i >= 20 && i < 24 { plain(0) } else { slant(100, i) } for i in 0..60], 30.0, [])) == ["BLACK"]
+    assert kinds(faults_of([slant(if i == 20 { 150 } else { 100 }, i) for i in 0..60], 30.0, [])) == ["FLASH"]
+    assert kinds(faults_of([slant(100, std.num.min(i, 30)) for i in 0..90], 30.0, [])) == ["FROZEN"]
+}
+
+test "a flash is one at a slow rate too" {
+    let found = faults_of([slant(if i == 10 { 225 } else { 100 }, i) for i in 0..23], 12.0, [])
+    assert kinds(found) == ["FLASH"] && found[0].t == 10.0 / 12.0
+}
+
+test "a freeze begins with the first of its equal pictures" {
+    let found = faults_of([if i < 30 { slant(120, 0) } else { slant(80, i) } for i in 0..60], 30.0, [])
+    let at = found.find_index({ one => one.kind == .Frozen }) ?? 9
+    assert found[at].t == 0.0 && found[at].to == Option.Some(1.0)
+}
+
+test "a jump on a cut is meant, one away from it or into the last picture is not" {
+    let all = [slant(if i < 30 { 80 } else { 160 }, i) for i in 0..60]
+    assert kinds(faults_of(all, 30.0, [])) == ["JUMP"]
+    assert faults_of(all, 30.0, [1.0]).is_empty()
+    let late = faults_of([slant(if i == 29 { 180 } else { 100 }, i) for i in 0..30], 30.0, [])
+    assert kinds(late) == ["JUMP"] && late[0].at == 29
+}
+
+test "pixels that flip every picture shimmer, a whole busy picture that brightens a little does not flash" {
+    let flipping: Vec<Vec<u8>> = []
+    for i in 0..60u64 {
+        let one = slant(100, 0)
+        if i > 10 && i < 40 { for p in 0..60u64 { one[p] = if i % 2 == 1 { 140 } else { 100 } } }
+        flipping.push(one)
+    }
+    assert kinds(faults_of(flipping, 30.0, [])).contains("SHIMMER")
+    let busy: Vec<Vec<u8>> = []
+    for i in 0..20u64 {
+        let one: Vec<u8> = []
+        for p in 0..PIXELS { let v: u64 = (if (p + i) % 2 == 0 { 40 } else { 180 }) + (if i == 10 { 12 } else { 0 }); for _ in 0..3 { one.push(v.to_u8()) } }
+        busy.push(one)
+    }
+    assert !kinds(faults_of(busy, 30.0, [])).contains("FLASH")
+}

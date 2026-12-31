@@ -1,0 +1,280 @@
+/// The kit's file, `sound-kit/core.json`. The archived Studio reads and writes it too, so a change
+/// keeps its format and takes its lock.
+namespace sound_kit
+
+const FIRST_ELO: f64 = 1500.0
+const MOST_DECISIONS: u64 = 200
+const MOST_VIEWS: u64 = 40
+const MOST_TAGS: u64 = 24
+
+@derive(std.Json)
+pub struct Item {
+    id: str
+    category: str
+    status: str
+    rating: u64 = 0
+    @std.Json(rename: "displayName") name: str = ""
+    tags: Vec<str> = []
+    note: str = ""
+    @std.Json(rename: "addedBy") added_by: str = "human"
+    /// An older kit's star; favourites hold them now.
+    @std.Json(omit_empty: true) tier: Option<u64> = .None
+    elo: f64 = 1500.0
+    wins: u64 = 0
+    losses: u64 = 0
+    picks: u64 = 0
+    @std.Json(rename: "lastUsedAt") last_used_at: Option<str> = .None
+    @std.Json(rename: "updatedAt") updated_at: str = ""
+}
+
+@derive(std.Json)
+pub struct Decision { winner: str, rejected: Vec<str> = [], category: str, reason: str = "", context: str = "", at: str = "" }
+
+@derive(std.Json)
+pub struct View {
+    id: str
+    name: str
+    icon: str = "✨"
+    scope: str = "core"
+    tags: Vec<str> = []
+    categories: Vec<str> = []
+    sources: Vec<str> = []
+    @std.Json(rename: "minRating") min_rating: u64 = 0
+    @std.Json(rename: "groupMode") group_mode: str = "none"
+    @std.Json(rename: "sortBy") sort_by: str = "stars-desc"
+    @std.Json(rename: "createdAt") created_at: str = ""
+    @std.Json(rename: "updatedAt") updated_at: str = ""
+}
+
+@derive(std.Json)
+pub struct State {
+    version: u64 = 1
+    items: Map<str, Item> = Map.new()
+    @std.Json(rename: "abSlots") slots: Vec<str> = []
+    decisions: Vec<Decision> = []
+    @std.Json(rename: "customViews") views: Vec<View> = []
+}
+
+/// The kit cannot be read or changed.
+pub struct Broken { why: str }
+
+pub struct Kit { file: str }
+
+/// `/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$/`, without the names JavaScript keeps for itself.
+pub fn is_sound_id(id: str) -> bool {
+    if id.is_empty() || id.len() > 200 || id == "__proto__" || id == "constructor" || id == "prototype" { return false }
+    for i in 0..id.len() {
+        let c = id.byte(i)
+        let plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+        if !plain && (i == 0 || (c != '.' && c != '-')) { return false }
+    }
+    true
+}
+
+/// `/^[a-z0-9][a-z0-9_-]{0,63}$/`
+pub fn is_view_id(id: str) -> bool {
+    is_sound_id(id) && id.len() <= 64 && id.byte(0) != '_' && !id.contains(".") && std.text.lower(id) == id
+}
+
+pub fn now() -> str needs { std.sys.Clock } { js.iso(std.sys.Clock.wall()) }
+
+/// Trimmed, in small letters, each once.
+pub fn tags_of(typed: Vec<str>) -> Vec<str> { first_of(entries.unique([std.text.lower(tag.trim()) for tag in typed if !tag.trim().is_empty()]), MOST_TAGS) }
+
+pub fn first_of<T: std.Clone>(xs: Vec<T>, count: u64) -> Vec<T> { xs.slice(0, std.num.min(count, xs.len())) }
+
+priv fn last_of<T: std.Clone>(xs: Vec<T>, count: u64) -> Vec<T> { xs.slice(xs.len() - std.num.min(count, xs.len()), xs.len()) }
+
+/// What a file from outside holds that no command would write; empty when all is well.
+priv fn fault(s: State) -> str {
+    if s.version != 1 { return "version ${s.version} is not known" }
+    for pair in s.items.entries() {
+        let (id, x) = pair
+        if !is_sound_id(id) || x.id != id { return "Invalid or mismatched sound kit key \"$id\"" }
+        if !category_ids().contains(x.category) { return "$id: unknown category \"${x.category}\"" }
+        if !STATUSES.split(" ").contains(x.status) { return "$id: unknown status \"${x.status}\"" }
+        if x.rating > 5 { return "$id: a rating is 0 to 5" }
+    }
+    if s.slots.any({ id => !is_sound_id(id) }) || s.slots.len() > 4 { return "the A/B tray holds at most 4 sound ids" }
+    ""
+}
+
+pub const STATUSES: str = "inbox core pass ban"
+
+pub fn Kit.read(k: Kit) -> State needs { std.sys.Fs } fails { Broken } {
+    if !files.exists(k.file) { return State {} }
+    let text = files.read(k.file) catch {
+        std.sys.IoError { kind, .. } => fail Broken { why: "sound-kit file is unreadable: $kind" },
+        std.Malformed { .. } => fail Broken { why: "sound-kit file is unreadable: not UTF-8 text" },
+    }
+    let s = std.json.decode<State>(text.strip_prefix("\u{feff}") ?? text) catch { std.json.Bad { .. } => fail Broken { why: "sound-kit file has invalid schema: ${k.file} is no JSON of a sound kit" } }
+    let why = fault(s)
+    if !why.is_empty() { fail Broken { why: "sound-kit file has invalid schema: $why" } }
+    s.decisions = last_of(s.decisions, MOST_DECISIONS)
+    s
+}
+
+/// Reads the kit, lets `change` work on it and writes it when `change` answers that it did.
+pub fn Kit.change(k: Kit, change: |mut State| -> bool fails E) -> State
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Broken, E } {
+    let lock = "${k.file}.lock"
+    std.sys.Fs.make_dir_all(js.path.parent(k.file)) catch { std.sys.IoError { kind, path } => fail Broken { why: "$path: $kind" } }
+    entries.take_lock(lock) catch { entries.Broken { why } => fail Broken { why: why.clone() } }
+    defer files.remove_quiet(lock)
+    let s = k.read()?
+    if change(mut s)? { k.write(s)? }
+    s
+}
+
+priv fn Kit.write(k: Kit, s: State) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Broken } {
+    try { files.write(k.file, "${js.stringify(s, 2)?}\n")? } catch {
+        std.sys.IoError { kind, path } => fail Broken { why: "$path: $kind" },
+        std.json.Bad { .. } => fail Broken { why: "the sound kit is nested too deep" },
+    }
+}
+
+/// What a command says of a sound; what it leaves out stays as it was.
+pub struct Edit {
+    id: str
+    category: str
+    status: Option<str> = .None
+    rating: Option<u64> = .None
+    name: Option<str> = .None
+    tags: Option<Vec<str>> = .None
+    note: Option<str> = .None
+    by: Option<str> = .None
+}
+
+/// Refuses what is too long for the kit.
+pub fn check(e: Edit) fails { Broken } {
+    if e.name is .Some(name) && js.text.length(name.trim()) > 120 { fail Broken { why: "--name takes at most 120 characters" } }
+    if e.note is .Some(note) && js.text.length(note.trim()) > 240 { fail Broken { why: "--note takes at most 240 characters" } }
+    if e.tags is .Some(tags) {
+        if tags.len() > MOST_TAGS { fail Broken { why: "--tags takes at most $MOST_TAGS tags" } }
+        if tags.any({ tag => js.text.length(tag) > 40 }) { fail Broken { why: "a tag has at most 40 characters" } }
+    }
+}
+
+pub fn State.put(mut s: State, e: Edit, new_by: str, at: str) {
+    let x = s.items.lookup(e.id) ?? Item { id: e.id.clone(), category: e.category.clone(), status: "inbox", added_by: new_by.clone() }
+    x.category = e.category.clone()
+    if e.status is .Some(status) { x.status = status.clone() }
+    if e.rating is .Some(rating) { x.rating = rating }
+    if e.name is .Some(name) { x.name = name.trim().clone() }
+    if e.tags is .Some(tags) { x.tags = tags_of(tags) }
+    if e.note is .Some(note) { x.note = note.trim().clone() }
+    if e.by is .Some(by) { x.added_by = by.clone() }
+    x.updated_at = at.clone()
+    if x.status == "ban" { s.slots.retain { id => id != e.id } }
+    s.items.insert(e.id.clone(), x)
+}
+
+@derive(std.Json)
+pub struct Saved { state: State, added: u64 = 0, updated: u64 = 0, skipped: u64 = 0 }
+
+pub fn Kit.put_all(k: Kit, edits: Vec<Edit>, skip_existing: bool) -> Saved
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Broken } {
+    for e in edits { check(e)? }
+    let at = now()
+    let (added, updated, skipped): (u64, u64, u64) = (0, 0, 0)
+    let state = k.change() { mut s =>
+        for e in edits {
+            let known = s.items.contains(e.id)
+            if known && skip_existing { skipped += 1; continue }
+            if known { updated += 1 } else { added += 1 }
+            s.put(e, "ai", at)
+        }
+        added + updated > 0
+    }?
+    Saved { state, added, updated, skipped }
+}
+
+/// One choice between sounds that were played one after another.
+pub struct Pick { winner: str, category: str, reason: str = "", context: str = "", ban_losers: bool = false, clear: bool = false }
+
+/// `Number(x.toFixed(1))`
+priv fn tenth(x: f64) -> f64 { js.rounded(x, 1) }
+
+pub fn State.pick(mut s: State, p: Pick, at: str) {
+    let losers = [id.clone() for id in s.slots if id != p.winner]
+    let won = s.items.lookup(p.winner) ?? Item { id: p.winner.clone(), category: p.category.clone(), status: "core" }
+    won.category = p.category.clone()
+    won.status = "core"
+    won.added_by = "human"
+    won.updated_at = at.clone()
+    if won.note.is_empty() { won.note = p.reason.clone() }
+    let gained: f64 = 0.0
+    for id in losers {
+        let x = s.items.lookup(id) ?? Item { id: id.clone(), category: p.category.clone(), status: "inbox" }
+        if p.ban_losers {
+            x.status = "ban"
+            x.added_by = "human"
+            if x.note.is_empty() && !p.reason.is_empty() { x.note = js.text.take("rejected vs ${p.winner}: ${p.reason}", 240) }
+        }
+        let expected = 1.0 / (1.0 + std.f64.pow(10.0, (x.elo - won.elo) / 400.0))
+        let delta = 32.0 / losers.len().to_f64().sqrt() * (1.0 - expected)
+        gained += delta
+        x.elo = tenth(std.num.max(400.0, x.elo - delta))
+        x.losses += 1
+        x.updated_at = at.clone()
+        s.items.insert(id.clone(), x)
+    }
+    if !losers.is_empty() {
+        won.elo = tenth(std.num.min(3000.0, won.elo + gained))
+        won.wins += 1
+    }
+    s.items.insert(p.winner.clone(), won)
+    if p.clear { s.slots.clear() } else if p.ban_losers { s.slots.retain { id => id == p.winner } }
+    s.decisions.push(Decision { winner: p.winner.clone(), rejected: losers, category: p.category.clone(), reason: p.reason.clone(), context: p.context.clone(), at: at.clone() })
+    s.decisions = last_of(s.decisions, MOST_DECISIONS)
+}
+
+/// The id a view gets from its name: `Tense, short` is `tense-short`, then `tense-short-2`.
+priv fn view_id(name: str, taken: Vec<str>) -> str {
+    let plain = ""
+    for c in std.text.lower(name).chars() {
+        let letter = base_letter(c)
+        if letter == 0u8 { if !plain.is_empty() && !plain.ends_with("-") { plain.push("-") }; continue }
+        plain.push_char(std.text.Char(letter.to_u32()))
+    }
+    let base = js.text.take(plain, 56)
+    while base.ends_with("-") || base.ends_with("_") { base = base[..base.len() - 1].clone() }
+    if !is_view_id(base) { base = "view" }
+    let id = base.clone()
+    let n: u64 = 2
+    while taken.contains(id) { id = "$base-$n"; n += 1 }
+    id
+}
+
+/// A small letter without its Vietnamese or other marks; 0 for what no id holds.
+priv fn base_letter(c: u32) -> u8 {
+    if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' { return c.to_u8() }
+    let marked: Vec<(str, u8)> = [
+        ("àáảãạăằắẳẵặâầấẩẫậäå", 'a'), ("èéẻẽẹêềếểễệë", 'e'), ("ìíỉĩịîï", 'i'), ("òóỏõọôồốổỗộơờớởỡợö", 'o')
+        ("ùúủũụưừứửữựûü", 'u'), ("ỳýỷỹỵÿ", 'y'), ("đð", 'd'), ("ñ", 'n'), ("ç", 'c')
+    ]
+    for row in marked { for own in row.0.chars() { if own == c { return row.1 } } }
+    0
+}
+
+/// Adds the view, or replaces the one of its id; answers it as saved.
+pub fn State.save_view(mut s: State, v: View, at: str) -> View fails { Broken } {
+    let place = s.views.find_index { own => !v.id.is_empty() && own.id == v.id }
+    if place is .None && s.views.len() >= MOST_VIEWS { fail Broken { why: "Invalid custom view: maximum of $MOST_VIEWS views reached" } }
+    let made = v.clone()
+    if made.id.is_empty() { made.id = view_id(v.name, [own.id.clone() for own in s.views]) }
+    made.created_at = if place is .Some(i) { s.views[i].created_at.clone() } else { at.clone() }
+    made.updated_at = at.clone()
+    if place is .Some(i) { s.views[i] = made.clone() } else { s.views.push(made.clone()) }
+    made
+}
+
+/// Every tag of the sounds and views, sorted.
+pub fn State.tags(s: State) -> Vec<str> {
+    let all: Vec<str> = []
+    for x in s.items.values() { all.append_move(tags_of(x.tags)) }
+    for v in s.views { all.append_move(tags_of(v.tags)) }
+    let out = entries.unique(all)
+    out.sort_by { (a: str, b: str) -> std.Ordering => js.text.compare(a, b) }
+    out
+}

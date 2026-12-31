@@ -1,0 +1,355 @@
+/// `mc framecheck [video] [--vs REF] [--start S] [--out DIR] [--json]`, and `mc sweep`.
+namespace framecheck
+
+const HELP: str = """
+    Measure encoded picture faults: black frames, one-frame
+    flashes, jumps away from cuts, shimmering, frozen stretches. Run inside the film.
+      bun run framecheck                        renders/draft_video.mp4 (make it with bun run render clip)
+      bun run framecheck renders/chunks/c02.mp4  any video of the film; a chunk or a span starts at its film second by itself
+                                                 (c02: 60 s, span_40-44.mp4: 40 s), --start 60 says it for any other video
+    A Short (package.json "live-studio".ratio "9:16") is measured at its own shape, the whole picture.
+      bun run framecheck [video] --json          JSON report on stdout; progress on stderr
+      bun run framecheck [video] --out <dir>     write index.json and fault strips into <dir> (inside the film)
+      bun run framecheck [video] --vs <ref.mp4>  weigh each JUMP and FLASH against the reference at the same heard second
+                                                 (a current render does it by itself with the film's references/ video):
+                                                 "ref jumps too" is a move the remake copies, "OURS ONLY" a pop to look at
+                                                 first, "OURS STEPS" jumps of ours within three frames and a dead frame
+                                                 beside them while the reference keeps moving (a stutter); those get
+                                                 the strips first
+    Saves each run's report and up to 12 fault strips in renders/framecheck_*/. A render skips abrupt changes at the cuts it
+    was drawn with, also a --chunks draft joining older chunks (stale: only its timeline links wait for a full render clip). External files use file seconds and the full frame.
+    A cut is a cam key with cut: true, a transition, or a shot start where the lens jumps; a shot row the lens runs straight through is measured.
+    Faults the film means to have: package.json "live-studio".framecheck.ignoreSpans [[from, to], ...] in film seconds lists them as intended.
+    --start gives a manual time offset. Use sheet <video> frames for native image detail at a precise requested time.
+    Render without --list: the shot list changes the picture. Exit 0 means measurement finished; read the findings.
+    """
+const DRAFT: str = "renders/draft_video.mp4"
+/// The long side pictures are compared at, and the short one.
+const LONG: u64 = 192
+const SHORT: u64 = 108
+const MOST_STRIPS: u64 = 12
+const CHUNK: f64 = 30.0
+
+@derive(Copy, Eq)
+priv enum Clock { Film, File, Manual }
+
+/// What is measured, on which clock.
+priv struct Ask {
+    project: str
+    /// As typed.
+    shown: str
+    is_named: bool
+    file: str
+    facts: Facts
+    made: studio.Render
+    clock: Clock
+    /// The second the file's zero stands for.
+    start: f64
+    is_start_given: bool
+    /// The reference video as it is named in the report.
+    beside: Option<str>
+    out: Option<str>
+    meant: Vec<(f64, f64)>
+    is_json: bool
+}
+
+priv struct Strip { path: str, why: str = "" }
+
+priv fn stop(code: u8, why: str) -> args.Halt { args.Halt { code, err: "$why\n" } }
+
+priv fn say(ask: Ask, line: str) needs { std.sys.Stdio } fails { std.sys.IoError } { tell(ask.is_json, line)? }
+
+/// The film's `live-studio` settings.
+priv fn settings(project: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let path = js.path.join(project, "package.json")
+    if !files.exists(path) { return .Null }
+    let doc = try { std.json.Value.parse(files.read(path)?)? } catch {
+        std.sys.IoError { kind, .. } => fail stop(1, "cannot read package.json: ${kind.message()}"),
+        std.Malformed { .. } => fail stop(1, "package.json is not UTF-8"),
+        bad => fail stop(1, "package.json is not valid JSON (${bad.format()}): fix it, bun run check says where"),
+    }
+    js.json.get(doc, "live-studio")
+}
+
+priv fn meant_spans(conf: std.json.Value) -> Vec<(f64, f64)> fails { args.Halt } {
+    let wrong = stop(2, "package.json \"live-studio\".framecheck.ignoreSpans is a list of [from, to] film seconds")
+    let given = js.json.get(js.json.get(conf, "framecheck"), "ignoreSpans")
+    if given is .Null { return [] }
+    if !(given is .List { .. }) { fail wrong }
+    let out: Vec<(f64, f64)> = []
+    for span in js.json.list(given) {
+        let .Some(pair) = rising_pair(span) else { fail wrong }
+        out.push(pair)
+    }
+    out
+}
+
+/// `[from, to]`, rising.
+priv fn rising_pair(v: std.json.Value) -> Option<(f64, f64)> {
+    let ends = [std.num.parse_f64(n.text) ?? std.f64.NAN for item in js.json.list(v) if item is .Number(n)]
+    if ends.len() == 2 && ends[0] <= ends[1] { .Some((ends[0], ends[1])) } else { .None }
+}
+
+/// The first videos under `renders`, for somebody who named one that is not there.
+priv fn videos_there(project: str) -> str needs { std.sys.Fs } {
+    let all = ["renders/${js.path.posix(path)}" for path in files.walk(js.path.join(project, "renders")) ?? [] if path.ends_with(".mp4")]
+    all.sort()
+    let shown = [path.clone() for path in all if !path.contains("/.")]
+    if shown.is_empty() { "none yet" } else { std.text.join(shown.slice(0, std.num.min(shown.len(), 8)), ", ") }
+}
+
+priv fn read_ask(given: args.Given) -> Ask
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt }
+{
+    let project = film.need(given.film) catch { film.Stop { code, message } => fail stop(code, message) }
+    let out: Option<str> = .None
+    if given.value("--out") is .Some(text) {
+        let dir = js.path.resolve(project, text)
+        if text.trim().is_empty() || js.path.relative(project, dir).is_empty() || !files.is_under(project, dir) { fail stop(2, "--out must stay inside the film directory") }
+        out = .Some(dir)
+    }
+    if given.value("--vs") is .Some(text) {
+        if !files.is_file(js.path.resolve(project, text)) { fail stop(2, "no $text: --vs takes the reference video, as references/ref.mp4") }
+    }
+    let shown = js.path.posix(given.words.get_cloned(0) ?? DRAFT)
+    let file = js.path.resolve(project, shown)
+    if !files.is_file(file) { fail stop(2, "no $shown (the videos here: ${videos_there(project)}); a new one: bun run render clip") }
+    let facts = facts_of(file) ?? fail stop(2, "$shown is no video: give it a render's mp4, as renders/draft_video.mp4 (bun run render clip)")
+    let made = studio.render_context(project, file)
+    if made.trouble is .Some(why) { fail stop(1, why) }
+    let start = if given.value("--start") is .Some(text) { args.second("--start", text, "heard", 0.0, std.f64.MAX)? } else { made.start() }
+    let clock: Clock = if (start - made.start()).abs() > 1e-6 { .Manual } else if made.is_render() { .Film } else { .File }
+    let beside = if given.value("--vs") is .Some(text) { Option.Some(js.path.posix(text)) } else if clock == .Film { made.reference.clone() } else { Option<str>.None }
+    Ask {
+        project: project.clone(), shown, file, facts, made, start, clock, beside, out
+        is_named: !given.words.is_empty()
+        is_start_given: given.has("--start")
+        meant: if clock == .File { [] } else { meant_spans(settings(project)?)? }
+        is_json: given.has("--json")
+    }
+}
+
+/// The size to compare at: the film's shape for its own render, else the shape of the file.
+priv fn size_of(ask: Ask) -> Size needs { std.sys.Fs } fails { args.Halt } {
+    let is_tall = if ask.clock == .Film { js.json.str(settings(ask.project)?, "ratio") == Option.Some("9:16") } else { ask.facts.height > ask.facts.width }
+    if is_tall { Size { width: SHORT, height: LONG } } else { Size { width: LONG, height: SHORT } }
+}
+
+/// Says beside each sudden fault what the reference does there; whether it could.
+priv fn weigh(ask: Ask, reference: str, size: Size, mut all: Vec<Fault>, times: Vec<f64>, ours: Vec<f64>) -> bool
+    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError }
+{
+    let picks = sudden(all)
+    if picks.is_empty() { return false }
+    let from = std.num.max(0.0, ask.start + times[0] - 0.5)
+    let theirs = read_reference(js.path.resolve(ask.project, reference), ask.facts.fps, size, from, ask.start + times[times.len() - 1] + 0.5 - from) catch { Unread { why } => {
+        say(ask, "the reference could not be read ($why); faults are not weighed against it")?
+        return false
+    } }
+    if theirs.is_empty() { return false }
+    let places = [all[i].at for i in picks]
+    for i in picks {
+        let at = all[i].at
+        let steps = places.any({ other => other != at && other <= at + OFF && at <= other + OFF })
+        let k = js.round((all[i].t + ask.start - from) * ask.facts.fps).to_i64()
+        all[i].beside = .Some(weighed(all[i], ours, theirs, k, steps))
+    }
+    all.any({ one => one.beside is .Some(b) && b.numbers.is_some() })
+}
+
+priv fn number(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
+
+priv fn fault_json(ask: Ask, x: Fault, strip: Option<str>) -> std.json.Value {
+    let out = std.json.object()
+    out.push("kind", .Str(name_of(x.kind)))
+    out.push("fileTime", number(x.t))
+    out.push("time", number(x.t + ask.start))
+    if x.to is .Some(to) {
+        out.push("fileEnd", number(to))
+        out.push("end", number(to + ask.start))
+    }
+    out.push("detail", .Str(x.say.clone()))
+    if x.beside is .Some(b) {
+        let beside = std.json.object()
+        if b.numbers is .Some(n) {
+            beside.push("change", number(n.peak))
+            beside.push("oursChange", number(n.own))
+            beside.push("overMedian", number(n.over))
+            beside.push("ours", .Bool(b.is_ours))
+        }
+        beside.push("said", .Str(b.said.clone()))
+        out.push("reference", beside.finish())
+    }
+    if x.is_intended { out.push("intended", .Bool(true)) }
+    out.push("strip", if strip is .Some(path) { std.json.Value.Str(path.clone()) } else { std.json.Value.Null })
+    out.finish()
+}
+
+/// The strips of `picks`, in their order.
+priv fn draw(ask: Ask, all: Vec<Fault>, picks: Vec<u64>, times: Vec<f64>, dir: str) -> Vec<Strip>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks }
+{
+    if picks.is_empty() { return [] }
+    let last = all[picks[picks.len() - 1]].at
+    let shapes = pictures.aspects(ask.file, ask.facts.origin, times[std.num.min(last + 1, times.len() - 1)]) ?? pictures.Aspects { by_time: Map.new() }
+    std.tasks.for_n_bounded<Strip>(picks.len(), 3) { i =>
+        let x: view Fault = all[picks[i]]
+        let path = js.path.join(dir, "frames_${i}_${name_of(x.kind)}_${js.fixed(x.t + ask.start, 2)}.jpg")
+        let near = times.slice(std.num.max(x.at, 1) - 1, std.num.min(x.at + 2, times.len()))
+        let drawn = try draw_strip(ask.file, ask.facts, shapes, near, path)
+        Strip { path: js.path.posix(js.path.relative(ask.project, path)), why: if drawn is .Err(t) { t.why.clone() } else { "" } }
+    }
+}
+
+/// The fault to look at first: one only ours has, else one that is no held picture.
+priv fn first_of(open: Vec<Fault>) -> u64 {
+    open.find_index({ x => x.beside is .Some(b) && b.is_ours }) ?? (open.find_index({ x => x.kind != .Frozen }) ?? 0)
+}
+
+/// What to do after the findings.
+priv fn next_step(ask: Ask, open: Vec<Fault>, first_strip: Option<str>, cuts: Vec<f64>) -> str {
+    let shown = if ask.shown.contains(" ") { std.json.encode(ask.shown) } else { ask.shown.clone() }
+    let again = if ask.is_start_given { " --start ${js.number(ask.start)}" } else { "" }
+    let second = if open.is_empty() { "" } else { pictures.second_text(open[first_of(open)].t + ask.start) }
+    let render = ask.made.render.clone()
+    let is_final = js.json.truthy(js.json.get(render, "final"))
+    if ask.clock != .Film || ask.made.why_stale().is_some() {
+        return "next: bun run sheet $shown ${if open.is_empty() { "overview" } else { "frames $second" }}$again (inspect the encoded picture)"
+    }
+    if open.is_empty() {
+        let upload = match js.path.name(ask.file) {
+            "final_video.mp4" => "; then bun run mix renders/final_video.mp4, then bun run deliver (YouTube's spec)",
+            "final.mp4" => "; then bun run deliver (YouTube's spec)",
+            _ => "",
+        }
+        return "next: inspect the picture: bun run sheet $shown overview$again$upload"
+    }
+    let remix = if is_final || js.json.truthy(js.json.get(render, "mixed")) { ", then bun run mix renders/${if is_final { "final" } else { "draft" }}_video.mp4" } else { "" }
+    let span = [js.json.shown(end) for end in js.json.list(js.json.get(render, "span"))]
+    let chunks: Vec<str> = []
+    for x in open {
+        let chunk = js.number(((x.t + ask.start) / CHUNK).floor())
+        if !chunks.contains(chunk) { chunks.push(chunk) }
+    }
+    let redraw = if !span.is_empty() { "bun run render clip --span ${std.text.join(span, ",")}" } else { "bun run render ${if is_final { "final" } else { "clip" }} --chunks ${std.text.join(chunks, ",")}$remix: chunk N is N*30 s on" }
+    let cuts_said = if ask.made.cut_times() is .None { "a planned cut or freeze is fine" } else if cuts.is_empty() { "the render records no cut here; a planned freeze or pop can stay" } else {
+        "a flash or jump at the render's ${if cuts.len() == 1 { "cut" } else { "${cuts.len()} cuts" }} here is left out already; a planned freeze or pop can stay"
+    }
+    let look = if first_strip is .Some(path) { "$path first, the other strips beside it" } else { "the strips" }
+    "next: look at $look; bun run at $second names the timeline rows ($cuts_said); if unintended, fix the scene and re-render that stretch ($redraw), then bun run framecheck${if ask.is_named { " $shown" } else { "" }}$again again; planned ones go in package.json \"live-studio\".framecheck.ignoreSpans [[from, to], ...] (film seconds) and are then listed as intended"
+}
+
+/// Says which clock and which cuts count.
+priv fn say_context(ask: Ask) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let word = match ask.clock { .Film => "film", .File => "file", .Manual => "manual" }
+    let from = if ask.is_start_given { "--start" } else { "the ${ask.made.kind() ?? "video"}'s start" }
+    say(ask, if ask.start != 0.0 { "${if ask.clock == .Manual { "manual" } else { "film" }} seconds from ${js.number(ask.start)} s on ($from)" } else { "Reading $word seconds from 0" })?
+    let stale = ask.made.why_stale()
+    if stale is .Some(why) { say(ask, "STALE: $why")? }
+    if ask.clock != .Film { say(ask, "Film cuts and timeline links omitted for this file or offset.")? } else if stale.is_some() { say(ask, "Timeline links omitted until it is drawn again; the cuts it was drawn with still count.")? }
+    if ask.clock == .Film && js.json.str(ask.made.cuts, "reason") is .Some(why) { say(ask, why)? }
+}
+
+priv fn measure(argv: Vec<str>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, std.sys.IoError }
+{
+    let ask = read_ask(args.read(args.Rules { help: HELP, options: ["--json", "--vs <video>", "--start <seconds>", "--out <dir>"], words: .Some(1) }, argv)?)?
+    say_context(ask)?
+    let size = size_of(ask)?
+    let job = studio.start(ask.project, "framecheck", "Checking the frames of ${ask.shown}")
+    let (m, times, last) = read_ours(ask.file, ask.facts, size, ask.clock == .Film) catch { Unread { why } => {
+        let _ = job.end("Frame check failed for ${ask.shown}", studio.About { level: .Some(.Fail) })
+        fail stop(1, "Could not measure ${ask.shown}: $why")
+    } }
+    let (n, fps) = (times.len(), ask.facts.fps)
+    let known = if ask.clock == .Film { ask.made.cut_times() ?? [] } else { [] }
+    let cuts = [c - ask.start for c in known if c - ask.start >= times[0] - 1.5 / fps && c - ask.start <= times[n - 1] + 2.5 / fps]
+    let all = faults_in(m, Shown { times: times.clone(), last, cuts: cuts.clone() })
+    let is_weighed = if ask.beside is .Some(reference) { weigh(ask, reference, size, mut all, times, m.change)? } else { false }
+    for x in mut all {
+        let (from, to) = (x.t + ask.start, (x.to ?? x.t) + ask.start)
+        x.is_intended = ask.meant.any({ span => from >= span.0 - 1e-6 && to <= span.1 + 1e-6 })
+    }
+    say(ask, "$n frames, ${js.fixed(times[n - 1] - times[0] + last, 2)} s at ${js.number(fps)} fps: brightness ${js.fixed(least(m.bright.view_of()), 2)}-${js.fixed(most(m.bright.view_of()), 2)}, ${cuts.len()} cuts known")?
+    for x in all {
+        let end = if x.to is .Some(to) && to > x.t { "-${js.fixed(to + ask.start, 2)}" } else { "" }
+        let beside = if x.beside is .Some(b) { "; ${b.said}" } else { "" }
+        say(ask, "  ${name_of(x.kind)} ${js.fixed(x.t + ask.start, 2)}$end: ${x.say}$beside${if x.is_intended { "; intended (framecheck.ignoreSpans)" } else { "" }}")?
+    }
+    if all.is_empty() { say(ask, "  no black, flash, jump, shimmer or frozen frames")? }
+
+    let renders = js.path.join(ask.project, "renders")
+    std.sys.Fs.make_dir_all(renders)?
+    let dir = ask.out.clone() ?? files.fresh_folder(renders, "framecheck_")?
+    std.sys.Fs.make_dir_all(dir)?
+    let open = [i for i in 0..all.len() if !all[i].is_intended]
+    let is_ours = [x.beside is .Some(b) && b.is_ours for x in all]
+    let picks = [i for i in open if is_ours[i]]
+    for i in open { if !is_ours[i] { picks.push(i) } }
+    picks.truncate(MOST_STRIPS)
+    picks.sort()
+    let strips = draw(ask, all, picks, times, dir)
+    let strip_of: Map<u64, str> = Map.new()
+    let errors: Vec<std.json.Value> = []
+    for k in 0..picks.len() {
+        if strips[k].why.is_empty() { strip_of.insert(picks[k], strips[k].path.clone()); continue }
+        say(ask, "ERROR could not write ${strips[k].path}")?
+        let one = std.json.object()
+        one.push("path", .Str(strips[k].path.clone()))
+        one.push("error", .Str(strips[k].why.clone()))
+        errors.push(one.finish())
+    }
+    let folder = js.path.posix(js.path.relative(ask.project, dir))
+    if strip_of.len() > 0 { say(ask, "wrote ${strip_of.len()} strip${if strip_of.len() > 1 { "s" } else { "" }} of up to three neighboring frames: $folder/frames_<n>_<kind>_<second>.jpg")? }
+    if open.len() > MOST_STRIPS {
+        let rest = [js.fixed(all[i].t + ask.start, 2) for i in open if !strip_of.contains(i)]
+        say(ask, "${open.len() - MOST_STRIPS} more not drawn (${std.text.join(rest, ", ")})")?
+    }
+
+    let source = std.json.object()
+    source.push("path", .Str(ask.file.clone()))
+    source.push("clock", .Str(match ask.clock { .Film => "film", .File => "file", .Manual => "manual" }))
+    source.push("start", number(ask.start))
+    source.push("fpsHint", number(fps))
+    source.push("frames", js.json.of(n))
+    source.push("pictureFrom", number(ask.start + times[0]))
+    source.push("lastFrame", number(ask.start + times[n - 1]))
+    let is_stale = ask.made.why_stale().is_some()
+    let is_timeline = ask.clock == .Film && !is_stale
+    let out = std.json.object()
+    out.push("source", source.finish())
+    out.push("timeline", .Str(if is_timeline { "current" } else if is_stale { "stale" } else if ask.made.is_render() { "manual-offset" } else { "external" }))
+    out.push("stale", ask.made.stale)
+    out.push("cuts", if ask.clock == .Film { ask.made.cuts.clone() } else { std.json.Value.Null })
+    out.push("reference", if is_weighed { std.json.Value.Str(ask.beside.clone() ?? "") } else { std.json.Value.Null })
+    out.push("cutsUsed", js.json.array([number(c + ask.start) for c in cuts]))
+    out.push("findings", js.json.array([fault_json(ask, all[i], strip_of.lookup(i)) for i in 0..all.len()]))
+    out.push("artifactErrors", js.json.array(errors))
+    out.push("index", .Str("$folder/index.json"))
+    let report = out.finish()
+    files.write(js.path.join(dir, "index.json"), "${js.stringify(report, 2) ?? ""}\n")?
+    say(ask, "index: $folder/index.json")?
+    if ask.is_json { std.sys.Stdio.write_out("${js.stringify(report, 0) ?? ""}\n")? }
+
+    let faults = [all[i].clone() for i in open]
+    if faults.is_empty() {
+        let _ = job.end("Frames of ${ask.shown}: no black, flash, jump, shimmer or freeze", studio.About { level: .Some(.Ok) })
+    } else {
+        let names: Vec<str> = []
+        for x in faults { if !names.contains(name_of(x.kind)) { names.push(name_of(x.kind)) } }
+        let marks = if is_timeline { [studio.Mark { at: x.t + ask.start, to: if x.to is .Some(to) { Option.Some(to + ask.start) } else { Option<f64>.None }, say: name_of(x.kind) } for x in faults] } else { [] }
+        let _ = job.end("Frames of ${ask.shown}: ${faults.len()} fault${if faults.len() > 1 { "s" } else { "" }} (${std.text.join(names, ", ")})", studio.About { level: .Some(.Warn), marks })
+    }
+    say(ask, next_step(ask, faults, if faults.is_empty() { .None } else { strip_of.lookup(open[first_of(faults)]) }, cuts))?
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let argv = std.os.args()
+        provide { std.tasks.PoolTasks } { if argv.get_cloned(0) == Option.Some("sweep") { sweep(argv.slice(1, argv.len()))? } else { measure(argv)? } }
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

@@ -168,3 +168,23 @@ export const referenceCopy = (project, file) => {
   }
   return null;
 };
+
+if (import.meta.main) {
+  const { transitionCutSeconds } = await import("./film.mjs");
+  const { staleVideo } = await import("./stale.mjs");
+  const { drawnCuts, realCuts } = await import("./video.mjs");
+  const [video, seconds] = process.argv.slice(2);
+  const project = process.cwd();
+  const study = latestStudy(project);
+  const cuts = drawnCuts(project, video, staleVideo(project, video));
+  console.log(
+    JSON.stringify({
+      study: study && relative(project, study.file).replaceAll("\\", "/"),
+      unknown: cuts.times ? null : (cuts.reason ?? cuts.status),
+      items:
+        study && cuts.times
+          ? cutItems(study, realCuts(cuts), Number(seconds), transitionCutSeconds(project))
+          : [],
+    }),
+  );
+}

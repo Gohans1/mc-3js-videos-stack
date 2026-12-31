@@ -4,11 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { mediaFixture } from "../../../scripts/test/media-fixture.mjs";
+import { MC } from "../../../scripts/test/mc.ts";
 
-const SWEEP = fileURLToPath(new URL("../sweep.mjs", import.meta.url));
 const media = mediaFixture();
 
 const film = (t) => {
@@ -20,7 +19,7 @@ const film = (t) => {
   return dir;
 };
 const sweep = (dir, ...args) =>
-  spawnSync("bun", [SWEEP, ...args], {
+  spawnSync(MC, ["sweep", ...args], {
     cwd: dir,
     encoding: "utf8",
     timeout: 120000,

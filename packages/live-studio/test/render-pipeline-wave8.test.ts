@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { runManagedChild } from "../perf/eval.mjs";
 import {
   acquireChromeProfile,
@@ -19,7 +20,6 @@ import {
   removeDirRetry,
   sweepStaleEphemeralChromeDirs,
 } from "../src/chrome-profile.mjs";
-import { STUDIO } from "../src/film.mjs";
 import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 const safeRm = (dir: string) => {
@@ -276,7 +276,7 @@ describe("Wave-8 process-tree & Chrome temp-dir fixes (#278-4, #278-5, #281-2, #
     }
   }, 20_000);
 
-  test("framecheck.mjs decodes and reports cleanly with managed ffmpeg lifecycle", () => {
+  test("framecheck decodes and reports cleanly with managed ffmpeg lifecycle", () => {
     const dir = mkdtempSync(join(tmpdir(), "wave8-fc-"));
     try {
       mkdirSync(join(dir, "renders"), { recursive: true });
@@ -305,8 +305,8 @@ describe("Wave-8 process-tree & Chrome temp-dir fixes (#278-4, #278-5, #281-2, #
       expect(mk.status).toBe(0);
 
       const fc = spawnSync(
-        process.execPath,
-        [join(STUDIO, "framecheck.mjs"), "renders/clip.mp4", "--json"],
+        MC,
+        ["framecheck", "renders/clip.mp4", "--json"],
         {
           cwd: dir,
           env: { ...process.env, LIVE_PROJECT: dir },

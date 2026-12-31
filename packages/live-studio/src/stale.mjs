@@ -5,6 +5,7 @@ import { basename, join, relative, resolve } from "node:path";
 import { bloodProgram } from "./blood-program.mjs";
 import { parseFileJson } from "./file-json.ts";
 import { seenSound } from "./narration.ts";
+import { referenceVideo } from "./ref-cuts.mjs";
 import { changedRenderAsset } from "./render-assets.mjs";
 import { drawnCuts, filmVideo, readRenderEvidence, renderIdentity } from "./video.mjs";
 
@@ -392,7 +393,7 @@ if (import.meta.main) {
   bun ../../packages/live-studio/src/stale.mjs [video] [--json]
 Run inside a film, or set LIVE_PROJECT. Default: renders/draft_video.mp4.
 Prints the changed input and rerender advice when stale; prints nothing otherwise.
---json prints the recognized render, its film offset, and any stale reason.`,
+--json prints the recognized render, its film offset, any stale reason and the reference video of the film.`,
     ["--json"],
     1,
   );
@@ -407,6 +408,7 @@ Prints the changed input and rerender advice when stale; prints nothing otherwis
         render,
         stale,
         cuts: render ? drawnCuts(root, video, stale) : null,
+        reference: referenceVideo(root),
         hasMixEvidence: Boolean(mix?.pictureInput && Array.isArray(mix.audioInputs)),
       }),
     );

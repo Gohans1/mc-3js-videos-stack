@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { run as findRun } from "../../../scripts/find.ts";
-import { runSoundKitCli } from "../../../scripts/sound-kit.ts";
 import { createApi } from "../src/api.mjs";
 import { favoriteLists, openFavorites } from "../src/favorites.mjs";
 import {
@@ -812,33 +811,21 @@ test("Favorites boost recommendations, legacy tier removal preserves star, and 0
       200,
     );
 
-    await runSoundKitCli(
-      [
-        "keep",
-        "whoosh-soft-air",
-        "--category",
-        "whoosh",
-        "--name",
-        "Soft Whip",
-        "--tags",
-        "breeze,soft",
-      ],
-      { kitFile: file, library: LIB },
-    );
-    await runSoundKitCli(["set", "whoosh-soft-air", "--rating", "4"], {
-      kitFile: file,
-      library: LIB,
+    kit.setItem({
+      id: "whoosh-soft-air",
+      category: "whoosh",
+      status: "core",
+      rating: 4,
+      displayName: "Soft Whip",
+      tags: ["breeze", "soft"],
     });
-    assert.equal(kit.read().items["whoosh-soft-air"].rating, 4);
-    const cliRec = JSON.parse(
-      await runSoundKitCli(["recommend", "--category", "whoosh", "--min-rating", "4", "--json"], {
-        kitFile: file,
-        library: LIB,
-        semanticDb: join(dir, "missing.sqlite"),
-      }),
-    );
+    const advice = recommendCoreSounds(kit.read(), LIB, {
+      category: "whoosh",
+      minRating: 4,
+      semanticDb: join(dir, "missing.sqlite"),
+    });
     assert.deepEqual(
-      cliRec.picks.map((p) => p.id),
+      advice.picks.map((p) => p.id),
       ["whoosh-fast-air", "whoosh-soft-air"],
     );
 

@@ -1,0 +1,89 @@
+/// The pictures of a video, small, into a `Meter`.
+namespace framecheck
+
+const OURS_NS: u64 = 600_000_000_000
+const REFERENCE_NS: u64 = 300_000_000_000
+
+priv struct Unread { why: str }
+
+@derive(Copy)
+priv struct Size { width: u64, height: u64 }
+
+/// What a video is, before it is decoded.
+@derive(Copy)
+priv struct Facts { fps: f64, origin: f64, width: u64, height: u64 }
+
+priv fn rate(text: str) -> f64 {
+    let parts = text.split("/")
+    if parts.len() != 2 { return 0.0 }
+    let (a, b) = (js.parse_number(parts[0]), js.parse_number(parts[1]))
+    if a > 0.0 && b > 0.0 { a / b } else { 0.0 }
+}
+
+/// `None` for a file without a moving picture.
+priv fn facts_of(file: str) -> Option<Facts> needs { std.sys.Clock, std.sys.Process } {
+    let doc = ffmpeg.probe(file, ["-select_streams", "V:0", "-show_entries", "stream=width,height,r_frame_rate,avg_frame_rate:stream_side_data=rotation:format=format_name,start_time"], 30) ?? return .None
+    let stream = js.json.list(js.json.get(doc, "streams")).get_cloned(0) ?? return .None
+    let container = js.json.get(doc, "format")
+    let format = js.json.text(container, "format_name")
+    let mean = rate(js.json.text(stream, "avg_frame_rate"))
+    let fps = if mean > 0.0 { mean } else { rate(js.json.text(stream, "r_frame_rate")) }
+    if fps == 0.0 || format.starts_with("image2") || format.ends_with("_pipe") { return .None }
+    let (width, height) = (js.json.whole(stream, "width") ?? 0, js.json.whole(stream, "height") ?? 0)
+    if pictures.turned(stream) { std.mem.swap(mut width, mut height) }
+    .Some(Facts { fps, origin: std.num.parse_f64(js.json.text(container, "start_time")) ?? 0.0, width, height })
+}
+
+/// Pours the pictures of `ffmpeg <words> -f rawvideo -` into `m` and answers what FFmpeg said.
+priv fn pour(mut m: Meter, words: Vec<str>, size: Size, most_ns: u64) -> str needs { std.sys.Clock, std.sys.Process } fails { Unread } {
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = words.clone()
+    cmd.args.append_move(["-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+    let until = std.sys.Clock.now() + most_ns
+    try {
+        let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Capture, own_group: false, reset_sigpipe: false })?
+        let held = std.bytes.Bytes.new()
+        let is_late = false
+        while !is_late && (ffmpeg.picture(mut child, mut held, size.width * size.height * 3) ?? .None) is .Some(picture) {
+            take(mut m, picture)
+            is_late = std.sys.Clock.now() > until
+        }
+        if is_late {
+            child.abort()
+            fail Unread { why: "ffmpeg took over ${most_ns / 60_000_000_000} minutes" }
+        }
+        let done = child.close()?
+        if done.status is .Code { code: 0 } { return done.stderr }
+        let said = std.text.join([line.clone() for line in done.stderr.lines() if !line.contains("Parsed_showinfo")], "\n").trim()
+        fail Unread { why: "ffmpeg failed: ${said[said.floor_char_boundary(said.len() - std.num.min(said.len(), 2000))..]}" }
+    } catch {
+        std.sys.IoError { kind, .. } => fail Unread { why: "ffmpeg: ${kind.message()}" },
+        Unread { why } => fail Unread { why },
+    }
+}
+
+/// Every picture of `file` with its second. Of a render of the film the strip under the picture is cut away.
+priv fn read_ours(file: str, facts: Facts, size: Size, is_ours: bool) -> (Meter, Vec<f64>, f64) needs { std.sys.Clock, std.sys.Process } fails { Unread } {
+    let shape = if size.height > size.width { "16/9" } else { "9/16" }
+    let crop = if is_ours { "crop=iw:min(ih\\,trunc(iw*$shape/2)*2):0:0," } else { "" }
+    let m = Meter {}
+    let said = pour(mut m, [
+        "-nostdin", "-xerror", "-v", "info", "-nostats", "-hide_banner", "-copyts", "-i", file.clone(), "-map", "0:V:0"
+        "-vf", "showinfo=checksum=0,${crop}scale=${size.width}:${size.height}:flags=area", "-fps_mode", "passthrough"
+    ], size, OURS_NS)?
+    let (times, last) = pictures.decoded_times(said, facts.origin)
+    if m.bright.is_empty() { fail Unread { why: "no picture frames decoded" } }
+    if times.len() != m.bright.len() { fail Unread { why: "FFmpeg did not report a presentation timestamp for each decoded frame" } }
+    (m, times, if last > 0.0 { last } else { 1.0 / facts.fps })
+}
+
+/// How much each picture of the reference changes, at our rate and shape, for `long` seconds from `from` on.
+priv fn read_reference(file: str, fps: f64, size: Size, from: f64, long: f64) -> Vec<f64> needs { std.sys.Clock, std.sys.Process } fails { Unread } {
+    let m = Meter {}
+    let (w, h) = (size.width, size.height)
+    let _ = pour(mut m, [
+        "-nostdin", "-v", "error", "-ss", js.number(from), "-t", js.number(long), "-i", file.clone(), "-an"
+        "-vf", "fps=${js.number(fps)},scale=$w:$h:force_original_aspect_ratio=increase:flags=area,crop=$w:$h"
+    ], size, REFERENCE_NS)?
+    m.change
+}

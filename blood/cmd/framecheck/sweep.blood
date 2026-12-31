@@ -1,0 +1,245 @@
+/// `mc sweep [video] [--json]`: everything in a whole draft that differs from the reference.
+namespace framecheck
+
+const SWEEP_HELP: str = """
+    Sweep a whole draft for what to fix, heaviest first, weighed against the film's reference. Run inside the film.
+      bun run sweep                    renders/draft_video.mp4 (draft.mp4, final_video.mp4 and final.mp4 too)
+      bun run sweep [video] --json     the report on stdout; progress on stderr
+    It gathers, each with its seconds and a reason:
+      pops      framecheck's faults; a JUMP or FLASH the reference lacks (OURS ONLY) or a stutter of ours (OURS STEPS)
+                comes first, one the reference has too last
+      focus     3/4 s or more where ours is far blurrier (or sharper) than the reference, measured against the film's
+                usual gap, since a block world and a filmed one never hold the same detail
+      light     3/4 s or more where the whole picture is 35% brighter or 26% darker than the reference
+      cuts      the render's cuts against the reference study's; one inside a reference whip is a look, not a fault
+    The reference is the one bun run reference study measured last, else references/ref.*; without one only pops come.
+    Cuts need a study (bun run reference study references/ref.mp4) and a render that recorded its cuts (bun run render clip).
+    How alike whole shots are is bun run reference compare; one shot's frames side by side is the sheet line each item gives.
+    Each item says (new) when the last sweep of the same video lacked it, and the ones gone since are named.
+    Writes renders/sweep.json. Stops after 10 minutes. Exit 0: swept, read the list; 1: a measurement failed; 2: usage.
+    """
+const WHOLE: [str; 4] = ["renders/draft_video.mp4", "renders/draft.mp4", "renders/final_video.mp4", "renders/final.mp4"]
+const STEP: f64 = 0.25
+const LONG_ENOUGH: f64 = 0.75
+const MOST_LINES: u64 = 20
+/// How far a fault may move between two sweeps and still be the same one.
+const SAME_PLACE: f64 = 0.1
+
+priv struct Item {
+    from: f64
+    to: f64
+    kind: str
+    weight: f64
+    /// Which of two items of one weight comes first; not reported.
+    size: f64 = 0.0
+    say: str
+    /// What else is known, for the report.
+    more: Vec<(str, std.json.Value)> = []
+}
+
+/// What is measured of the draft: by `framecheck`, or by looking at one of the two videos.
+priv enum Part { Report { doc: std.json.Value }, Looks { all: Vec<Look> }, Failed { why: str } }
+
+priv struct Whole { project: str, shown: str, file: str, facts: Facts, seconds: f64, made: studio.Render }
+
+priv fn seconds_text(t: f64) -> str { js.fixed(t, 2) }
+
+priv fn when(from: f64, to: f64) -> str { if to > from { "${seconds_text(from)}-${seconds_text(to)}" } else { seconds_text(from) } }
+
+priv fn read_whole(given: args.Given) -> Whole
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt }
+{
+    let project = film.need(given.film) catch { film.Stop { code, message } => fail stop(code, message) }
+    let file = js.path.resolve(project, given.words.get_cloned(0) ?? DRAFT)
+    let shown = js.path.posix(js.path.relative(project, file))
+    if !WHOLE.any({ name => name == shown }) { fail stop(2, "sweep reads a whole draft (renders/draft_video.mp4, draft.mp4, final_video.mp4 or final.mp4); for this one: bun run framecheck $shown") }
+    if !files.is_file(file) { fail stop(2, "no $shown: bun run render clip makes it") }
+    let facts = facts_of(file) ?? fail stop(1, "$shown has no readable picture")
+    let seconds = (ffmpeg.length(file) ?? .None) ?? fail stop(1, "$shown has no readable length")
+    let made = studio.render_context(project, file)
+    if made.trouble is .Some(why) { fail stop(1, why) }
+    Whole { project, shown, file, facts, seconds, made }
+}
+
+/// Runs this program's `framecheck` on the draft and answers its report.
+priv fn checked(w: Whole, env: Option<Vec<str>>) -> Part needs { std.sys.Process } {
+    let cmd = std.sys.command(std.sys.Process.self_path() ?? return Part.Failed { why: "this program was not found" })
+    cmd.args = [w.shown.clone(), "--json"]
+    if w.made.reference is .Some(path) { cmd.args.append_move(["--vs", path.clone()]) }
+    cmd.cwd = w.project.clone()
+    cmd.env = env.clone()
+    cmd.timeout_ns = OURS_NS
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => return .Failed { why: "framecheck: ${kind.message()}" } }
+    let lines = done.stderr.trim().lines()
+    if !(done.status is .Code { code: 0 }) { return .Failed { why: "framecheck: ${if done.timed_out { "took over 10 minutes" } else { lines.get_cloned(std.num.max(lines.len(), 1) - 1) ?? "" }}" } }
+    if (try std.json.Value.parse(done.stdout)).ok() is .Some(doc) { .Report { doc } } else { .Failed { why: "framecheck wrote no JSON" } }
+}
+
+/// A look at `file` four times a second. `keep` cuts the strip under our picture away.
+priv fn looks_at(file: str, keep: str, size: Size, seconds: f64) -> Part needs { std.sys.Clock, std.sys.Process } {
+    let (w, h) = (size.width, size.height)
+    let done = ffmpeg.run("ffmpeg", [
+        "-nostdin", "-v", "error", "-i", file.clone(), "-t", js.number(seconds), "-an"
+        "-vf", "${keep}fps=${js.number(1.0 / STEP)},scale=$w:$h:force_original_aspect_ratio=increase:flags=area,crop=$w:$h,format=gray", "-f", "rawvideo", "-"
+    ], 600) catch { f => return .Failed { why: "ffmpeg: ${f.last_line(f.text())}" } }
+    let all = done.out.view_of()
+    .Looks { all: [look_of(all[i * w * h..(i + 1) * w * h], w) for i in 0..all.len() / (w * h)] }
+}
+
+priv fn pops(report: std.json.Value) -> Vec<Item> {
+    let out: Vec<Item> = []
+    for f in js.json.list(js.json.get(report, "findings")) {
+        let (kind, beside) = (js.json.text(f, "kind"), js.json.get(f, "reference"))
+        let weight = if kind == "FROZEN" { 2.0 } else if kind != "JUMP" && kind != "FLASH" { 3.0 } else if js.json.truthy(js.json.get(beside, "ours")) { 5.0 } else if js.json.has(beside, "change") { 1.0 } else { 4.0 }
+        let from = js.json.number(f, "time") ?? 0.0
+        out.push(Item {
+            from, to: js.json.number(f, "end") ?? from, kind, weight, size: js.json.number(beside, "oursChange") ?? 0.0
+            say: "${js.json.text(f, "detail")}${if js.json.has(beside, "said") { "; ${js.json.text(beside, "said")}" } else { "" }}"
+        })
+    }
+    out
+}
+
+/// Where ours is blurrier, sharper, lighter or darker than the reference.
+priv fn unlike(ours: Vec<Look>, theirs: Vec<Look>, reference: str) -> Vec<Item> {
+    let n = std.num.min(ours.len(), theirs.len())
+    if n == 0 { return [] }
+    let out: Vec<Item> = []
+    let detail = [(ours[i].detail + 1.0) / (theirs[i].detail + 1.0) for i in 0..n]
+    let usual = middle(detail)
+    for r in runs_outside([q / usual for q in detail], STEP, 0.5, 2.0, LONG_ENOUGH) {
+        let is_soft = r.ratio < 1.0
+        out.push(Item {
+            from: r.from, to: r.to, kind: if is_soft { "blurrier" } else { "sharper" }, weight: if is_soft { 4.0 } else { 2.0 }, size: (r.to - r.from) * r.ratio.ln().abs()
+            say: if is_soft { "ours holds ${js.fixed(1.0 / r.ratio, 1)}x less detail than the reference, against the film's usual gap: focus, depth of field or motion blur" } else { "ours holds ${js.fixed(r.ratio, 1)}x more detail than the reference: its focus is soft, racks or smears here" }
+            more: [("ratio", number(r.ratio))]
+        })
+    }
+    for r in runs_outside([(ours[i].light + 4.0) / (theirs[i].light + 4.0) for i in 0..n], STEP, 0.74, 1.35, LONG_ENOUGH) {
+        let kind = if r.ratio > 1.0 { "brighter" } else { "darker" }
+        out.push(Item {
+            from: r.from, to: r.to, kind, weight: 3.0, size: (r.to - r.from) * r.ratio.ln().abs()
+            say: "the whole picture is ${js.number(js.round((r.ratio - 1.0).abs() * 100.0))}% $kind than the reference; measure one part of it with: bun run render stills --ref $reference --at ${js.number(js.rounded((r.from + r.to) / 2.0, 2))} --ref-region x,y,w,h"
+            more: [("ratio", number(r.ratio))]
+        })
+    }
+    out
+}
+
+/// What `ref-cuts.mjs` answers: the cuts of the draft and of the reference's study that have no partner. The rule is the
+/// one `check` holds the camera to.
+priv fn unmatched_cuts(w: Whole) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = repo.root() catch { m => fail stop(1, m.text()) }
+    let cmd = std.sys.command("bun")
+    cmd.args = [js.path.resolve(root, "packages/live-studio/src/ref-cuts.mjs"), w.file.clone(), js.number(w.seconds)]
+    cmd.cwd = w.project.clone()
+    cmd.env = studio.environment()
+    cmd.timeout_ns = 60_000_000_000
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => fail stop(1, "sweep: bun: ${kind.message()}") }
+    std.json.Value.parse(done.stdout) ?? fail stop(1, "sweep: cuts not matched: ${done.stderr.trim()}")
+}
+
+/// Whether two sweeps found the same thing.
+priv fn is_same(kind: str, from: f64, other: std.json.Value) -> bool { js.json.text(other, "kind") == kind && (from - (js.json.number(other, "from") ?? -1.0)).abs() <= SAME_PLACE }
+
+priv fn look_at(w: Whole, x: Item) -> str {
+    let (from, to) = if x.to > x.from { (x.from, x.to) } else { (std.num.max(0.0, x.from - 0.1), x.from + 0.1) }
+    let beside = if w.made.reference is .Some(path) { " --vs $path" } else { "" }
+    "bun run sheet ${w.shown} frames ${js.number(js.rounded(from, 3))}-${js.number(js.rounded(to, 3))}/6$beside"
+}
+
+/// Lines for the reader: next to a JSON report they go to stderr.
+priv fn tell(is_json: bool, line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if is_json { std.sys.Stdio.eprintln(line) } else { std.sys.Stdio.write_out("$line\n")? }
+}
+
+priv fn sweep(argv: Vec<str>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: SWEEP_HELP, options: ["--json"], words: .Some(1) }, argv)?
+    let is_json = given.has("--json")
+    let w = read_whole(given)?
+    let reference = w.made.reference.clone()
+    let against = if reference is .Some(path) { " against $path" } else { "" }
+    tell(is_json, "sweeping ${w.shown}$against: framecheck${if reference.is_some() { ", focus and light every quarter second" } else { "" }}")?
+
+    let is_tall = js.json.str(settings(w.project)?, "ratio") == Option.Some("9:16")
+    let own = (if is_tall { w.facts.width * 16 / 9 } else { w.facts.width * 9 / 16 }) / 2 * 2
+    let height = std.num.min(own, w.facts.height)
+    let wide = std.num.min(360, w.facts.width / 2 * 2)
+    let size = Size { width: wide, height: std.num.max(2, js.round((wide * height).to_f64() / w.facts.width.to_f64() / 2.0).to_u64() * 2) }
+    let keep = if height < w.facts.height { "crop=${w.facts.width}:$height:0:0," } else { "" }
+    let env = studio.environment()
+    let parts = std.tasks.for_n_bounded<Part>(if reference.is_some() { 3 } else { 1 }, 3) { i =>
+        match i {
+            0 => checked(w, env)
+            1 => looks_at(w.file, keep, size, w.seconds)
+            _ => looks_at(js.path.resolve(w.project, w.made.reference.clone() ?? ""), "", size, w.seconds)
+        }
+    }
+    for part in parts { if part is .Failed(why) { fail stop(1, "sweep: $why") } }
+    let report = if parts[0] is .Report(doc) { doc.clone() } else { std.json.Value.Null }
+    let looks = [all.clone() for part in parts if part is .Looks(all)]
+
+    let items = pops(report)
+    let notes: Vec<str> = []
+    if w.made.why_stale() is .Some(why) { notes.push("it shows the film as drawn, not as it is now: $why") }
+    let study: std.json.Value = .Null
+    if reference is .Some(path) {
+        items.append_move(unlike(looks[0], looks[1], path))
+        let doc = unmatched_cuts(w)?
+        study = js.json.get(doc, "study")
+        if study is .Null { notes.push("no study of $path, so cuts are not matched: bun run reference study $path") } else if js.json.str(doc, "unknown") is .Some(why) { notes.push("the render recorded no cuts ($why): bun run render clip records them") }
+        for x in js.json.list(js.json.get(doc, "items")) {
+            items.push(Item {
+                from: js.json.number(x, "from") ?? 0.0, to: js.json.number(x, "to") ?? 0.0, kind: js.json.text(x, "kind"), weight: js.json.number(x, "weight") ?? 0.0, say: js.json.text(x, "say")
+                more: [(key.clone(), js.json.get(x, key)) for key in ["side", "whip"] if js.json.has(x, key)]
+            })
+        }
+    } else { notes.push("no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept") }
+    items.sort_by { (a: Item, b: Item) -> std.Ordering => if a.weight != b.weight { b.weight.cmp(a.weight) } else if a.size != b.size { b.size.cmp(a.size) } else { a.from.cmp(b.from) } }
+
+    let path = js.path.join(w.project, "renders/sweep.json")
+    let last = std.json.Value.parse(files.read(path) ?? "") ?? std.json.Value.Null
+    let has_last = js.json.text(last, "video") == w.shown && js.json.get(last, "items") is .List { .. }
+    let before = if has_last { js.json.list(js.json.get(last, "items")) } else { [] }
+    let is_new = [has_last && !before.any({ old => is_same(x.kind, x.from, old) }) for x in items]
+    let gone = [old.clone() for old in before if !items.any({ x => is_same(x.kind, x.from, old) })]
+    let rows: Vec<std.json.Value> = []
+    for i in 0..items.len() {
+        let x: view Item = items[i]
+        let row = std.json.object()
+        row.push("rank", js.json.of(i + 1))
+        row.push("from", number(x.from))
+        row.push("to", number(x.to))
+        row.push("kind", .Str(x.kind.clone()))
+        row.push("weight", number(x.weight))
+        for pair in x.more { row.push(pair.0, pair.1) }
+        row.push("say", .Str(x.say.clone()))
+        if has_last { row.push("new", .Bool(is_new[i])) }
+        row.push("look", .Str(look_at(w, x)))
+        rows.push(row.finish())
+    }
+    let out = std.json.object()
+    out.push("video", .Str(w.shown.clone()))
+    out.push("reference", if reference is .Some(name) { std.json.Value.Str(name.clone()) } else { std.json.Value.Null })
+    out.push("study", study)
+    out.push("framecheck", js.json.get(report, "index"))
+    out.push("notes", js.json.of(notes))
+    out.push("items", js.json.array(rows))
+    out.push("gone", js.json.array([js.json.set(js.json.set(js.json.set(std.json.object().finish(), "from", js.json.get(old, "from")), "to", js.json.get(old, "to")), "kind", js.json.get(old, "kind")) for old in gone]))
+    let result = out.finish()
+    files.write(path, "${js.stringify(result, 2) ?? ""}\n")?
+
+    tell(is_json, "sweep of ${w.shown}$against: ${if items.is_empty() { "nothing the meters catch" } else { "${items.len()} to look at, heaviest first" }}")?
+    for i in 0..std.num.min(items.len(), MOST_LINES) { tell(is_json, "  ${i + 1}. ${when(items[i].from, items[i].to)} ${items[i].kind}${if is_new[i] { " (new)" } else { "" }}: ${items[i].say}")? }
+    if items.len() > MOST_LINES { tell(is_json, "  ${items.len() - MOST_LINES} more in renders/sweep.json")? }
+    if has_last {
+        let names = ["${when(js.json.number(old, "from") ?? 0.0, js.json.number(old, "to") ?? 0.0)} ${js.json.text(old, "kind")}" for old in gone]
+        tell(is_json, "since the last sweep: ${[x for x in is_new if x].len()} new, ${if gone.is_empty() { "none gone" } else { "gone ${std.text.join(names, ", ")}" }}")?
+    }
+    for note in notes { tell(is_json, "note: $note")? }
+    tell(is_json, "wrote renders/sweep.json")?
+    if is_json { std.sys.Stdio.write_out("${js.stringify(result, 0) ?? ""}\n")? }
+    tell(is_json, if items.is_empty() { "next: bun run sheet ${w.shown} overview${if reference is .Some(name) { " --vs $name" } else { "" }} (a clean sweep is not a good film: the eye still judges)" } else { "next: ${look_at(w, items[0])} (number 1; fix it, render again, then bun run sweep)" })?
+}

@@ -1,0 +1,20 @@
+/// A picture for each fault: the frame before it, the frame and the frame after.
+namespace framecheck
+
+const WIDE_TILE: u64 = 640
+
+/// Draws up to three pictures of `file` side by side into `to`; `times` are their seconds.
+priv fn draw_strip(file: str, facts: Facts, shapes: pictures.Aspects, times: Vec<f64>, to: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { pictures.Trouble } {
+    let shape = shapes.at(times[0]) ?? pictures.Ratio { num: 1, den: 1 }
+    let height = std.num.max(2, js.round(WIDE_TILE.to_f64() * facts.height.to_f64() / (facts.width.to_f64() * shape.times(1)) / 2.0).to_u64() * 2)
+    let tiles = ["$to.$i.jpg" for i in 0..times.len()]
+    defer { for i in 0..tiles.len() { files.remove_quiet(tiles[i]) } }
+    for i in 0..times.len() {
+        let _ = pictures.extract(file, tiles[i], times[i], pictures.How { origin: facts.origin, compact: true, canvas: .Some(pictures.Size { width: WIDE_TILE, height }), aspect: shapes.at(times[i]) })?
+    }
+    let words: Vec<str> = ["-nostdin", "-xerror", "-v", "error", "-y"]
+    for tile in tiles { words.append_move(["-i", tile.clone()]) }
+    if tiles.len() > 1 { words.append_move(["-filter_complex", "hstack=inputs=${tiles.len()}"]) }
+    words.append_move(["-frames:v", "1", "-q:v", "2", "-update", "1", to.clone()])
+    let _ = ffmpeg.run("ffmpeg", words, 30) catch { f => fail pictures.trouble(f) }
+}

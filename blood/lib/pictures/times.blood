@@ -132,13 +132,28 @@ priv fn decoded(video: str, stream: str) -> (Ratio, Vec<Stamp>) needs { std.sys.
         let said = f.said.trim()
         fail Trouble { why: "FFmpeg could not decode picture timestamps: ${if said.is_empty() { f.text() } else { said[said.floor_char_boundary(said.len() - std.num.min(said.len(), 500))..].clone() }}" }
     } }
+    let (base, out) = listed(done.said)
+    (base ?? fail Trouble { why: "FFmpeg did not report the picture time base" }, out)
+}
+
+/// The time base and the pictures `showinfo` lists in what FFmpeg said.
+priv fn listed(said: str) -> (Option<Ratio>, Vec<Stamp>) {
     let base: Option<Ratio> = .None
     let out: Vec<Stamp> = []
-    for line in done.said.lines() {
+    for line in said.lines() {
         if base is .None { base = base_in(line) }
         if shown_picture(line) is .Some(one) { out.push(one) }
     }
-    (base ?? fail Trouble { why: "FFmpeg did not report the picture time base" }, out)
+    (base, out)
+}
+
+/// The seconds of the pictures an FFmpeg with the filter `showinfo` decoded, and how long it says the last one stays: 0
+/// when it does not.
+pub fn decoded_times(said: str, origin: f64) -> (Vec<f64>, f64) {
+    let (base, all) = listed(said)
+    let .Some(tick) = base else { return ([], 0.0) }
+    let last = if all.is_empty() { 0 } else { all[all.len() - 1].ticks }
+    ([tick.times(one.pts) - origin for one in all], tick.times(last))
 }
 
 /// When everything in a stream is shown: `V:0` for the picture (no cover images), an index for a sound.

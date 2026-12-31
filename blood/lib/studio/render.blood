@@ -11,6 +11,8 @@ pub struct Render {
     stale: std.json.Value
     /// `{ status, times, runsOn, file }`, or a `reason`.
     cuts: std.json.Value
+    /// The film's reference video: the one studied last, else `references/ref.*`.
+    reference: Option<str> = .None
     has_mix_evidence: bool
     /// Why none of this is known.
     trouble: Option<str>
@@ -42,6 +44,7 @@ pub fn render_context_in(env: Vec<str>, project: str, video: str) -> Render need
         render: js.json.get(doc, "render"),
         stale: js.json.get(doc, "stale"),
         cuts: js.json.get(doc, "cuts"),
+        reference: js.json.str(doc, "reference"),
         has_mix_evidence: js.json.get(doc, "hasMixEvidence") is .Bool(true),
         trouble: .None,
     }

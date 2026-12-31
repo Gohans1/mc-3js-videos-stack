@@ -33,8 +33,6 @@
       "three-vdb-loader": "0.7.0",
       "vite": "8.4.4",
       "webgl-lint": "1.11.4",
-      "yauzl": "3.4.0",
-      "yazl": "3.3.1",
       "zod": "4.6.7"
     }
   },
@@ -114,7 +112,7 @@
     "voice:assemble": "bun packages/live-studio/wrong-place.mjs voice:assemble",
     "voice:cues": "bun packages/live-studio/wrong-place.mjs voice:cues",
     "sfx:get": "bun packages/live-studio/wrong-place.mjs sfx:get",
-    "sound:kit": "bun scripts/sound-kit.ts",
+    "sound:kit": "dist/bin/mc.exe sound:kit",
     "mix": "bun packages/live-studio/wrong-place.mjs mix",
     "listen": "bun packages/live-studio/wrong-place.mjs listen",
     "timeline:fmt": "bun packages/live-studio/wrong-place.mjs timeline:fmt",
@@ -143,9 +141,7 @@
     "sharp": "catalog:",
     "three": "catalog:",
     "three-good-godrays": "catalog:",
-    "webgl-lint": "catalog:",
-    "yauzl": "catalog:",
-    "yazl": "catalog:"
+    "webgl-lint": "catalog:"
   },
   "trustedDependencies": [
     "canvas",

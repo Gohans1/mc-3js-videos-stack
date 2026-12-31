@@ -1,0 +1,402 @@
+/// The commands of `mc sound:kit`.
+namespace sound_kit
+
+pub struct Desk {
+    kit: Kit
+    place: entries.Place
+    index: str
+    /// The library, when a test brings its own.
+    sounds: Option<Vec<Sound>> = .None
+}
+
+priv fn Desk.shelf(d: Desk, with_vectors: bool) -> Shelf needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { args.Halt } {
+    let found = if with_vectors { vectors(d.index) } else { Map.new() }
+    if d.sounds is .Some(own) { return shelf(own, found) }
+    let all = entries.sounds(d.place) catch { entries.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
+    shelf([Sound { name: x.id.clone(), kind: x.kind.clone(), category: x.cat.clone(), title: x.title.clone(), about: x.about.clone(), seconds: x.secs ?? 0.0, source: x.src.clone(), family: x.family.clone() } for x in all], found)
+}
+
+priv fn broken(e: Broken) -> args.Halt { args.Halt { code: 1, err: "${e.why}\n" } }
+
+priv fn printed<T: std.Json>(x: T) -> str { "${js.stringify(x, 2) ?? "null"}\n" }
+
+priv fn one_line(text: str) -> str { "$text\n" }
+
+/// `name: text` pairs as an object.
+priv fn object(rows: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let o = std.json.object()
+    for row in rows { o.push(row.0, row.1) }
+    o.finish()
+}
+
+/// How many sounds have each status, and how many there are.
+priv fn counted(items: Vec<Item>) -> std.json.Value {
+    let rows: Vec<(str, std.json.Value)> = [(status.clone(), js.json.of(how_many(items, status))) for status in STATUSES.split(" ")]
+    rows.push(("total", js.json.of(items.len())))
+    object(rows)
+}
+
+priv fn how_many(items: Vec<Item>, status: str) -> u64 { [x.id.clone() for x in items if x.status == status].len() }
+
+priv fn stats(d: Desk, a: Asked) -> str needs { std.sys.Fs } fails { args.Halt, Broken } {
+    a.no_words()?
+    let s = d.kit.read()?
+    let all = s.items.values()
+    let tags = s.tags()
+    if a.has("--json") {
+        let by_category = object([(c.id.clone(), counted([x.clone() for x in all if x.category == c.id])) for c in categories()])
+        let summary = object([("totals", counted(all)), ("byCategory", by_category), ("abCount", js.json.of(s.slots.len())), ("decisionCount", js.json.of(s.decisions.len()))])
+        return printed(object([("file", js.json.of(d.kit.file)), ("summary", summary), ("abSlots", js.json.of(s.slots)), ("customViews", js.json.of(s.views)), ("allTags", js.json.of(tags))]))
+    }
+    let out = "Core Sound Kit (${js.path.posix(js.path.relative(d.place.root, d.kit.file))})\n"
+    out.push("total: ${all.len()} (core: ${how_many(all, "core")}, inbox: ${how_many(all, "inbox")}, pass: ${how_many(all, "pass")}, ban: ${how_many(all, "ban")}) | A/B tray: ${s.slots.len()}/4 | decisions: ${s.decisions.len()} | views: ${s.views.len()} | tags: ${tags.len()}\n\n")
+    for c in categories() {
+        let own = [x.clone() for x in all if x.category == c.id]
+        out.push("  ${js.text.pad_end(c.id, 14)} core: ${how_many(own, "core")}, inbox: ${how_many(own, "inbox")}, pass: ${how_many(own, "pass")}, ban: ${how_many(own, "ban")}  (${c.hint})\n")
+    }
+    out
+}
+
+priv fn starred(d: Desk) -> Vec<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } { entries.stars(d.place, "default").sounds.clone() }
+
+priv fn in_order(a: Item, b: Item) -> std.Ordering {
+    if a.category != b.category { return js.text.compare(a.category, b.category) }
+    if a.status != b.status { return js.text.compare(a.status, b.status) }
+    if a.rating != b.rating { return b.rating.cmp(a.rating) }
+    if a.elo != b.elo { return b.elo.cmp(a.elo) }
+    js.text.compare(a.id, b.id)
+}
+
+priv fn whole(x: f64) -> str { js.number(js.round(x)) }
+
+priv fn listed(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Broken } {
+    a.no_words()?
+    let category = a.one_of("--category", category_ids())?
+    let status = a.one_of("--status", STATUSES.split(" "))?
+    let least = a.stars("--min-rating")? ?? 0
+    let s = d.kit.read()?
+    let stars = starred(d)
+    let rows = [x.clone() for x in s.items.values() if x.rating >= least && (category.is_none() || category == Option.Some(x.category.clone())) && (status.is_none() || status == Option.Some(x.status.clone()))]
+    rows.sort_by { (x: Item, y: Item) -> std.Ordering => in_order(x, y) }
+    if a.has("--json") {
+        let items = [js.json.set(js.json.without(js.json.of(x), ["tier"]), "favorite", js.json.of(stars.contains(x.id))) for x in rows]
+        return printed(object([("items", js.json.array(items)), ("abSlots", js.json.of(s.slots))]))
+    }
+    if rows.is_empty() { return one_line("No sound kit items match that filter.") }
+    let out = ""
+    for x in rows {
+        out.push("${js.text.pad_end(x.category, 14)} ${js.text.pad_end(x.status, 6)} ${if stars.contains(x.id) { "★ " } else { "  " }}${x.id}")
+        if !x.name.is_empty() { out.push(" \"${x.name}\"") }
+        if x.rating > 0 { out.push("  [${x.rating}/5★]") }
+        out.push("  (elo ${whole(x.elo)}, ${x.picks}x)")
+        if !x.tags.is_empty() { out.push("  [${std.text.join(x.tags, ", ")}]") }
+        if !x.note.is_empty() { out.push("  — note: ${x.note}") }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn recommended(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Broken } {
+    let query = "${a.value("--q") ?? ""} ${std.text.join(a.words, " ")}".trim().clone()
+    let (least, most) = a.span()?
+    let like = a.value("--ref")
+    if like is .Some(id) { if !is_sound_id(id) { fail refuse("Invalid --ref sound id \"$id\"") } }
+    let w = Wish { category: a.one_of("--category", category_ids())?, query, top: a.count("--top", 5, 25)?, least, most, min_rating: a.stars("--min-rating")?, like, recent: a.members("--recent") ?? [] }
+    let s = d.kit.read()?
+    let r = d.shelf(true)?.advise(s, starred(d), w)
+    if a.has("--json") { return printed(r) }
+    let of = if w.category is .Some(c) { c.clone() } else { "" }
+    if r.picks.is_empty() {
+        if r.total > 0 { return one_line("No core sounds matched those filters (${r.total} approved core sounds in pool${if of.is_empty() { "" } else { " for $of" }}). Try widening --dur, --min-rating or query.") }
+        return one_line("No approved core sounds available${if of.is_empty() { "" } else { " in $of" }}. Let the creator judge candidates first: bun run sound:kit list --status inbox, then keep <id>")
+    }
+    let out = "Top ${r.picks.len()} from human-curated Core Kit (${r.mode}, pool: ${r.total}${if of.is_empty() { "" } else { ", category: $of" }}"
+    if w.min_rating is .Some(stars) { out.push(", min-rating: $stars★") }
+    if !w.query.is_empty() { out.push(", query: \"${w.query}\"") }
+    out.push("):\n")
+    for i in 0..r.picks.len() {
+        let p = r.picks[i].clone()
+        out.push("  ${i + 1}. ${p.id}  (${p.category}${if p.rating > 0 { " · ${p.rating}/5★" } else { "" }} · ${js.fixed(p.seconds, 2)}s · score ${js.fixed(p.score, 3)} · elo ${whole(p.elo)})")
+        if !p.why.is_empty() { out.push("  [${std.text.join(p.why, "; ")}]") }
+        if !p.note.is_empty() { out.push("  — note: ${p.note}") }
+        out.push("\n")
+    }
+    out
+}
+
+/// What the options say of the sound `id`. Without `--category` it keeps its own, or gets the one
+/// its name and folder point to.
+priv fn edit(d: Desk, a: Asked, s: State, id: str) -> Edit needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { args.Halt } {
+    let category = a.one_of("--category", category_ids())?
+    if category.is_none() { if s.items.lookup(id) is .Some(x) { category = .Some(x.category.clone()) } }
+    if category.is_none() { category = d.shelf(false)?.category(id) }
+    let .Some(own) = category else { fail refuse("Could not infer category for \"$id\". Pass --category <${std.text.join(category_ids(), "|")}>") }
+    let by = a.one_of("--by", ["ai", "human"])?
+    Edit { id: id.clone(), category: own, status: a.one_of("--status", STATUSES.split(" "))?, rating: a.stars("--rating")?, name: a.value("--name"), tags: a.members("--tags"), note: a.value("--note"), by }
+}
+
+priv fn added(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt, Broken } {
+    let ids = a.ids(500)?
+    let s = d.kit.read()?
+    let edits: Vec<Edit> = []
+    for id in ids {
+        let e = edit(d, a, s, id)?
+        if a.command == "keep" { e.status = .Some("core") }
+        edits.push(e)
+    }
+    let r = d.kit.put_all(edits, a.has("--skip-existing"))?
+    if a.has("--json") { return printed(r) }
+    let rows: Vec<str> = []
+    for id in ids { if r.state.items.lookup(id) is .Some(x) { rows.push("$id:${x.category}/${x.status}") } }
+    one_line("Updated sound kit: added ${r.added}, updated ${r.updated}, skipped ${r.skipped} (${std.text.join(rows, ", ")})")
+}
+
+/// `set`, `tag` and `rename`: one sound; `tag` and `rename` take plain words too.
+priv fn changed(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt, Broken } {
+    let .Some(id) = a.words.get_cloned(0) else { fail refuse("${a.command} requires a sound id") }
+    let rest = a.words.slice(1, a.words.len())
+    if !is_sound_id(id) { fail refuse("Invalid sound id \"$id\"") }
+    if a.command == "set" && !rest.is_empty() { fail refuse("set takes one sound id at a time; use add for multiple ids") }
+    let s = d.kit.read()?
+    let e = edit(d, a, s, id)?
+    if a.command == "set" && e.status.is_none() && !s.items.contains(id) { fail refuse("set requires --status <${STATUSES.replace(" ", "|")}>") }
+    if a.command == "tag" && !rest.is_empty() {
+        let tags = e.tags ?? []
+        for word in rest { tags.append_move(members(word)) }
+        e.tags = .Some(tags)
+    }
+    if a.command == "rename" && e.name.is_none() { e.name = .Some(std.text.join(rest, " ").trim().clone()) }
+    check(e)?
+    let at = now()
+    let made = d.kit.change() { mut state => state.put(e, "human", at); true }?
+    let .Some(x) = made.items.lookup(id) else { fail Broken { why: "$id was not saved" } }
+    if a.has("--json") { return printed(x) }
+    if a.command == "rename" { return one_line(if x.name.is_empty() { "Cleared display name for $id (reverted to original title)" } else { "Renamed $id -> \"${x.name}\"" }) }
+    one_line("Set $id${if x.name.is_empty() { "" } else { " \"${x.name}\"" }} -> ${x.category} (${x.status}${if x.rating > 0 { ", ${x.rating}/5★" } else { "" }})${if x.tags.is_empty() { "" } else { " [${std.text.join(x.tags, ", ")}]" }}")
+}
+
+priv fn tagged(d: Desk, a: Asked) -> str needs { std.sys.Fs } fails { args.Halt, Broken } {
+    a.no_words()?
+    let s = d.kit.read()?
+    let tags = s.tags()
+    let counts: Vec<(str, u64)> = [(tag.clone(), [x.id.clone() for x in s.items.values() if tags_of(x.tags).contains(tag)].len()) for tag in tags]
+    if a.has("--json") { return printed(object([("tags", js.json.of(tags)), ("counts", object([(row.0.clone(), js.json.of(row.1)) for row in counts]))])) }
+    if tags.is_empty() { return one_line("No custom tags used yet.") }
+    let out = ""
+    for row in counts { out.push("${row.0} (${row.1})\n") }
+    out
+}
+
+priv fn views(d: Desk, a: Asked) -> str needs { std.sys.Fs } fails { args.Halt, Broken } {
+    a.no_words()?
+    let all = d.kit.read()?.views
+    if a.has("--json") { return printed(object([("customViews", js.json.of(all))])) }
+    if all.is_empty() { return one_line("No custom views saved yet.") }
+    let out = ""
+    for v in all {
+        out.push("${js.text.pad_end(v.id, 20)} ${v.icon} ${v.name}  (scope: ${v.scope}, sort: ${v.sort_by}, group: ${v.group_mode}")
+        if v.min_rating > 0 { out.push(", min: ${v.min_rating}★") }
+        if !v.tags.is_empty() { out.push(", tags: ${std.text.join(v.tags, ",")}") }
+        if !v.categories.is_empty() { out.push(", cats: ${std.text.join(v.categories, ",")}") }
+        out.push(")\n")
+    }
+    out
+}
+
+priv fn view_saved(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, Broken } {
+    let name = std.text.join(a.words, " ").trim().clone()
+    if name.is_empty() { fail refuse("views save requires a view name") }
+    if js.text.length(name) > 60 { fail refuse("a view's name has at most 60 characters") }
+    let id = a.value("--id") ?? ""
+    if a.has("--id") && !is_view_id(id) { fail refuse("Invalid --id \"$id\"") }
+    let v = View {
+        id, name, icon: a.value("--icon") ?? "✨"
+        scope: a.one_of("--scope", ["core", "popular", "all"])? ?? "core"
+        tags: tags_of(a.members("--tags") ?? [])
+        categories: tags_of(a.members("--categories") ?? [])
+        sources: first_of(entries.unique(a.members("--sources") ?? []), 16)
+        min_rating: a.stars("--min-rating")? ?? 0
+        group_mode: a.one_of("--group-mode", ["none", "selected-vs-other", "by-tag", "by-category"])? ?? "none"
+        sort_by: a.one_of("--sort-by", ["stars-desc", "stars-asc", "name-asc", "recent", "used", "elo"])? ?? "stars-desc"
+    }
+    if js.text.length(v.icon) > 16 { fail refuse("--icon takes one emoji") }
+    let at = now()
+    let saved = v.clone()
+    let s = d.kit.change() { mut state => saved = state.save_view(v, at)?; true }?
+    if a.has("--json") { return printed(object([("view", js.json.of(saved)), ("customViews", js.json.of(s.views))])) }
+    one_line("Saved view ${saved.id}: ${saved.icon} ${saved.name}")
+}
+
+priv fn view_deleted(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, Broken } {
+    if a.words.len() != 1 { fail refuse("views delete requires a single view id") }
+    let id = a.words[0].clone()
+    if !is_view_id(id) { fail refuse("Invalid view id \"$id\"") }
+    let s = d.kit.change() { mut state =>
+        let before = state.views.len()
+        state.views.retain { v => v.id != id }
+        state.views.len() != before
+    }?
+    if a.has("--json") { return printed(object([("deleted", js.json.of(id)), ("customViews", js.json.of(s.views))])) }
+    one_line("Deleted view $id.")
+}
+
+priv fn removed(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Broken } {
+    let ids = a.ids(500)?
+    // An older kit holds stars of its own; reading the favourites brings them over before a row goes.
+    let _ = starred(d)
+    let s = d.kit.change() { mut state =>
+        let before = state.items.len() + state.slots.len()
+        for id in ids { let _ = state.items.shift_remove(id) }
+        state.slots.retain { id => !ids.contains(id) }
+        state.items.len() + state.slots.len() != before
+    }?
+    if a.has("--json") { return printed(object([("removed", js.json.of(ids)), ("remaining", js.json.of(s.items.len()))])) }
+    one_line("Removed ${std.text.join(ids, ", ")} from sound kit.")
+}
+
+const LETTERS: str = "A B C D"
+
+/// The sounds on the tray as `A: id`, or `A=id` in one line.
+priv fn tray(slots: Vec<str>, between: str, after: str) -> str { std.text.join(["${LETTERS.split(" ")[i]}$between${slots[i]}" for i in 0..slots.len()], after) }
+
+priv fn tray_shown(d: Desk, a: Asked) -> str needs { std.sys.Fs } fails { args.Halt, Broken } {
+    a.no_words()?
+    let slots = d.kit.read()?.slots
+    if a.has("--json") { return printed(object([("abSlots", js.json.of(slots))])) }
+    one_line(if slots.is_empty() { "A/B tray is empty." } else { tray(slots, ": ", "\n") })
+}
+
+priv fn tray_set(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, Broken } {
+    let ids: Vec<str> = []
+    if a.command == "ab clear" { a.no_words()? } else {
+        ids = entries.unique(a.ids(500)?)
+        if ids.len() > 4 { fail refuse("ab set accepts at most 4 unique sound ids") }
+    }
+    let s = d.kit.change() { mut state => state.slots = ids.clone(); true }?
+    if a.has("--json") { return printed(object([("abSlots", js.json.of(s.slots))])) }
+    one_line(if s.slots.is_empty() { "Cleared A/B tray." } else { "A/B tray: ${tray(s.slots, "=", "  ")}" })
+}
+
+priv fn picked(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt, Broken } {
+    let winner = a.ids(1)?[0].clone()
+    let s = d.kit.read()?
+    if s.slots.is_empty() { fail refuse("A/B tray is empty. Load candidates first with: bun run sound:kit ab set <id1> <id2>") }
+    if !s.slots.contains(winner) { fail refuse("\"$winner\" is not in the A/B tray (${std.text.join(s.slots, ", ")}). Pick one of the loaded slots.") }
+    let losers = [id.clone() for id in s.slots if id != winner]
+    let p = Pick { winner: winner.clone(), category: edit(d, a, s, winner)?.category.clone(), reason: (a.value("--reason") ?? "").trim().clone(), context: (a.value("--context") ?? "").trim().clone(), ban_losers: a.has("--ban-losers"), clear: a.has("--clear") }
+    if js.text.length(p.reason) > 200 || js.text.length(p.context) > 160 { fail refuse("--reason takes at most 200 characters, --context 160") }
+    let at = now()
+    let after = d.kit.change() { mut state => state.pick(p, at); true }?
+    if a.has("--json") { return printed(after) }
+    let elo = if after.items.lookup(winner) is .Some(x) { x.elo } else { FIRST_ELO }
+    one_line("Picked $winner -> core (${p.category}, elo ${whole(elo)})${if losers.is_empty() { "" } else { "; losers: ${std.text.join(losers, ", ")}${if p.ban_losers { " [banned]" } else { "" }}" }}")
+}
+
+priv fn decisions(d: Desk, a: Asked) -> str needs { std.sys.Fs } fails { args.Halt, Broken } {
+    a.no_words()?
+    let rows = last_of(d.kit.read()?.decisions, a.count("--limit", 20, MOST_DECISIONS)?)
+    rows.reverse()
+    if a.has("--json") { return printed(object([("decisions", js.json.of(rows))])) }
+    if rows.is_empty() { return one_line("No taste decisions recorded yet.") }
+    let out = ""
+    for x in rows {
+        out.push("[${x.category}] winner=${x.winner}")
+        if !x.rejected.is_empty() { out.push(" vs ${std.text.join(x.rejected, ",")}") }
+        if !x.reason.is_empty() { out.push(" — ${x.reason}") }
+        if !x.context.is_empty() { out.push(" [context: ${x.context}]") }
+        out.push("\n")
+    }
+    out
+}
+
+priv fn similar(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt, Broken } {
+    let target = a.ids(1)?[0].clone()
+    let limit = a.count("--limit", 12, 40)?
+    let category = a.one_of("--category", category_ids())?
+    let stages = a.has("--stage")
+    if category.is_some() && !stages { fail refuse("--category on similar requires --stage") }
+    let s = d.kit.read()?
+    let banned: Set<str> = Set.new()
+    for x in s.items.values() { if x.status == "ban" { banned.insert(x.id.clone()) } }
+    let all = d.shelf(true)?
+    let r = all.near(target, banned, limit)
+    if stages && !r.hits.is_empty() {
+        let own = if s.items.lookup(target) is .Some(x) { x.category.clone() } else { all.category(target) ?? "foley-core" }
+        let edits: Vec<Edit> = []
+        for h in r.hits {
+            let found = if category is .Some(asked) { asked.clone() } else if h.kit_category is .Some(kit) { kit.clone() } else { own.clone() }
+            edits.push(Edit { id: h.name.clone(), category: found, status: .Some("inbox"), note: .Some(js.text.take("similar to $target (${r.mode} ${js.number(h.score)})", 240)), by: .Some("ai") })
+        }
+        let _ = d.kit.put_all(edits, true)?
+    }
+    if a.has("--json") { return printed(r) }
+    if r.hits.is_empty() { return one_line("No similar sounds found for \"$target\".") }
+    let out = "Similar to $target (${r.mode} search, ${r.hits.len()} hits${if stages { ", staged new hits to inbox" } else { "" }}):\n"
+    for h in r.hits { out.push("  ${js.fixed(h.score, 3)}  ${h.name}  (${h.kit_category ?? h.category} · ${js.fixed(h.seconds, 2)}s · ${h.title})\n") }
+    out
+}
+
+priv fn seeded(d: Desk, a: Asked) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt, Broken } {
+    a.no_words()?
+    let each = a.count("--per-category", 8, 30)?
+    let catalogue = entries.read_object(d.place, js.path.resolve(d.place.root, "scripts/sfx-catalogue.json")) catch { entries.Broken { why } => fail Broken { why: why.clone() } }
+    let picked = seeds(d.shelf(false)?, heard(catalogue), d.kit.read()?.items, each)
+    let shares = std.text.join(["$category:${[x.id.clone() for x in picked if x.category == category].len()}" for category in category_ids()], ", ")
+    if a.has("--dry-run") {
+        if a.has("--json") { return printed(object([("dryRun", js.json.of(true)), ("count", js.json.of(picked.len())), ("items", js.json.of(picked))])) }
+        return one_line("Dry run: would stage ${picked.len()} sounds into inbox ($shares)")
+    }
+    let r = d.kit.put_all([Edit { id: x.id.clone(), category: x.category.clone(), status: .Some("inbox"), tags: .Some(x.tags.clone()), note: .Some(x.note.clone()), by: .Some("ai") } for x in picked], true)?
+    if a.has("--json") { return printed(r) }
+    one_line(if picked.is_empty() { "No new starter candidates to stage." } else { "Seeded inbox: added ${r.added} candidates ($shares)" })
+}
+
+/// What one command prints.
+pub fn answer(d: Desk, argv: Vec<str>) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let a = asked(argv)?
+    try {
+        match a.command {
+            "stats" => stats(d, a)?
+            "list" => listed(d, a)?
+            "recommend" => recommended(d, a)?
+            "add" | "keep" => added(d, a)?
+            "set" | "tag" | "rename" => changed(d, a)?
+            "tags" => tagged(d, a)?
+            "views list" => views(d, a)?
+            "views save" => view_saved(d, a)?
+            "views delete" => view_deleted(d, a)?
+            "remove" => removed(d, a)?
+            "ab show" => tray_shown(d, a)?
+            "ab set" | "ab clear" => tray_set(d, a)?
+            "ab pick" => picked(d, a)?
+            "decisions" => decisions(d, a)?
+            "similar" => similar(d, a)?
+            _ => seeded(d, a)?
+        }
+    } catch {
+        args.Halt { code, out, err } => fail args.Halt { code, out: out.clone(), err: err.clone() },
+        Broken { why } => fail broken(Broken { why: why.clone() }),
+    }
+}
+
+priv fn desk() -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = try { repo.root()? } catch { repo.Missing { tried } => fail refuse(repo.Missing { tried: tried.clone() }.text()) }
+    let here = std.sys.Fs.resolve(".") catch { std.sys.IoError { path, .. } => fail args.Halt { code: 1, err: "cannot read the folder $path\n" } }
+    let v = vault.open_in(root, here) catch { vault.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
+    let place = entries.Place { root: js.path.resolve(root, ""), local: v.local.clone(), film: here }
+    Desk { kit: Kit { file: entries.kit_file(place) }, place, index: js.path.resolve(root, v.setting("MC_SEMANTIC_DB") ?? ".studio/asset-search.sqlite") }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let said = provide { std.tasks.PoolTasks } { answer(desk()?, std.os.args())? }
+            std.sys.Stdio.write_out(said)?
+            0
+        } catch {
+            args.Halt { code, out, err } => args.halted(code, out, err),
+            std.sys.IoError { kind, path } => args.io_failed(kind, path),
+        }
+    }
+}

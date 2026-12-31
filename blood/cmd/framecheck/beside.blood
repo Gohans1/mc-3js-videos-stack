@@ -1,0 +1,54 @@
+/// Our sudden pictures against the reference's at the same second.
+namespace framecheck
+
+/// How many of our pictures the reference may lie off.
+const OFF: u64 = 3
+
+/// What the reference does where our picture jumps.
+priv struct Beside {
+    said: str
+    /// Only ours does it: the first to look at.
+    is_ours: bool = false
+    numbers: Option<Numbers> = .None
+}
+
+@derive(Copy)
+priv struct Numbers { peak: f64, own: f64, over: f64 }
+
+priv fn percent(x: f64) -> str { "${js.fixed(x * 100.0, 1)}%" }
+
+/// The sudden faults among `all`: the ones a reference can explain.
+priv fn sudden(all: Vec<Fault>) -> Vec<u64> { [i for i in 0..all.len() if all[i].kind == .Jump || all[i].kind == .Flash] }
+
+/// Ours at picture `x.at` against the reference, whose picture `k` is shown then; `theirs` is how much each of its
+/// pictures changes, and `steps` says that ours jumps again within three pictures.
+priv fn weighed(x: Fault, ours: Vec<f64>, theirs: Vec<f64>, k: i64, steps: bool) -> Beside {
+    let n = theirs.len().to_i64()
+    let (a, b) = (std.num.clamp(k - 3, 1, n), std.num.clamp(k + 4, 1, n))
+    if n < 2 || a >= b { return Beside { said: "the reference ends before here" } }
+    let peak = most(theirs.view_of()[a.to_u64()..b.to_u64()])
+    let around = theirs.slice(std.num.clamp(k - 12, 1, n).to_u64(), a.to_u64())
+    around.append_move(theirs.slice(b.to_u64(), std.num.clamp(k + 13, 1, n).to_u64()))
+    let usual = std.num.max(middle(around), 0.002)
+    let i = x.at.to_i64()
+    let after: i64 = if x.kind == .Flash { 2 } else { 1 }
+    let own = if x.kind == .Flash { std.num.max(ours[x.at], ours.get_cloned(x.at + 1) ?? 0.0) } else { ours[x.at] }
+    let numbers = Option.Some(Numbers { peak, own, over: peak / usual })
+    if steps {
+        let (still, moving): (f64, f64) = (0.0, 0.0)
+        for d in [-3i64, -2, -1, after, after + 1, after + 2] {
+            if i + d < 1 || k + d < 1 || i + d >= ours.len().to_i64() || k + d >= n { continue }
+            let (o, r) = (ours[(i + d).to_u64()], theirs[(k + d).to_u64()])
+            if o < JUMP_MIN / 2.0 && r >= 2.5 * JUMP_MIN && r > moving {
+                still = o
+                moving = r
+            }
+        }
+        if moving > 0.0 { return Beside { said: "OURS STEPS: ours stops dead (${percent(still)} a frame) beside it while the reference moves ${percent(moving)}: a stutter", is_ours: true, numbers } }
+    }
+    let both = "(${percent(peak)} a frame, ours ${percent(own)})"
+    if peak > JUMP_MIN && peak > 3.0 * usual { return Beside { said: "ref jumps too (${percent(peak)}, x${js.fixed(peak / usual, 1)} its median)", numbers } }
+    if peak >= 5.0 * JUMP_MIN { return Beside { said: "the reference moves fast here too $both", numbers } }
+    if peak >= 0.5 * own { return Beside { said: "the reference moves about as much here $both", numbers } }
+    Beside { said: "OURS ONLY: ours changes ${percent(own)}, the reference ${percent(peak)} a frame", is_ours: true, numbers }
+}
