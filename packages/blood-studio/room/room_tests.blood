@@ -359,7 +359,7 @@ test "the first option is kept with one press where the film holds it, and an em
     let _ = r.hear(.Pressed { id: "picks/c3", key: "Enter" })
     assert r.book.notes[0].state == .Choosing
     let _ = r.hear(.Wrote { id: "picks/c3", text: "darker" })
-    assert r.answer(looked(r)) == .Some(Answer { picked: [1], keeps: false })
+    assert r.answer(looked(r)) == .Some(Answer { picked: [1], ends: false })
     let _ = r.hear(.Wrote { id: "picks/c3", text: "" })
     r.act(.Close)
     r.act(.SendPicks { id: "c3" })

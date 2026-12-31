@@ -104,11 +104,12 @@ pub fn scrollbar(mut v: ui.View<app.Msg>, look: app.Palette, grid: app.Grid) {
     v.row("bar place", ui.Box { w: .Fill, h: .Fill, justify: .End }, |mut v| {
         v.col("bar", ui.Box { w: .Fixed(app.SCROLLBAR_W), h: .Fill, pad: ui.Insets.xy(4.0, 0.0) }, |mut v| {
             v.describe(0u8, "Scroll bar")
+            // Before its children, or the grip would be what is dragged and has no name.
+            v.on_drag(|ev| .Some(.ScrollTo((ev.y - ev.rect.y) / std.num.max(ev.rect.h, 1.0))))
             let grip = std.num.max(grid.view_h * grid.view_h / (grid.view_h + grid.max_scroll), 32.0)
             v.spacer("above", .Fill, .Fixed((grid.view_h - grip) * grid.scroll / grid.max_scroll))
             v.rect("grip", ui.Box { w: .Fill, h: .Fixed(grip), style: look.grip })
         })
-        v.on_drag(|ev| .Some(.ScrollTo((ev.y - ev.rect.y) / std.num.max(ev.rect.h, 1.0))))
     })
 }
 

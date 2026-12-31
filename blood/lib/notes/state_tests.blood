@@ -69,7 +69,7 @@ test "a reference cue is never repaired" {
 
 test "what the creator likes and a rule hold no work until they are notes to fix again" {
     for name in ["keep", "rule"] {
-        let n = after(after(after(door(), "{\"wantsOptions\":2}", "t0"), "{\"claim\":true}", CLAIMED), "{\"purpose\":\"$name\"}", "t1")
+        let n = after(after(after(js.json.set(door(), "shot", js.json.of(1u64)), "{\"wantsOptions\":2}", "t0"), "{\"claim\":true}", CLAIMED), "{\"purpose\":\"$name\"}", "t1")
         assert kind_of(n).name() == name && state_of(n) == .Open && wanted(n).is_none() && !js.json.has(n, "claimedAt")
         for step in ["{\"claim\":true}", "{\"fix\":{}}", "{\"done\":true}", "{\"wantsOptions\":2}", OPTIONS] { assert why(n, step, "t2").contains("nothing to fix") }
         assert js.json.text(after(n, "{\"text\":\"louder\"}", "t2"), "purpose") == name
@@ -183,7 +183,7 @@ test "a note that is done stays as it is while a new one keeps how the fix shows
     let done = fixed(row, "{\"fix\":{\"what\":\"lamp down\",\"after\":\"notes/img/a_fix0.webp\",\"t\":5}}", "t1")
     assert kept_from(done, "t2") is .None
     let (source, kept) = parted(after(done, "{\"keep\":{\"id\":\"k\",\"text\":\" the dark \"}}", "t2"))
-    assert js.stringify(source, 0) == js.stringify(done, 0)
+    assert js.stringify(source, 0)? == js.stringify(done, 0)?
     let .Some(n) = Note.read(kept) else { assert false; return }
     assert n.id == "k" && n.kind == .Keep && n.state == .Open && n.text == "the dark" && n.t == 5.0 && n.shot == .Some(2) && n.range is .None
     assert n.frame == "notes/img/a_fix0.webp" && n.from == .Some(From { note: "a", fix: "t1" })

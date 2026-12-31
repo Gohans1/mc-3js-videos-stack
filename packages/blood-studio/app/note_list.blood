@@ -198,10 +198,10 @@ pub fn note_list(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: 
                 v.row("bar place", ui.Box { w: .Fill, h: .Fill, justify: .End }, |mut v| {
                     v.col("bar", ui.Box { w: .Fixed(LIST_PAD), h: .Fill, pad: ui.Insets.xy(2.0, 0.0) }, |mut v| {
                         v.describe(0u8, "Scroll the notes")
+                        v.on_drag(|ev| .Some(.ScrollNotesTo((ev.y - ev.rect.y) / std.num.max(ev.rect.h, 1.0) * (all - view_h))))
                         v.spacer("above", .Fill, .Fixed((view_h - grip) * s.films.scroll / (all - view_h)))
                         v.rect("grip", ui.Box { w: .Fill, h: .Fixed(grip), style: look.grip })
                     })
-                    v.on_drag(|ev| .Some(.ScrollNotesTo((ev.y - ev.rect.y) / std.num.max(ev.rect.h, 1.0) * (all - view_h))))
                 })
             }
         })
