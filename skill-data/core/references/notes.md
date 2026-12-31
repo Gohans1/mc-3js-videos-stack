@@ -51,11 +51,21 @@ A note tagged `[wants 5 options to choose from]` (or `[wants options …]`: as m
 
 Sending again before they choose replaces what they see. Every round stays on the note.
 
+## What they like, and the rules
+
+Besides notes to fix there are two that stay: `keep`, a moment the creator likes as it is, and `rule`, what holds in the whole film. Nothing is claimed or done on them. `bun run note claim` tells what bears on the note you take: liked moments within 3 s with their picture, those within 6 s by number and distance, nearest first, and every rule. Read the ones a little further away when your change could reach them. Weigh them as a person would: a newer note that asks for something else wins, and say so when you change a liked moment.
+
+Working on the film without a note, read them first: `bun run notes --purpose keep` and `bun run notes --purpose rule`. `--state` leaves them out.
+
+A keep can come out of a note to fix: they keep a done note, or choose an option to keep, which takes effect when you hand in the fix. It is a note of its own that names the one it came from (`kept from`); `bun run notes ID` of that one tells what was done. Claiming that one again always tells you of its keep.
+
+Both are the creator's. Write, change or delete them only when they ask you to: `bun run note keep`, `rule`, `edit` and `delete` (`bun run note --help`). A rule has words only.
+
 ## Where the creator writes
 
 `bun run studio:lite --detach` opens Blood Studio, one server for every film, on the computer and through Tailscale on the phone. It prints the links of this film; its list of films has both links for each, films that wait for the creator first. Give the creator the link of the film you work on.
 
-There they tap the picture or press Note, write, draw and add pictures. The Options button, or `/` in the words (`/10` for ten), asks for options. Choosing shows the options beside the film before, as a grid and one at a time; Keep 1 takes the one that is in the film already, or they pick one or more, may add words, or ask for others.
+There they tap the picture or press Note, write, draw and add pictures. The Options button, or `/` in the words (`/10` for ten), asks for options. Fix, Keep and Rule over the words say what the note is for; Keep needs no words, and Rule has words only. A done card has Keep too. Choosing shows the options beside the film before, as a grid and one at a time; Use 1 takes the one that is in the film already, or they pick one or more, may add words, choose to keep the outcome, or ask for others.
 
 In the full Studio, click the video in Compare to pin feedback at that frame. Its form also has topics, a rating (1–10), a reference direction (More like ref or Less like ref) and Key action; a note can contain text, selected fields, or both. Use Key action to mark the moment the voice script should emphasize and name the action when it needs context. It shows that a note has options, and they are chosen in Blood Studio.
 

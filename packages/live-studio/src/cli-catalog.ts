@@ -2159,7 +2159,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--purpose",
         label: "Purpose",
         type: "enum",
-        options: ["feedback", "reference"],
+        options: ["feedback", "reference", "keep", "rule"],
         tier: "common",
       },
       {
@@ -2573,6 +2573,62 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             type: "string",
             required: true,
             placeholder: "Kept framing rule in lessons/cam.md",
+          },
+        ],
+      },
+      {
+        id: "keep",
+        label: "keep",
+        summary: "Keep what a done note became, or a moment of the film (only when the creator asks).",
+        args: [
+          {
+            key: "id",
+            label: "Note ID / #N",
+            type: "choice",
+            choiceSource: "notes",
+          },
+          {
+            key: "text",
+            label: "What They Like",
+            type: "string",
+          },
+        ],
+        flags: [
+          {
+            key: "--t",
+            flag: "--t",
+            label: "Timestamp",
+            type: "string",
+            tier: "common",
+            placeholder: "12.5",
+            hint: "Second or mm:ss of a moment that has no note, in place of the note ID.",
+          },
+        ],
+      },
+      {
+        id: "rule",
+        label: "rule",
+        summary: "Write a rule for the whole film (only when the creator asks).",
+        args: [
+          {
+            key: "text",
+            label: "What Must Hold",
+            type: "string",
+            required: true,
+          },
+        ],
+      },
+      {
+        id: "delete",
+        label: "delete",
+        summary: "Delete a keep or a rule (only when the creator asks).",
+        args: [
+          {
+            key: "id",
+            label: "Note ID / #N",
+            type: "choice",
+            required: true,
+            choiceSource: "notes",
           },
         ],
       },
