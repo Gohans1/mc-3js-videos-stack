@@ -86,7 +86,7 @@ priv fn row(id: str, more: str) -> std.json.Value { std.json.Value.parse("{\"id\
 priv fn liked_at(id: str, t: str) -> std.json.Value { row(id, ",\"purpose\":\"keep\",\"t\":$t") }
 
 test "what is liked is told close by, counted a little further away and left out beyond that, the nearest first" {
-    let all = [Listed { row: r, n: .None } for r in [liked_at("close", "12.5"), liked_at("far", "17"), liked_at("later", "15.5"), liked_at("sooner", "6"), liked_at("closest", "9"), row("rule", ",\"purpose\":\"rule\",\"t\":0"), row("other", ",\"t\":10")]]
+    let all = [Listed { row: r.clone(), n: .None } for r in [liked_at("close", "12.5"), liked_at("far", "17"), liked_at("later", "15.5"), liked_at("sooner", "6"), liked_at("closest", "9"), row("rule", ",\"purpose\":\"rule\",\"t\":0"), row("other", ",\"t\":10")]]
     let said = reminders("C:/film", all, [row("a", ",\"t\":10")])
     assert (said.find("words of closest") ?? 999) < (said.find("words of close\"") ?? 0)
     assert said.contains("2 more liked moments a little further away may matter: sooner (4.0 s), later (5.5 s).") && said.contains("words of rule")
@@ -99,8 +99,8 @@ test "what is liked is told close by, counted a little further away and left out
 test "the note a liked moment came out of always hears of it" {
     let source = std.json.Value.parse("{\"id\":\"src\",\"time\":\"0:01\",\"shot\":1,\"t\":1,\"text\":\"darker\",\"state\":\"open\",\"fixes\":[{\"what\":\"\",\"at\":\"t1\"}]}")?
     let kept = std.json.Value.parse("{\"id\":\"kept\",\"time\":\"0:40\",\"shot\":9,\"t\":40,\"text\":\"the dark\",\"purpose\":\"keep\",\"from\":{\"note\":\"src\",\"fix\":\"t1\"}}")?
-    let all: Vec<Listed> = [Listed { row: source, n: .Some(1) }, Listed { row: kept, n: .Some(2) }]
-    assert reminders("C:/film", all, [source]).contains("#2 at 0:40, kept from this very note: \"the dark\"")
-    let near = js.json.set(js.json.set(source, "id", .Str("b")), "t", js.json.of(39.0))
+    let all: Vec<Listed> = [Listed { row: source.clone(), n: .Some(1) }, Listed { row: kept, n: .Some(2) }]
+    assert reminders("C:/film", all, [source.clone()]).contains("#2 at 0:40, kept from this very note: \"the dark\"")
+    let near = js.json.set(js.json.set(source, "id", .Str("b")), "t", js.json.of(39.0f64))
     assert reminders("C:/film", all, [near]).contains("1.0 s away, kept from note #1, which was worked on again since")
 }

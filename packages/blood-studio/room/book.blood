@@ -52,11 +52,12 @@ priv fn Book.after(mut b: room.Book, mut rows: Vec<std.json.Value>, parcel: room
     let .Some(i) = at else { return }
     if has_taken(rows[i], parcel.id) { return }
     let .Ok(next) = (try notes.change(rows[i], what, parcel.at)) else { return }
-    rows[i] = next
-    if notes.kept_from(next, parcel.at) is .Some(pair) {
-        rows[i] = pair.0
-        if place_of(rows, id_of(pair.1)).is_none() { rows.push(pair.1) }
+    let .Some((source, kept)) = notes.kept_from(next, parcel.at) else {
+        rows[i] = next
+        return
     }
+    rows[i] = source
+    if place_of(rows, id_of(kept)).is_none() { rows.push(kept) }
 }
 
 /// Puts the notes together again after anything changed.
