@@ -39,7 +39,7 @@ pub fn put(to: str, bytes: [u8]) needs { std.sys.Clock, std.sys.Fs, std.sys.Proc
 pub fn replace(from: str, to: str) needs { std.sys.Clock, std.sys.Fs } fails { Fault } {
     try { files.rename(from, to)? } catch {
         std.sys.IoError { kind, .. } => {
-            if files.is_busy(kind) { fail Fault { why: "could not replace locked file $to (held open by studio:lite, browser, or media player): ${kind.message()}" } }
+            if files.is_busy(kind) { fail Fault { why: "could not replace locked file $to (held open by studio, browser, or media player): ${kind.message()}" } }
             fail disk(kind, to)
         },
     }

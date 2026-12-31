@@ -1,7 +1,7 @@
-/// `mc studio:lite`: opens Blood Studio on a film, for the person at this computer and on their phone.
+/// `mc studio`: opens Blood Studio on a film, for the person at this computer and on their phone.
 Package {
-    name: "studio_lite"
-    entry: "studio_lite.main"
+    name: "open_studio"
+    entry: "open_studio.main"
     deps: [
         Dep { name: "args", source: .Path { path: "../../lib/args" } },
         Dep { name: "files", source: .Path { path: "../../lib/files" } },

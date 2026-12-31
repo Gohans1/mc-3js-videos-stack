@@ -22,7 +22,7 @@ priv fn help(worlds: Vec<str>) -> str {
     The film name must also be unused by any existing workspace package.
     Rejects ports already assigned to another film; an unrelated running service can still occupy the port.
     If a step fails, the film is kept and the error prints the recovery command. Rerunning new-film never overwrites it.
-    next: cd films/<name>, read src/world.ts, run bun run check, then bun run studio:lite --detach. Data rules: bun run skills get core --ref contract.
+    next: cd films/<name>, read src/world.ts, run bun run check, then bun run studio --detach. Data rules: bun run skills get core --ref contract.
     """
 }
 
@@ -98,7 +98,7 @@ priv fn answer(root: str, argv: Vec<str>) -> str
     let home = js.path.resolve(root, "films/${ask.name}")
     let again = "next: bun packages/live-studio/init.mjs films/${ask.name}"
     if is_there(home) {
-        fail stop(1, "films/${ask.name} exists already; it was not changed. Use another name. To finish an interrupted creation:\n$again, then cd films/${ask.name} and bun run studio:lite --detach")
+        fail stop(1, "films/${ask.name} exists already; it was not changed. Use another name. To finish an interrupted creation:\n$again, then cd films/${ask.name} and bun run studio --detach")
     }
     let films = films_of(root)
     let port = free_port(root, films, ask)?
@@ -142,7 +142,7 @@ priv fn farewell(ask: Ask, port: u64) -> str {
     } else {
         "run bun run skills get core --ref film (what the repo already does for you: camera bake, acting, checks), read src/world.ts (HDRI + GLB loading), then bun run real-asset --help to fetch models, HDRIs and textures"
     }
-    "\nfilms/${ask.name} created from $TEMPLATE$place, dependencies installed (studio port $port$shape).\nnext: cd films/${ask.name}, $guide, run bun run check, then bun run studio:lite --detach (check with --status, stop with --stop)\n"
+    "\nfilms/${ask.name} created from $TEMPLATE$place, dependencies installed (studio port $port$shape).\nnext: cd films/${ask.name}, $guide, run bun run check, then bun run studio --detach (check with --status, stop with --stop)\n"
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {

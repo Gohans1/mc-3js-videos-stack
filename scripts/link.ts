@@ -12,7 +12,7 @@ A new film from bun run new-film is prepared already; run this after updating va
 Does not install dependencies or download assets. Missing light assets: bun run setup:vault; new machine: bun run setup.
 Skips real-film films (they hold their own assets). Protects existing custom files. Assets and code must use real directories; only Bun-managed node_modules links are allowed.
 Windows worktree cleanup requires Git for Windows 2.54 or newer; detach links before removing a worktree.
-next: cd films/<name> and run bun run check, then bun run studio:lite --detach.`;
+next: cd films/<name> and run bun run check, then bun run studio --detach.`;
 const args = cliArgs(HELP, []);
 const there = (existsSync(join(ROOT, "films")) ? readdirSync(join(ROOT, "films")) : []).filter(
   (f) => existsSync(join(ROOT, "films", f, "package.json")),
@@ -58,6 +58,6 @@ for (const film of vaultFilms) {
 }
 console.log(
   vaultFilms.length
-    ? `Prepared ${vaultFilms.length} film(s).\nnext: cd films/${vaultFilms[0]} and run bun run check, then bun run studio:lite --detach`
+    ? `Prepared ${vaultFilms.length} film(s).\nnext: cd films/${vaultFilms[0]} and run bun run check, then bun run studio --detach`
     : "Vault connected; no films yet.\nnext: bun run new-film <name>",
 );

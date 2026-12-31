@@ -36,7 +36,7 @@ pub fn tailnet_task(
     stopping: std.sync.Shared<std.sync.Atomic<u64>>,
 ) needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } {
     if ask_tailnet_name(stopping) is .Some(name) {
-        std.sys.Stdio.eprintln("this computer is $name in Tailscale: `bun run studio:lite` opens the address for the phone")
+        std.sys.Stdio.eprintln("this computer is $name in Tailscale: `bun run studio` opens the address for the phone")
         std.sync.Shared.with_mutex(app_state, { mut app => app.gate.tailnet_name = name.clone() })
     }
 }

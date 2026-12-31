@@ -202,7 +202,7 @@ Nothing is written outside the film. Options come after the target:
                              An encode error names the failing chunk and frame range. Keep the same render flags when retrying.
   --span 40,44               clip or final: just those heard seconds, to renders/span_40-44.mp4 (seconds, not a 30 s chunk:
                              try a move, a transition or a shader fast); the chunks and draft_video.mp4 are left as they are.
-  --patch                    clip --span: put the redrawn stretch into renders/draft_video.mp4 (what studio:lite plays after
+  --patch                    clip --span: put the redrawn stretch into renders/draft_video.mp4 (what studio plays after
                              bun run mix), widened to the draft's keyframes (every 2 s). The film's length must not have
                              changed. The chunks stay as they are: the draft records what each stretch of it shows and
                              names the chunks it holds an older picture of. A later --chunks run that does not redraw the
@@ -3535,7 +3535,7 @@ if (!failed && chunks) {
         ? `ERROR join failed${joinErr}`
         : final
           ? `joined renders/${JOINED} (${shot}, ${subFrames})\nnext: ${notReady ? `${notReady} redraws what the warnings above name; renders/${JOINED} is not ready to upload until then` : `bun run mix renders/${JOINED} (the soundtrack on it: renders/final.mp4, the file to upload), then bun run framecheck renders/${JOINED}`}`
-          : `joined renders/${JOINED}, picture only${existsSync(join(RENDERS, "draft.mp4")) ? ": renders/draft.mp4 keeps the old picture with its sound until bun run mix renders/" + JOINED : ""}\nnext: ${notReady ? `${notReady} redraws what the warnings above name, then ` : ""}bun run mix renders/${JOINED} (builds renders/draft.mp4 for studio:lite), then bun run framecheck (black, flashes, jumps, shimmer, freezes); frames to look at: bun run sheet renders/${JOINED} overview`,
+          : `joined renders/${JOINED}, picture only${existsSync(join(RENDERS, "draft.mp4")) ? ": renders/draft.mp4 keeps the old picture with its sound until bun run mix renders/" + JOINED : ""}\nnext: ${notReady ? `${notReady} redraws what the warnings above name, then ` : ""}bun run mix renders/${JOINED} (builds renders/draft.mp4 for studio), then bun run framecheck (black, flashes, jumps, shimmer, freezes); frames to look at: bun run sheet renders/${JOINED} overview`,
     );
   }
 }

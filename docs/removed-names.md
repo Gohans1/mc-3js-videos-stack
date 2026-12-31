@@ -7,7 +7,7 @@ Files outside the page that a film's `package.json` or a script could name befor
 | Gone | Now | Who named it |
 | --- | --- | --- |
 | `packages/live-studio/skills.mjs` | `dist/bin/mc.exe skills` | the `skills` script of every film made before the move to Blood: `bun ../../packages/live-studio/skills.mjs`. Opening, playing and rendering do not use it, but `bun run skills` in such a film fails until its line is `../../dist/bin/mc.exe skills` |
-| `packages/live-studio/src/lite.mjs` | `dist/bin/mc.exe studio:lite` | imported as `live-studio/src/lite.mjs`; the `studio:lite` script of films made before the move to Blood. It opens Blood Studio on the film, one for all films, on port 8787 instead of one port for each film |
+| `packages/live-studio/src/lite.mjs` | `dist/bin/mc.exe studio` | imported as `live-studio/src/lite.mjs`; the `studio:lite` script of films made before the move to Blood. It opens Blood Studio on the film, one for all films, on port 8787 instead of one port for each film |
 | `scripts/ci.mjs` | `dist/bin/mc.exe ci` | only the root `package.json` |
 | `packages/real-actor/scripts/render-preview-dance.ts` | `dist/bin/mc.exe dance:render` | a script of the film `fortnite-dances-preview` |
 | `packages/real-actor/scripts/save-preview-catalog.ts` | `dist/bin/mc.exe dance:save` | a script of the film `fortnite-dances-preview` |

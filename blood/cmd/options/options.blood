@@ -97,7 +97,7 @@ priv fn with_pictures(dir: str, list: Vec<std.json.Value>, text: str, against: V
 /// Where the creator opens the options, on the phone when there is an address for it.
 priv fn link(dir: str, id: str) -> str needs { std.sys.Fs, std.sys.Process } {
     let root = (try repo.root()).ok() ?? ""
-    let page = protocol.film_page(films.film_at(root, dir) ?? return "bun run studio:lite --detach prints it")
+    let page = protocol.film_page(films.film_at(root, dir) ?? return "bun run studio --detach prints it")
     let base = ((try tailnet.links(protocol.PORT)).ok() ?? []).get_cloned(0) ?? "http://127.0.0.1:${protocol.PORT}"
     "$base$page/choose/$id"
 }
@@ -124,7 +124,7 @@ priv fn run(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.F
         let id = films.note_id(dir, key)? ?? fail stop("no such note: $key (the ids and numbers: bun run notes)")
         let list = read_list(files.read(path)?)?
         films.change(dir, id, with_pictures(dir, list, (given.value("--text") ?? "").trim(), against(dir, given.value("--against") ?? "")?)?, "")?
-        "$key: sent ${list.len()} ${if list.len() == 1 { "option" } else { "options" }}, waits for the creator\ncreator's link: ${link(dir, id)}   (does not open? bun run studio:lite --detach)\nnext: bun run notes --wait 60 in the background ends when they chose\n"
+        "$key: sent ${list.len()} ${if list.len() == 1 { "option" } else { "options" }}, waits for the creator\ncreator's link: ${link(dir, id)}   (does not open? bun run studio --detach)\nnext: bun run notes --wait 60 in the background ends when they chose\n"
     } catch {
         films.Trouble.Refused { why } => fail stop(why),
         films.Trouble.Disk { why } => fail stop(why),

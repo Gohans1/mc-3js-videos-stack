@@ -114,8 +114,8 @@ priv fn film_items(v: vault.Vault, chrome_exe: Option<str>) -> Vec<Item> needs {
             ..wish("mc-sound", "Minecraft sounds (vault/mc-sound)", has_game_sound, "vault/mc-sound/SOURCES.json ${if has_game_sound { "ready" } else { "missing" }}", .Some(js.path.join(v.local, "mc-sound")))
         }
         Item {
-            action: unless(tail.is_some(), "Install Tailscale (https://tailscale.com/download) and sign in for studio:lite tailnet URLs")
-            ..wish("tailscale", "Tailscale (studio:lite remote preview)", tail.is_some(), if tail is .Some(path) { "tailscale installed ($path)" } else { "tailscale not found" }, tail)
+            action: unless(tail.is_some(), "Install Tailscale (https://tailscale.com/download) and sign in for studio tailnet URLs")
+            ..wish("tailscale", "Tailscale (studio remote preview)", tail.is_some(), if tail is .Some(path) { "tailscale installed ($path)" } else { "tailscale not found" }, tail)
         }
     ]
 }

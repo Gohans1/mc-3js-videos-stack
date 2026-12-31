@@ -1,14 +1,14 @@
 /// One Blood Studio serves every film of this computer. The command finds or starts it, and says where a film opens.
-namespace studio_lite
+namespace open_studio
 
 const HELP: str = """
     Watch what a film rendered and write notes on it, on this computer and on the phone: Blood Studio, open on the film.
     One Blood Studio serves every film, so a second film needs no second one; without a film the list of films opens.
-      bun run studio:lite [port]            start it and stay until Ctrl+C (port 8787)
-      bun run studio:lite [port] --detach   start it in the background, print the addresses, pid and log (already running: the same, exit 0)
-      bun run studio:lite [port] --status   whether it runs, and where this film opens; exit 1 when it does not
-      bun run studio:lite [port] --stop     stop it, for every film
-      bun run studio:lite [port] --lan      reachable for every device in this network too, without a password (with --detach or alone)
+      bun run studio [port]            start it and stay until Ctrl+C (port 8787)
+      bun run studio [port] --detach   start it in the background, print the addresses, pid and log (already running: the same, exit 0)
+      bun run studio [port] --status   whether it runs, and where this film opens; exit 1 when it does not
+      bun run studio [port] --stop     stop it, for every film
+      bun run studio [port] --lan      reachable for every device in this network too, without a password (with --detach or alone)
     It never draws missing pictures of the catalog by itself, which takes the graphics card for hours:
     bun packages/blood-studio/tools/pictures/run.ts --detach does.
     Runs in a film or anywhere with --film <name|path>. A film outside this repository's films/ is added to the list.
@@ -43,7 +43,7 @@ priv fn read_asked(argv: Vec<str>, here: str) -> Asked needs { std.sys.Env, std.
     if modes.len() > 1 { fail args.wrong("choose only one of ${std.text.join(modes, ", ")}") }
     let mode: Mode = if given.has("--detach") { .Detach } else if given.has("--status") { .Status } else if given.has("--stop") { .Stop } else { .Stay }
     let lan = given.has("--lan")
-    if lan && (mode == .Status || mode == .Stop) { fail args.wrong("--lan only applies when starting studio:lite") }
+    if lan && (mode == .Status || mode == .Stop) { fail args.wrong("--lan only applies when starting studio") }
     let port = protocol.PORT
     if given.words.get_view(0) is .Some(word) {
         port = std.num.parse_u64(word) ?? 0
@@ -91,7 +91,7 @@ priv fn network_addresses(ipconfig: str) -> Vec<str> {
 priv fn addresses(t: Tried, server: protocol.Server, how: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let port = t.asked.port
     let page = page(server, t.asked.film)?
-    let lines: Vec<str> = ["studio:lite $how at http://127.0.0.1:$port$page"]
+    let lines: Vec<str> = ["studio $how at http://127.0.0.1:$port$page"]
     match (if t.asked.mode == .Status { try tailnet.links(port) } else { try tailnet.open(port) }) {
         .Ok(links) => {
             for link in links { lines.push("creator's link: $link$page") }
@@ -146,12 +146,12 @@ priv fn detach(t: Tried) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Proce
         .Err(held) => {
             let std.sys.IoDetachError { child, error } = move held
             let _ = child.abort()
-            fail stop("Windows does not let studio:lite go on without this command: ${error.kind.message()}")
+            fail stop("Windows does not let studio go on without this command: ${error.kind.message()}")
         }
     }
     if server is .Some(server) { return addresses(t, server, "live")? }
     std.sys.Process.kill(pid, 9) ?? ()
-    fail stop("studio:lite did not start:\n${log_tail(t.log)}")
+    fail stop("studio did not start:\n${log_tail(t.log)}")
 }
 
 /// Runs the server on this console and says, once it answers, where to open it.
@@ -174,10 +174,10 @@ priv fn end(t: Tried, server: protocol.Server) -> str needs { std.sys.Clock, std
     std.sys.Process.kill(server.pid, 9) ?? ()
     let until = std.sys.Clock.now().to_i64() + STOP_NS
     while proc.alive(server.pid) {
-        if std.sys.Clock.now().to_i64() > until { fail stop("could not stop studio:lite pid ${server.pid}") }
+        if std.sys.Clock.now().to_i64() > until { fail stop("could not stop studio pid ${server.pid}") }
         std.sys.Clock.sleep(std.time.millis(50))
     }
-    "stopped studio:lite (pid ${server.pid}, port ${t.asked.port})\n"
+    "stopped studio (pid ${server.pid}, port ${t.asked.port})\n"
 }
 
 priv fn is_same(a: str, b: str) -> bool needs { std.sys.Fs } { std.text.lower(files.real_of(a)) == std.text.lower(files.real_of(b)) }
@@ -188,7 +188,7 @@ priv fn run(argv: Vec<str>) -> u8 needs { proc.Kernel, std.sys.Host, std.tasks.T
     let port = asked.port
     let t = Tried { log: "$root/.studio/blood-studio.log", root, asked, stale: std.sys.Env.var("MC_STUDIO_STALE").is_some() }
     let text = match find(port) {
-        .Stranger => fail stop("another program answers on port $port: give another one, bun run studio:lite <port>"),
+        .Stranger => fail stop("another program answers on port $port: give another one, bun run studio <port>"),
         .Ours { server } => match t.asked.mode {
             .Stop => {
                 if !is_same(server.repo, t.root) { fail stop("the Blood Studio on port $port belongs to ${server.repo}: stop it there") }
@@ -196,14 +196,14 @@ priv fn run(argv: Vec<str>) -> u8 needs { proc.Kernel, std.sys.Host, std.tasks.T
             }
             .Status => addresses(t, server, "running")?,
             _ => {
-                if t.asked.lan && !server.lan { fail stop("studio:lite already runs without --lan: stop it first (bun run studio:lite --stop), then start it with --lan") }
+                if t.asked.lan && !server.lan { fail stop("studio already runs without --lan: stop it first (bun run studio --stop), then start it with --lan") }
                 addresses(t, server, "already running")?
             }
         }
         .Nobody => match t.asked.mode {
             .Detach | .Stay if t.stale => fail stop("Blood Studio is not built, or older than its source; run: mc blood studio"),
-            .Stop => "studio:lite is not running\n",
-            .Status => fail args.Halt { code: 1, out: "studio:lite is not running (port $port)\n" },
+            .Stop => "studio is not running\n",
+            .Status => fail args.Halt { code: 1, out: "studio is not running (port $port)\n" },
             .Detach => detach(t)?,
             .Stay => return stay(t)?,
         }

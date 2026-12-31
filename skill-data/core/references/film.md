@@ -4,9 +4,9 @@
 
 Before building, read the script, voice words, reference, brief and notes against each other, and tell the creator where they contradict, one line each with your pick.
 
-On a new machine for photoreal films (`templates/real-film`, no Minecraft vault needed), run `bun run setup` (or `bun run setup:real`, see `--ref setup`). For legacy Minecraft films, run `bun run setup`, then `bun run link` at the root (a missing local vault exits 1 with recovery instructions). On a prepared machine run `bun run new-film my-film`, enter `films/<name>`, then run `bun run check` and `bun run studio:lite --detach` (lightweight desktop/mobile MP4 review + notes, `--status`/`--stop`).
+On a new machine for photoreal films (`templates/real-film`, no Minecraft vault needed), run `bun run setup` (or `bun run setup:real`, see `--ref setup`). For legacy Minecraft films, run `bun run setup`, then `bun run link` at the root (a missing local vault exits 1 with recovery instructions). On a prepared machine run `bun run new-film my-film`, enter `films/<name>`, then run `bun run check` and `bun run studio --detach` (lightweight desktop/mobile MP4 review + notes, `--status`/`--stop`).
 
-Studio detach waits up to 60 seconds for a cold start. If it times out, read the printed log tail and use `bun run studio --status` (or `bun run studio:lite --status`) before retrying. **Windows Job Object warning:** inside harnesses that run commands inside a Job Object (`exebox-*`), a child spawned by `--detach` can be reaped as soon as the command exits (or after long-running session limits); always confirm with `bun run studio:lite --status`, and run Studio as an explicit daemon/background task or separate terminal if the status check shows it exited.
+Studio detach waits up to 60 seconds for a cold start. If it times out, read the printed log tail and use `bun run studio --status` before retrying. **Windows Job Object warning:** inside harnesses that run commands inside a Job Object (`exebox-*`), a child spawned by `--detach` can be reaped as soon as the command exits (or after long-running session limits); always confirm with `bun run studio --status`, and run Studio as an explicit daemon/background task or separate terminal if the status check shows it exited.
 
 new-film copies the template and installs dependencies. The port is optional and defaults above assigned film ports; verify by opening the Studio URL and seeing the scene.
 
@@ -113,7 +113,7 @@ Add `--world airport|grand-buffet|korea-border|office-tower|savanna-highway` whe
 
 ## Recover after failure
 
-If copying succeeded but a later step failed, keep the film, fix the error, then run bun packages/live-studio/init.mjs films/cave-escape and bun run link cave-escape at the root. Enter the film, run bun run check and bun run studio:lite --detach; do not recreate the same film name.
+If copying succeeded but a later step failed, keep the film, fix the error, then run bun packages/live-studio/init.mjs films/cave-escape and bun run link cave-escape at the root. Enter the film, run bun run check and bun run studio --detach; do not recreate the same film name.
 
 Use bun run setup:vault for assets with known download sources, or bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip> with private archives from bun run pack:vault (install optional tools in vault/tools/ cleanly instead of copying them). externalRoot holds only sound-raw, original downloads and backups; read INSTALL.md for preparation and licenses.
 

@@ -36,12 +36,12 @@ import {
 } from "./tailscale-route.mjs";
 
 const HELP = `The studio for one film: a live preview the creator watches and edits, with the timeline, notes and render. Run
-inside the film (or set LIVE_PROJECT); package.json's studio script carries the film's port.
-  bun run studio            then open http://localhost:<port>, or the Tailscale link it prints
-  bun run studio --detach   start in the background, wait up to 60s for readiness, print URLs, pid and log path (already running: the same, exit 0)
-  bun run studio --status   check whether this film's studio is running and print its URL and pid
-  bun run studio --stop     stop this film's recorded studio process
-  bun run studio --lan      reachable from other machines on the network too (combinable with --detach)
+inside the film (or set LIVE_PROJECT); package.json's studio:old script carries the film's port.
+  bun run studio:old            then open http://localhost:<port>, or the Tailscale link it prints
+  bun run studio:old --detach   start in the background, wait up to 60s for readiness, print URLs, pid and log path (already running: the same, exit 0)
+  bun run studio:old --status   check whether this film's studio is running and print its URL and pid
+  bun run studio:old --stop     stop this film's recorded studio process
+  bun run studio:old --lan      reachable from other machines on the network too (combinable with --detach)
 Saving the film's code offers "New version" on the page, never reloading it unasked; saving sound.py or anything
 package.json lists under "live-studio".sound remixes. Press V (or click Compare) in Studio to watch REF|OURS side-by-side
 renders from renders/reference/*_vs_*.mp4 (auto-discovered via /api/compare-videos). Problems with the film's data print here (offline: bun run check).
@@ -626,7 +626,7 @@ async function main() {
   const portArg = /^\d+$/.test(argv[0] ?? "") ? argv.shift() : undefined;
   if (/^\d+$/.test(argv[0] ?? "") || argv.some((a) => /^--port(=|$)/.test(a))) {
     console.error(
-      `the film's port is ${portArg}, set in package.json's "studio" script: change it there, not here (bun run studio)`,
+      `the film's port is ${portArg}, set in package.json's "studio:old" script: change it there, not here (bun run studio:old)`,
     );
     process.exit(2);
   }
@@ -708,7 +708,7 @@ async function main() {
       (await probeStudio(existing.port, film.PROJECT)).ok
     ) {
       console.error(
-        `this film's studio already runs at http://localhost:${existing.port}${existing.pid ? ` (pid ${existing.pid})` : ""}: use that one, or stop it first (bun run studio --stop)`,
+        `this film's studio already runs at http://localhost:${existing.port}${existing.pid ? ` (pid ${existing.pid})` : ""}: use that one, or stop it first (bun run studio:old --stop)`,
       );
       process.exit(1);
     }

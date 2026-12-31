@@ -75,7 +75,7 @@ test "a render sent away with & or nohup is refused" {
 test "waiting shells, texts, other commands and PowerShell are left alone" {
     for command in [
         "mc render status &", "xmc render &", "bun run render && echo ok", "bun run render stills --at 1 2>&1", "sleep 5 & bun run render"
-        "bun run render & echo started; wait", "git commit -m \"bun run render &\"", "bun run studio:lite & # then: bun run render &"
+        "bun run render & echo started; wait", "git commit -m \"bun run render &\"", "bun run studio & # then: bun run render &"
         "cat <<'EOF'\nnohup bun run render &\nEOF", "bun run render status & bun run render --help & bun render status &"
         "LIVE_RENDER_OUTLIVE=1 nohup bun run render &"
     ] { assert !refused(command) }

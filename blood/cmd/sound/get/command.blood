@@ -272,7 +272,7 @@ priv fn fetch_all(o: Order) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.
         say("note: mono from an older run, and the film plays as it did; for stereo move ${std.text.join(mono_beds, ", ")} aside, run bun run sfx:get again, then check the level")
     }
     say("${wanted.len()} sounds in ${shelf.shown}/: use them by name in src/timeline/audio.json")
-    say(if is_sweet { "next: bun run studio:lite --detach" } else { "next: bun run check" })
+    say(if is_sweet { "next: bun run studio --detach" } else { "next: bun run check" })
 }
 
 priv fn book_text(book: std.json.Value) -> str fails { Fault } {

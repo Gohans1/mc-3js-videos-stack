@@ -73,7 +73,7 @@ Both are the creator's. Write, change or delete them only when they ask you to: 
 
 ## Where the creator writes
 
-`bun run studio:lite --detach` opens Blood Studio, one server for every film, on the computer and through Tailscale on the phone. It prints the links of this film; its list of films has both links for each, films that wait for the creator first. Give the creator the link of the film you work on.
+`bun run studio --detach` opens Blood Studio, one server for every film, on the computer and through Tailscale on the phone. It prints the links of this film; its list of films has both links for each, films that wait for the creator first. Give the creator the link of the film you work on.
 
 There they tap the picture or press Note, write, draw and add pictures. The Options button, or `/` in the words (`/10` for ten), asks for options. Fix, Always and Rule over the words say what the note is for; Always needs no words, and Rule has words only. A done card has Always too. Choosing shows the options beside the film before, as a grid and one at a time; Use 1 takes the one that is in the film already, or they pick one or more, may add words, choose Always for the outcome, or ask for others.
 

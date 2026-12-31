@@ -42,7 +42,7 @@
 | skill-data/pbr-tables                   | Bảng dữ liệu PBR chuẩn vật lý (`physically-based-materials.json`, `jerlov-water.json`).                                                                                                                                                                     |
 | lessons/                                | Bài học & quy tắc chung rút ra khi làm phim (đọc trước khi bắt đầu dự án mới).                                                                                                                                                                              |
 | packages/live-studio                    | Studio, timeline, ghi chú, render; cách dùng: bun run skills get core --ref contract.                                                                                                                                                                       |
-| packages/live-studio/perf               | Đo tốc độ studio và studio:lite; đọc NOTES.md (số đo, đã làm, việc tiếp theo) trước khi tối ưu.                                                                                                                                                             |
+| packages/live-studio/perf               | Đo tốc độ studio và studio:old; đọc NOTES.md (số đo, đã làm, việc tiếp theo) trước khi tối ưu.                                                                                                                                                             |
 | packages/film-stage                     | Camera, fade, animate, transitions, titles, grade, velocity.                                                                                                                                                                                                |
 | packages/film-kit                       | Thở, chớp mắt, liếc, giật mình, run tay.                                                                                                                                                                                                                    |
 | packages/film-physics                   | Bake vật lý cứng Rapier 3D offline, phát zero-alloc, xuất cue SFX và công thức giải tích.                                                                                                                                                                   |
@@ -59,9 +59,9 @@
 | scripts/                                | Voice (`voice:tighten`), `beats`, sound, find, asset, `setup:real`, `real-asset` (Poly Haven/Sketchfab/ambientCG/Fab/Mixamo, `shelf`/`parts`/`sun` kèm sổ license), `real-cast` (Rocketbox & MakeHuman/MPFB kèm `--look`/`--assets`), review, media, vault. |
 | INSTALL.md                              | Cài đặt, kho, giấy phép.                                                                                                                                                                                                                                    |
 
-## Live-studio:lite
+## Live-studio
 
-- Luôn luôn mở live-studio:lite tailscale (`bun run studio:lite --detach`)
+- Luôn luôn mở live-studio tailscale (`bun run studio --detach`)
 - chỉ là live-preview cho con người, mục đích của nó chỉ là để dev có công cụ feedback hiệu quả hơn cho bạn, sinh ra là để match/đuổi-kịp sự sáng tạo của bạn, đừng vì quá gò bó mình vào bất kì format/luật-lệ nào của nó mà mất đi sự tự do và sáng tạo. Nó (KHÔNG phải rào chắn) mà là BÀN ĐẠP(hãy coi nó như thể là starter pack) để bạn dựa vào đó mà vươn đến tiềm năng cao nhất để làm ra VIDEOS đẳng cấp nhất có thể, chứ không phải để gò bó bạn bằng những luật lệ quan liêu cồng kềnh. Bạn là chúa của sự sáng tạo và đẳng cấp, không có gì có thể ngăn cản.
 
 ## Tổ chức & linh hoạt

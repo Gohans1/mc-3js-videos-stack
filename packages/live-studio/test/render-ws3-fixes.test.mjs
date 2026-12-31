@@ -461,7 +461,7 @@ test("FIX-45: check --quiet, own-tools filter, lookdev-guard, frames pan/shimmer
   );
   const checkQuiet = spawnSync("bun", [CHECK, "--quiet"], { cwd: dir, encoding: "utf8" });
   assert.equal(checkQuiet.status, 0, checkQuiet.stderr);
-  assert.match(checkQuiet.stdout, /studio:lite --detach/);
+  assert.match(checkQuiet.stdout, /studio --detach/);
   assert.doesNotMatch(checkQuiet.stdout, /⚠/);
 
   const wp = spawnSync("bun", [WRONG_PLACE, "render"], { cwd: dir, encoding: "utf8" });

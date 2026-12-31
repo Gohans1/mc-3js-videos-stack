@@ -128,7 +128,7 @@ export const JERLOV_WATER_PROFILES: Readonly<Record<JerlovWaterType, JerlovWater
   },
 };
 
-export type FftOceanQuality = "draft" | "studio:lite" | "photoreal" | "cinema";
+export type FftOceanQuality = "draft" | "studio" | "photoreal" | "cinema";
 
 export interface FftOceanOptions {
   quality?: FftOceanQuality;

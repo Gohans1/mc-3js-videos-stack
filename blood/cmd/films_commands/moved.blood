@@ -17,7 +17,7 @@ priv fn moved() -> Vec<Moved> {
         Moved { old: "packages/live-studio/note.mjs", name: "note" },
         Moved { old: "packages/live-studio/notes.mjs", name: "notes" },
         Moved { old: "packages/live-studio/skills.mjs", name: "skills" },
-        Moved { old: "packages/live-studio/src/lite.mjs", name: "studio:lite" },
+        Moved { old: "packages/live-studio/src/lite.mjs", name: "studio" },
         Moved { old: "packages/live-studio/sweep.mjs", name: "sweep" },
         Moved { old: "packages/real-actor/scripts/render-preview-dance.ts", name: "dance:render" },
         Moved { old: "packages/real-actor/scripts/save-preview-catalog.ts", name: "dance:save" },

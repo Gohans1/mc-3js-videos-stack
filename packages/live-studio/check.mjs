@@ -1480,7 +1480,7 @@ const problems = [...Map.groupBy(found, (p) => p.where)].map(([where, ps]) => ({
   issue: ps.map((p) => p.issue).join("\n"),
 }));
 const shownWarnings = quiet ? [] : [...warnings, ...hints];
-const studioHint = "bun run studio:lite --detach";
+const studioHint = "bun run studio --detach";
 if (coverage && !json && !quiet) console.log(formatCoverage(coverage));
 if (json)
   console.log(

@@ -11,6 +11,7 @@ test "films made from the template before the move get the new lines and nothing
             .replace("\"../../dist/bin/mc.exe assets:semantic\"", "\"bun ../../scripts/asset-search.ts\"")
             .replace("\"../../dist/bin/mc.exe note\"", "\"bun node_modules/live-studio/note.mjs\"")
             .replace("    \"options\": \"../../dist/bin/mc.exe options\",\n", "")
+            .replace("    \"studio\": \"../../dist/bin/mc.exe studio\",\n    \"studio:old\"", "    \"studio\"")
         assert old != now
         for name in ["first", "second", "today", "broken", "odd"] { std.sys.Fs.make_dir_all(js.path.resolve(home, name))? }
         let first = js.path.resolve(home, "first/package.json")
@@ -21,11 +22,11 @@ test "films made from the template before the move get the new lines and nothing
         let (shown, told) = answer(home, ["."])?
         assert shown == 0
         assert told.contains("first\n  assets:semantic\n    - bun ../../scripts/asset-search.ts\n    + ../../dist/bin/mc.exe assets:semantic\n")
-        assert told.contains("3 films read, 8 lines would change; --write changes them\n")
+        assert told.contains("3 films read, 12 lines would change; --write changes them\n")
         assert files.read(first)? == old
 
         let (code, said) = answer(home, [".", "--write"])?
-        assert code == 0 && said.contains("3 films read, 8 lines changed; the old text is in package.before-mc.json beside each\n")
+        assert code == 0 && said.contains("3 films read, 12 lines changed; the old text is in package.before-mc.json beside each\n")
         assert files.read(first)? == now
         assert files.read(js.path.resolve(home, "second/package.json"))? == now.replace("\n", "\r\n")
         assert files.read(js.path.resolve(home, "first/package.before-mc.json"))? == old

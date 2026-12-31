@@ -46,7 +46,7 @@ const HELP = `Connect a new or existing project to this Studio; preserve its cus
 In this monorepo, use bun run new-film <name> instead: it also links the vault and builds picks.
 Workspace dependencies stay workspace:*; standalone projects register this Studio with bun link.
 Installs dependencies (network, up to 5 minutes). On failure, fix the error and rerun this command.
-next: cd PROJECT and run bun run studio:lite --detach`;
+next: cd PROJECT and run bun run studio --detach`;
 const args = cliArgs(HELP, ["--dry-run", "--dry"], 1);
 const dry = args.includes("--dry") || args.includes("--dry-run");
 const target = args.find((a) => !a.startsWith("--"));
@@ -123,8 +123,8 @@ const SCRIPTS = {
   history: "bun node_modules/live-studio/history.mjs",
   collab: "bun node_modules/live-studio/collab.mjs",
   skills: `${MC_CALL} skills`,
-  studio: "bun node_modules/live-studio/src/live.mjs",
-  "studio:lite": `${MC_CALL} studio:lite`,
+  studio: `${MC_CALL} studio`,
+  "studio:old": "bun node_modules/live-studio/src/live.mjs",
   notes: `${MC_CALL} notes`,
   note: `${MC_CALL} note`,
   options: `${MC_CALL} options`,
@@ -186,5 +186,5 @@ if (!dry) {
 console.log(
   dry
     ? "nothing changed"
-    : `next: cd ${JSON.stringify(PROJECT)} and run bun run studio:lite --detach`,
+    : `next: cd ${JSON.stringify(PROJECT)} and run bun run studio --detach`,
 );

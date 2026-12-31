@@ -36,7 +36,7 @@ Read `ok`, `summary.blocking`, `autoFixCommands`, `humanActions`, and `sections.
 
 1. Ensure base prerequisites are installed on `PATH` (or via `winget` / `scoop`):
    - **Required (`real-film`)**: `bun >= 1.4`, `git >= 2.54`, `ffmpeg` + `ffprobe >= 7.0`, `python 3.11+` (real Python, not Windows Store stub; set `PYTHONUTF8=1`), `uv`, `Blender 4.2+`, desktop `Google Chrome`.
-   - **Optional**: `tailscale` (`studio:lite` remote), `yt-dlp` (`reference` / `channel-dna`), `aria2c` (`fetch:sound-raw`), `rubberband`, `glslangValidator`, `toktx` (faster native `compress --ktx2` / `pack-surface --ktx2`, bundled WASM `ktx2-encoder` fallback works out of the box), `cmake` + MinGW (`media setup caption`).
+   - **Optional**: `tailscale` (`studio` remote), `yt-dlp` (`reference` / `channel-dna`), `aria2c` (`fetch:sound-raw`), `rubberband`, `glslangValidator`, `toktx` (faster native `compress --ktx2` / `pack-surface --ktx2`, bundled WASM `ktx2-encoder` fallback works out of the box), `cmake` + MinGW (`media setup caption`).
 2. Copy `.env.example` to `.env.local` (add API keys from Step 3; `MC_VAULT_EXTERNAL` is optional since `vault.mjs` automatically falls back `EXTERNAL` to `vault/external` when `E:` does not exist). `find`, `assets:semantic`, `eval:find` and `fetch:openfilm` read this root `.env.local` from every folder and no longer read a film's own `.env`.
 3. Run the automated photoreal bootstrap (and install Python base dependencies explicitly if needed):
    ```bash

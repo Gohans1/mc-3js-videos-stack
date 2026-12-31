@@ -1,4 +1,4 @@
-/// Films: what was rendered, what notes wait, and how to open each in studio lite. Film notes are
+/// Films: what was rendered, what notes wait, and how to open each in the studio. Film notes are
 /// only counted here; `createNotes` in live-studio stays their one writer. Whether a studio runs
 /// is live state, not catalog data.
 namespace catalog
@@ -82,7 +82,7 @@ priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, po
                 template = catalog.text(live, "template")
                 ratio = catalog.text(live, "ratio")
             }
-            if package.get_view("scripts") is .Some(scripts) { studio = catalog.text(scripts, "studio") }
+            if package.get_view("scripts") is .Some(scripts) { studio = catalog.text(scripts, "studio:old") }
         }
     }
     let final_video = ""
@@ -99,7 +99,7 @@ priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, po
     let counts = catalog.note_counts(note_rows)
     let facts: Vec<protocol.Fact> = [catalog.fact("status", status)]
     if !ratio.is_empty() { facts.push(catalog.fact("ratio", ratio)) }
-    if !studio.is_empty() { facts.push(catalog.fact("studio", studio)) }
+    if !studio.is_empty() { facts.push(catalog.fact("studio:old", studio)) }
     let tags: Vec<str> = [std.text.lower(status)]
     if counts.waiting > 0 {
         facts.push(catalog.fact("notes that need you", "${counts.waiting}"))
@@ -119,7 +119,7 @@ priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, po
         title: catalog.words(name)
         tags: move tags
         origin: "home-made"
-        cli: "cd films/$name && bun run studio:lite --detach"
+        cli: "cd films/$name && bun run studio --detach"
         file: "$base/$name"
         films: [name.clone()]
         facts: move facts

@@ -1017,7 +1017,7 @@ export function ChooseCallout({ note }: { note: Note }) {
         <span className="text-warn-text font-medium">{options.length} to choose from: </span>
         {round?.text && <span className="text-foreground/90">{round.text} </span>}
         <span className="text-foreground/90">{options.map((o) => o.name).join(", ")}. </span>
-        See them and choose in Blood Studio (bun run studio:lite).
+        See them and choose in Blood Studio (bun run studio).
       </AlertDescription>
     </Alert>
   );

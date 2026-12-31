@@ -67,7 +67,9 @@ pub fn routes() -> Vec<Route> {
         Route { name: "skills", program: "skills" },
         Route { name: "sound:kit", program: "sound_kit" },
         Route { name: "soundtrack", program: "soundtrack", stays: true },
-        Route { name: "studio:lite", program: "studio_lite", stays: true, studio: true },
+        Route { name: "studio", program: "open_studio", stays: true, studio: true },
+        // What films made in 2026 call it.
+        Route { name: "studio:lite", program: "open_studio", stays: true, studio: true },
         Route { name: "sweep", program: "framecheck", lead: ["sweep"] },
         Route { name: "takes", program: "takes", stays: true },
         Route { name: "test:guard", program: "test_guard" },

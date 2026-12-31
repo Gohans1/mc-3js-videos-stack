@@ -26,7 +26,7 @@ priv fn repository(root: str) needs { std.sys.Fs, std.sys.Process } fails { std.
     copy_tree(js.path.resolve(own, "packages/live-studio/demo"), js.path.resolve(root, "packages/live-studio/demo"))?
     link(js.path.resolve(own, "packages/live-studio/src"), js.path.resolve(root, "packages/live-studio/src"))?
     std.sys.Fs.make_dir_all(js.path.resolve(root, "films"))?
-    put(root, "$TEMPLATE/package.json", "{\"name\":\"__NAME__\",\"type\":\"module\",\"dependencies\":{\"live-studio\":\"workspace:*\"},\"scripts\":{\"studio\":\"$STUDIO_LINE __PORT__\"},\"live-studio\":{\"template\":\"real-film\",\"camTimeline\":\"src/timeline/cam.json\",\"liveLanes\":true}}")?
+    put(root, "$TEMPLATE/package.json", "{\"name\":\"__NAME__\",\"type\":\"module\",\"dependencies\":{\"live-studio\":\"workspace:*\"},\"scripts\":{\"studio:old\":\"$STUDIO_LINE __PORT__\"},\"live-studio\":{\"template\":\"real-film\",\"camTimeline\":\"src/timeline/cam.json\",\"liveLanes\":true}}")?
     for file in ["src/scene.ts", "src/edit.ts", "sound.py", ".gitignore"] { put(root, "$TEMPLATE/$file", "")? }
     put(root, "$TEMPLATE/src/edit.json", "{}")?
     put(root, "$TEMPLATE/CAPABILITIES.md", "# sentinel atlas\n")?
@@ -62,7 +62,7 @@ test "wrong words and taken ports or names end before a file is made" {
         repository(root)?
         put(root, "$STARTERS/plaza/src/edit.json", "{\"place\":\"plaza\"}")?
         put_areas(root)?
-        put(root, "films/old/package.json", "{\"name\":\"different-name\",\"scripts\":{\"studio\":\"$STUDIO_LINE 65535\"}}")?
+        put(root, "films/old/package.json", "{\"name\":\"different-name\",\"scripts\":{\"studio:old\":\"$STUDIO_LINE 65535\"}}")?
         let cases: Vec<(str, str)> = [
             ("bad-ratio --ratio 4:3", "--ratio takes 16:9 or 9:16, got \"4:3\"\n")
             ("dup --ratio 4:3 --ratio 9:16", "--ratio was passed more than once; pass it once: --ratio 16:9|9:16\n")
@@ -99,10 +99,10 @@ test "a film is copied without leavings, numbered, installed, and never made twi
         let (code, said) = run(root, "short-vid 47925 --ratio 9:16")
         assert code == 0
         assert said.contains("films/short-vid created from templates/real-film, dependencies installed (studio port 47925, ratio 9:16).")
-        assert said.contains("bun run studio:lite --detach")
+        assert said.contains("bun run studio --detach")
         let made = doc(root, "films/short-vid/package.json")?
         assert js.json.str(made, "name") == Option.Some("short-vid")
-        assert js.json.str(js.json.get(made, "scripts"), "studio") == Option.Some("$STUDIO_LINE 47925")
+        assert js.json.str(js.json.get(made, "scripts"), "studio:old") == Option.Some("$STUDIO_LINE 47925")
         let studio = js.json.get(made, "live-studio")
         assert js.stringify(studio, 0)? == "{\"template\":\"real-film\",\"camTimeline\":\"src/timeline/cam.json\",\"liveLanes\":true,\"ratio\":\"9:16\"}"
         let film = js.path.resolve(root, "films/short-vid")

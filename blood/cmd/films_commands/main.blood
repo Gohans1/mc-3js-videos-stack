@@ -4,7 +4,7 @@ namespace films_commands
 const HELP: str = """
     Point the command lines of existing films at the programs that took over: in films/<name>/package.json, a script
     that ran a file which is gone (bun ../../scripts/asset-search.ts) runs its command (../../dist/bin/mc.exe assets:semantic),
-    and a film that answers notes gets the command to send options with, bun run options, when it has none.
+    studio opens Blood Studio and the JavaScript one is studio:old, and a film that answers notes gets the command to send options with, bun run options, when it has none.
       dist/bin/mc.exe films:commands [FILMS] [--write]
       FILMS      the folder that holds the films (default: films/ of this repository)
       --write    change the files; without it nothing is written, only shown
@@ -14,6 +14,9 @@ const HELP: str = """
     """
 
 const KEPT: str = "package.before-mc.json"
+/// The JavaScript studio, which had the name `studio` before Blood Studio took it over.
+const OLD_STUDIO: str = "live-studio/src/live.mjs"
+const STUDIO: str = "../../dist/bin/mc.exe studio"
 
 /// One script line of a film: `from` becomes `to`, or `to` is a new line behind the one of `behind`, which by then says `from`.
 priv struct Change { script: str, from: str, to: str, behind: Option<str> }
@@ -35,6 +38,11 @@ priv fn changes(doc: std.json.Value, table: Vec<Moved>) -> Vec<Change> {
                 let to = moved_line(line, table)
                 if to != line { out.push(Change { script: keys.get(i).clone(), from: line.clone(), to, behind: .None }) }
             }
+        }
+        let studio = js.json.text(js.json.get(doc, "scripts"), "studio")
+        if studio.contains(OLD_STUDIO) && js.json.text(js.json.get(doc, "scripts"), "studio:old").is_empty() {
+            out.push(Change { script: "studio", from: studio.clone(), to: STUDIO, behind: .None })
+            out.push(Change { script: "studio:old", from: STUDIO, to: studio, behind: .Some("studio") })
         }
         if js.json.text(js.json.get(doc, "scripts"), "options").is_empty() {
             let note = js.json.text(js.json.get(doc, "scripts"), "note")

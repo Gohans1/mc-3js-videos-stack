@@ -33,7 +33,7 @@ describe("a render the shell would walk away from", () => {
 
   it("leaves & in quoted text, comments, heredocs and other commands", () => {
     allowed('git commit -m "bun run render &"');
-    allowed("bun run studio:lite & # then: bun run render &");
+    allowed("bun run studio & # then: bun run render &");
     allowed("cat <<'EOF'\nnohup bun run render &\nEOF");
     allowed("bun run render status & bun run render --help & bun render status &");
   });

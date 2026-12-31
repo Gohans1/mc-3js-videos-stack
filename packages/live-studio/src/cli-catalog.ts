@@ -9526,13 +9526,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
   },
 
   {
-    id: "studio",
-    label: "studio",
+    id: "studio:old",
+    label: "studio:old",
     category: "dev",
     summary:
-      "Archived, use studio:lite: launch the older JavaScript Live Studio of a film (guarded in Live Studio UI; --help is safe).",
+      "Archived, use studio: launch the older JavaScript Live Studio of a film (guarded in Live Studio UI; --help is safe).",
     runner: "bun-script",
-    target: "studio",
+    target: "studio:old",
     cwdModes: ["film"],
     flags: [
       {
@@ -9547,7 +9547,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--detach",
         label: "Start Detached (Background)",
         type: "boolean",
-        exclusiveGroup: "studio-mode",
+        exclusiveGroup: "studio-old-mode",
         tier: "common",
       },
       {
@@ -9555,7 +9555,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--status",
         label: "Check Running Status",
         type: "boolean",
-        exclusiveGroup: "studio-mode",
+        exclusiveGroup: "studio-old-mode",
         tier: "common",
       },
       {
@@ -9563,7 +9563,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--stop",
         label: "Stop Recorded Studio",
         type: "boolean",
-        exclusiveGroup: "studio-mode",
+        exclusiveGroup: "studio-old-mode",
         tier: "common",
       },
     ],
@@ -9581,13 +9581,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "studio:lite",
-    label: "studio:lite",
+    id: "studio",
+    label: "studio",
     category: "dev",
     summary:
       "Open Blood Studio on a film: its videos and notes, on the computer or the phone (guarded in Live Studio UI; --help is safe).",
     runner: "bun-script",
-    target: "studio:lite",
+    target: "studio",
     cwdModes: ["film"],
     args: [
       {
@@ -9611,7 +9611,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--detach",
         label: "Start Detached (Background)",
         type: "boolean",
-        exclusiveGroup: "studio-lite-mode",
+        exclusiveGroup: "studio-mode",
         tier: "common",
       },
       {
@@ -9619,7 +9619,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--status",
         label: "Check Running Status",
         type: "boolean",
-        exclusiveGroup: "studio-lite-mode",
+        exclusiveGroup: "studio-mode",
         tier: "common",
       },
       {
@@ -9627,7 +9627,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--stop",
         label: "Stop It for Every Film",
         type: "boolean",
-        exclusiveGroup: "studio-lite-mode",
+        exclusiveGroup: "studio-mode",
         tier: "common",
       },
     ],
@@ -12290,7 +12290,7 @@ export function buildCliInvocation(
       validationErrors.push("Give Video or Image Files, not both.");
     }
     if (
-      (command.id === "studio" || command.id === "studio:lite") &&
+      (command.id === "studio" || command.id === "studio:old") &&
       isBooleanActive(flags["--lan"]) &&
       (isBooleanActive(flags["--stop"]) || isBooleanActive(flags["--status"]))
     ) {
