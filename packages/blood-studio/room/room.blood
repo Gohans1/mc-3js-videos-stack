@@ -60,6 +60,10 @@ pub struct Room {
     drafts: Map<str, str> = Map.new()
     kept: Map<str, str> = Map.new()
     told: room.Told = room.Told {}
+    /// What is offered for the command somebody types, and the one they want nothing offered for, by its place in the words.
+    pub menu: Option<room.Menu> = .None
+    menu_shut: Option<u64> = .None
+    offered: Option<room.Menu> = .None
     now: i64 = 0
     zone_ms: i64 = 0
     made: u64 = 0
@@ -395,7 +399,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .UndoMark => if r.deciding() is .Some(id) { r.change_feedback(id, |mut f| { f.undo() }) } else { let _ = r.writer.undo() }
         .ClearMarks => if r.writer.mode == .New { r.writer.marks = [] }
         .Kind { kind } => r.press_kind(kind)
-        .WantOptions => if r.writer.mode == .New || r.writer.mode == .Edit { r.writer.toggle_options() }
+        .WantOptions => r.want_options()
         .Choose => if r.writer.mode == .New || r.deciding().is_some() { r.orders.push(.Choose) }
         .DropPicture { at } => if r.deciding() is .Some(id) {
             let url = r.feedback_on(id).refs.get_cloned(at) ?? return
@@ -436,13 +440,15 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         }
         .Answer { id } => r.focus_on("answer/$id")
         .SendAnswer { id } => {
-            let words = (r.words.lookup("answer/$id") ?? "").trim().clone()
+            let words = notes.written(r.words.lookup("answer/$id") ?? "")
             if words.is_empty() { return }
             let next = r.after_answer(id)
             let again = std.json.object()
-            again.push("text", .Str(words))
+            again.push("text", .Str(words.clone()))
             let refs = r.with_feedback(id, mut again)
-            if !r.change_with(id, [step_of("again", again.finish())], refs, "Answer sent to the AI: note at ${r.moment_of(id)}") { return }
+            let steps: Vec<std.json.Value> = [step_of("again", again.finish())]
+            if notes.options_in(words) is .Some(n) { steps.push(step_of("wantsOptions", js.json.of(n))) }
+            if !r.change_with(id, steps, refs, "Answer sent to the AI: note at ${r.moment_of(id)}") { return }
             r.drop_words("answer/$id")
             let _ = r.feedback.remove(id)
             if next is .Some(look) { r.decide(look) }
@@ -632,9 +638,9 @@ priv fn Room.answer_options(mut r: room.Room, view: room.OptionsView, picked: Ve
     let pick = std.json.object()
     pick.push("round", .Str(view.round.clone()))
     pick.push("picked", js.json.of(picked))
-    let wish = notes.wish(r.picks_words(id))
-    if !wish.words.is_empty() { pick.push("text", .Str(wish.words.clone())) }
-    if wish.count is .Some(n) { pick.push("wantsOptions", js.json.of(n)) }
+    let words = notes.written(r.picks_words(id))
+    if !words.is_empty() { pick.push("text", .Str(words.clone())) }
+    if notes.options_in(words) is .Some(n) { pick.push("wantsOptions", js.json.of(n)) }
     let refs = r.with_feedback(id, mut pick)
     let holds = view.always && !picked.is_empty()
     let next = r.after_answer(id)
@@ -781,10 +787,14 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
             r.add_pictures(pictures)
         }
         .Wrote { id, text } => {
-            if id == "note" { r.writer.write(text) } else if text.is_empty() { let _ = r.words.remove(id) } else { r.words.insert(id.clone(), text.clone()) }
-            if r.told.id == id { r.told.text = text.clone() }
+            // A slash that was closed stays closed only while it stands there.
+            if r.menu_shut is .Some(from) && (from >= text.len() || text.byte(from) != '/' && text.byte(from) != '`') { r.menu_shut = .None }
+            r.write_at(id, text)
+            r.menu = .None
         }
-        .Pressed { id, key } => { r.pressed(id, key); return true }
+        .Caret { id, before, typed } => if !(typed && r.end_command(id, before.len())) { r.look_for_command(id, before.len()) }
+        .Chose { at } => r.take_offer(at)
+        .Pressed { id, key } => r.pressed(id, key)
         .BeforeKey { on } => { if r.look is .Options { .. } { r.act(.ShowBefore { on }) }; return true }
         .NotKept { id } => {
             r.post.not_kept(id, mut r.orders)
@@ -796,6 +806,7 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
 }
 
 priv fn Room.pressed(mut r: room.Room, id: str, key: str) {
+    if r.menu_key(key) { return }
     if key == "Escape" { r.act(.Close) } else if id == "note" { r.act(.Save) } else if id.starts_with("answer/") { r.act(.SendAnswer { id: id[7..].clone() }) } else if id.starts_with("picks/") || id.starts_with("always/") {
         let note = id[(id.find("/") ?? 0) + 1..].clone()
         if id.starts_with("always/") && r.seen_of(note).is_none() { r.act(.SaveAlways { id: note }); return }
@@ -829,12 +840,22 @@ pub fn Room.settle(mut r: room.Room) {
     let text = if r.focus == "note" { r.writer.words.clone() } else { r.words.lookup(r.focus) ?? "" }
     let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { r.picks_hint(r.focus[6..]) } else if r.focus.starts_with("always/") { ALWAYS_HINT } else if r.focus.is_empty() { "" } else { r.writer.hint() }
     let next = Told { id: r.focus.clone(), hint, text, open: r.focus != "note" || r.writer.mode != .Saving }
-    if next == r.told { return }
+    if r.menu is .Some(menu) && (menu.id != next.id || !r.takes_commands(menu.id)) { r.menu = .None }
+    if next == r.told { r.offer_lines(); return }
     r.orders.push(.Field {
         id: next.id.clone(), label: if next.id == "note" { "Note" } else { next.hint.clone() }, hint: next.hint.clone(), text: next.text.clone()
         fresh: next.id != r.told.id || next.text != r.told.text, focus: next.id != r.told.id && !next.id.is_empty(), open: next.open
     })
     r.told = next
+    r.offer_lines()
+}
+
+/// Tells the host what is offered now, where that changed.
+priv fn Room.offer_lines(mut r: room.Room) {
+    if r.menu == r.offered { return }
+    r.offered = r.menu.clone()
+    let .Some(menu) = r.menu.clone() else { r.orders.push(.Offer { from: 0, at: 0, lines: [] }); return }
+    r.orders.push(.Offer { from: units(r.words_at(menu.id)[0..menu.offers.from]), at: menu.at, lines: [OfferLine { label: o.label.clone(), what: o.what.clone(), is_default: o.is_default } for o in menu.offers.list] })
 }
 
 /// What the empty place for words asks for: they may stay empty once something is picked.

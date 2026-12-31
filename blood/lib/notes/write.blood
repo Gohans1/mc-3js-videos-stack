@@ -119,7 +119,7 @@ pub fn Draft.json(d: notes.Draft, shots: Vec<notes.Shot>, duration: f64) -> std.
     if d.kind == .Fix && !d.always.is_empty() {
         let always = std.json.object()
         always.push("id", .Str(d.always.clone()))
-        always.push("text", .Str(text))
+        always.push("text", .Str(plain(text)))
         out.push("always", always.finish())
     }
     out.push("done", .Bool(false))

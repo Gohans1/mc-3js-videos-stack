@@ -20,7 +20,7 @@ const REFERENCE: str = "this reference cue guides matching the source and cannot
 const STANDS: str = "this says what must always be so: there is nothing to fix, only to keep in mind"
 
 /// How many options the creator can ask for at a time. It is a wish: the AI may send fewer or more.
-pub const FEWEST_OPTIONS: u64 = 2
+pub const FEWEST_OPTIONS: u64 = 1
 pub const MOST_OPTIONS: u64 = 20
 
 const WAITS: str = "this note waits for the creator: it is yours again when they answered"

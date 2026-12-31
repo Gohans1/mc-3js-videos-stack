@@ -1,0 +1,100 @@
+/// What is offered while somebody types a command into the words they write.
+namespace room
+
+@derive(Eq)
+pub struct Menu {
+    /// The place of the words.
+    pub id: str
+    pub offers: notes.Offers
+    /// The line that is marked.
+    pub at: u64 = 0
+}
+
+/// The words in the place `id`.
+pub fn Room.words_at(r: room.Room, id: str) -> str { if id == "note" { r.writer.words.clone() } else { r.words.lookup(id) ?? "" } }
+
+pub fn Room.write_at(mut r: room.Room, id: str, text: str) {
+    if id == "note" { r.writer.words = text.clone() } else if text.is_empty() { let _ = r.words.remove(id) } else { r.words.insert(id.clone(), text.clone()) }
+    if r.told.id == id { r.told.text = text.clone() }
+}
+
+/// Whether commands mean something in the place `id`.
+pub fn Room.takes_commands(r: room.Room, id: str) -> bool {
+    if id == "note" { (r.writer.mode == .New || r.writer.mode == .Edit) && !r.writer.kind.stands() } else { id.starts_with("answer/") || id.starts_with("picks/") }
+}
+
+/// The caret stands `at` bytes into the words of the place `id`.
+pub fn Room.look_for_command(mut r: room.Room, id: str, at: u64) {
+    let words = r.words_at(id)
+    let offers = if id == r.focus && r.takes_commands(id) && at <= words.len() && words.is_char_boundary(at) { notes.offers(words[0..at].clone(), words[at..].clone()) } else { Option<notes.Offers>.None }
+    let .Some(found) = offers else { r.menu = .None; r.menu_shut = .None; return }
+    if r.menu_shut == .Some(found.from) { r.menu = .None; return }
+    let marked = if r.menu is .Some(open) && open.id == id && open.offers == found { open.at } else { 0u64 }
+    r.menu = .Some(Menu { id: id.clone(), offers: found, at: marked })
+}
+
+/// A space behind a value ends the command as choosing it does.
+pub fn Room.end_command(mut r: room.Room, id: str, at: u64) -> bool {
+    let words = r.words_at(id)
+    if !r.takes_commands(id) || at < 2 || at > words.len() || !words.is_char_boundary(at) || words.byte(at - 1) != ' ' { return false }
+    let found = notes.found_in(words[0..at - 1])
+    if found.is_empty() { return false }
+    let f = found[found.len() - 1].clone()
+    if f.to != at - 1 || words.byte(f.from) == '`' || !words[f.from..f.to].contains(" ") { return false }
+    r.type_in(id, f.from, f.to, f.written(), 1)
+    true
+}
+
+/// Puts `text` in the place of the bytes `from` to `to` of the words, as if it was typed; the caret goes `past` it.
+pub fn Room.type_in(mut r: room.Room, id: str, from: u64, to: u64, text: str, past: u64) {
+    let words = r.words_at(id)
+    let next = "${words[0..from]}$text${words[to..]}"
+    r.orders.push(.Type { id: id.clone(), from: units(words[0..from]), to: units(words[0..to]), text: text.clone(), past, words: next.clone() })
+    r.write_at(id, next)
+    r.look_for_command(id, from + text.len() + past)
+}
+
+/// How long the host says `text` is, which counts in UTF-16.
+priv fn units(text: str) -> u64 {
+    let n: u64 = 0
+    for c in text.chars() { n += if c > 0xffff { 2 } else { 1 } }
+    n
+}
+
+/// Takes the line `at` of what is offered.
+pub fn Room.take_offer(mut r: room.Room, at: u64) {
+    let .Some(menu) = std.mem.replace(mut r.menu, .None) else { return }
+    if at >= menu.offers.list.len() { return }
+    r.type_in(menu.id, menu.offers.from, menu.offers.to, menu.offers.list[at].put, 0)
+}
+
+/// A key pressed in the words while something is offered; false where nothing is.
+pub fn Room.menu_key(mut r: room.Room, key: str) -> bool {
+    let .Some(menu) = r.menu else { return false }
+    let (at, count) = (menu.at, menu.offers.list.len())
+    match key {
+        "Down" => { r.menu = .Some(Menu { at: (at + 1) % count, id: menu.id.clone(), offers: menu.offers.clone() }) }
+        "Up" => { r.menu = .Some(Menu { at: (at + count - 1) % count, id: menu.id.clone(), offers: menu.offers.clone() }) }
+        "Tab" | "Enter" => r.take_offer(at)
+        "Escape" => { r.menu_shut = .Some(menu.offers.from); r.menu = .None }
+        _ => return false
+    }
+    true
+}
+
+/// Options for the note being written, without typing: offers how many, or takes the wish back.
+pub fn Room.want_options(mut r: room.Room) {
+    if !r.takes_commands("note") { return }
+    let words = r.writer.words.clone()
+    if r.writer.wants().is_none() {
+        r.type_in("note", words.len(), words.len(), if words.is_empty() || words.ends_with(" ") || words.ends_with("\n") { "/image " } else { " /image " }, 0)
+        return
+    }
+    let found = notes.found_in(words)
+    for i in 0..found.len() {
+        let f = found[found.len() - 1 - i].clone()
+        if notes.options_in(words[f.from..f.to]).is_none() { continue }
+        let to = if f.to < words.len() && words.byte(f.to) == ' ' { f.to + 1 } else { f.to }
+        r.type_in("note", f.from, to, "", 0)
+    }
+}

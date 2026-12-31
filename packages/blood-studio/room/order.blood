@@ -36,6 +36,12 @@ pub enum Order {
     Choose
     /// The place for words holds `text` now; `fresh` when that is not what was written there.
     Field { id: str, label: str, hint: str, text: str, fresh: bool, focus: bool, open: bool }
+    /// Write `text` over the letters `from` to `to`, in UTF-16, of the words in the place `id`, as if somebody typed it, and
+    /// put the caret `past` its end. `words` is all of them after that.
+    Type { id: str, from: u64, to: u64, text: str, past: u64, words: str }
+    /// Offer these lines at the letter `from`, the line `at` marked; none closes it. `Pressed` tells `Down`, `Up` and
+    /// `Tab` for as long as it is open, and `Chose` a line somebody pressed.
+    Offer { from: u64, at: u64, lines: Vec<OfferLine> }
     /// Files of the pictures in the slots from `first` on.
     Pictures { first: u32, files: Vec<str> }
     /// Load the pictures of these slots, the first one first, and keep them while nothing shows them; let go of those
@@ -45,6 +51,9 @@ pub enum Order {
     Keep { id: str, draft: str }
     Settings { settings: room.Settings }
 }
+
+@derive(std.Json, Eq, std.Show)
+pub struct OfferLine { pub label: str, pub what: str, pub is_default: bool }
 
 /// What the host tells.
 @derive(std.Json)
@@ -70,6 +79,9 @@ pub enum News {
     Captured { id: str, frame: str, crop: str, more: Vec<Taken> }
     Picked { pictures: Vec<str>, unread: Vec<str> }
     Wrote { id: str, text: str }
+    /// The caret stands behind `before` in the words of the place `id`. `typed` when something was just written there.
+    Caret { id: str, before: str, typed: bool }
+    Chose { at: u64 }
     /// `Enter` or `Escape`.
     Pressed { id: str, key: str }
     /// The key Z went down or up outside of any words.

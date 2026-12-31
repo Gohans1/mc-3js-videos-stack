@@ -389,12 +389,12 @@ test "a note to fix that must stay so is sent as one, and its Always follows new
     assert r.writer.keeps
 }
 
-test "a slash in a rule asks for nothing" {
+test "a command in a rule asks for nothing" {
     let r = ready()
     r.act(.NewNote)
-    let _ = r.hear(.Wrote { id: "note", text: "cars / trucks have drivers" })
+    let _ = r.hear(.Wrote { id: "note", text: "cars /image 3 have drivers" })
     r.act(.Kind { kind: .Rule })
-    assert r.writer.wants().is_none() && r.writer.said() == "cars / trucks have drivers"
+    assert r.writer.wants().is_none() && r.writer.said() == "cars /image 3 have drivers"
     assert Writer.read(r.writer.kept()) is .Some(back) && back.kind == .Rule
 }
 
@@ -449,10 +449,10 @@ test "with nothing chosen the pick of the AI goes back to it, and words go witho
     let _ = r.hear(with_options(ROUND, 3))
     r.act(.OpenOptions { id: "c3" })
     assert r.answer(looked(r)) == .Some(Answer { picked: [1], ends: false })
-    // Words say what they want, and a slash in them asks for more options.
-    let _ = r.hear(.Wrote { id: "picks/c3", text: "warmer /4" })
+    // Words say what they want, and a command in them asks for more options.
+    let _ = r.hear(.Wrote { id: "picks/c3", text: "warmer /image 4" })
     r.act(.SendPicks { id: "c3" })
-    assert r.look == .Nothing && r.book.notes[0].state == .Open && r.book.notes[0].wants == .Some(4) && r.book.notes[0].asks[0].text == "None of these: warmer"
+    assert r.look == .Nothing && r.book.notes[0].state == .Open && r.book.notes[0].wants == .Some(4) && r.book.notes[0].asks[0].text == "None of these: warmer `/image 4`"
 }
 
 test "the first option is kept with one press where the film holds it, by Enter in an empty line too" {
@@ -625,4 +625,64 @@ test "a phone gets the large pictures of the options a step away, a computer all
         for file in files { if r.slot(file) is .Some(slot) && slots.contains(slot) { count += 1 } }
         assert count == large && r.slot(files[2]) == .Some(slots[0])
     }
+}
+
+/// Somebody types `text` behind what is written, a letter at a time, as the host tells it.
+priv fn type_out(mut r: room.Room, text: str) {
+    for c in text.chars() {
+        let one = std.bytes.Bytes.new()
+        one.push_byte(c.to_u8())
+        let next = "${r.writer.words}${one.to_str() ?? ""}"
+        let _ = r.hear(.Wrote { id: "note", text: next.clone() })
+        let _ = r.hear(.Caret { id: "note", before: next, typed: true })
+    }
+}
+
+priv fn press(mut r: room.Room, keys: Vec<str>) { for key in keys { let _ = r.hear(.Pressed { id: "note", key: key.clone() }) } }
+
+test "a command is chosen by its keys, and Enter saves the note only when nothing is offered" {
+    let r = ready()
+    r.act(.NewNote)
+    type_out(mut r, "warm /im")
+    press(mut r, ["Tab"])
+    assert r.writer.words == "warm /image " && r.menu is .Some(menu) && menu.offers.list[0].is_default
+    r.orders.clear()
+    press(mut r, ["Down"])
+    assert r.orders.any { o => o is .Offer { at: 1, .. } }
+    press(mut r, ["Down", "Up", "Enter"])
+    assert r.writer.words == "warm `/image 5` " && r.menu.is_none() && r.writer.mode == .New && r.writer.wants() == .Some(5)
+    type_out(mut r, "/quality max ")
+    assert r.writer.words == "warm `/image 5` `/quality max` "
+    type_out(mut r, "/")
+    press(mut r, ["Escape"])
+    type_out(mut r, "q")
+    assert r.menu.is_none() && r.writer.mode == .New
+    press(mut r, ["Enter"])
+    assert r.writer.mode == .Saving && r.writer.said() == "warm `/image 5` `/quality max` /q"
+}
+
+test "the Options button writes the command and takes it out again" {
+    let r = ready()
+    r.act(.NewNote)
+    type_out(mut r, "warm")
+    r.act(.WantOptions)
+    assert r.writer.words == "warm /image " && r.menu is .Some(_)
+    let _ = r.hear(.Chose { at: 2 })
+    assert r.writer.words == "warm `/image 10` "
+    r.act(.WantOptions)
+    assert r.writer.words == "warm " && r.writer.wants().is_none() && r.menu.is_none()
+}
+
+test "a slash that was closed and taken out offers again when it is written anew, and so does the Options button" {
+    let r = ready()
+    r.act(.NewNote)
+    type_out(mut r, "/")
+    press(mut r, ["Escape"])
+    let _ = r.hear(.Wrote { id: "note", text: "" })
+    type_out(mut r, "/")
+    assert r.menu is .Some(_)
+    press(mut r, ["Escape"])
+    let _ = r.hear(.Wrote { id: "note", text: "" })
+    r.act(.WantOptions)
+    assert r.menu is .Some(_)
 }

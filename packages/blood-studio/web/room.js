@@ -1,4 +1,5 @@
 import { canvasOf, createVideoStage, toAddress } from './video-stage.js'
+import { createWords } from './words.js'
 
 const STAGE_SLOT = 0x50000000
 const FIELD_SLOT = 0x50000001
@@ -33,17 +34,12 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   let ready = new Set()
   let reading = { room: 0, notes: 0 }
   let preparing = new AbortController()
-  let field = null
   let drawn = { rect: null, covers: [] }
   let sheets = []
   let decided = []
   let shown = { surfaces: [], controls: [] }
-  const words = document.createElement('textarea')
-  words.className = 'words'
-  words.spellcheck = true
-  words.style.display = 'none'
+  const words = createWords({ over, tell })
   under.append(stage.element)
-  over.append(words)
 
   async function read(what, address, use) {
     const mine = ++reading[what]
@@ -100,25 +96,6 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     tell({ Picked: out })
   }
 
-  function takeKeyboard() {
-    if (!field?.focus || words.style.display === 'none') return
-    field.focus = false
-    words.focus({ preventScroll: true })
-    words.setSelectionRange(words.value.length, words.value.length)
-  }
-
-  words.addEventListener('pointerdown', event => event.stopPropagation())
-  words.addEventListener('input', () => field && tell({ Wrote: { id: field.id, text: words.value } }))
-  words.addEventListener('keydown', event => {
-    if (event.isComposing || !field) return
-    event.stopPropagation()
-    const press = key => {
-      event.preventDefault()
-      if (!event.repeat) tell({ Pressed: { id: field.id, key } })
-    }
-    if (event.key === 'Escape') return press('Escape')
-    if (event.key === 'Enter' && !event.shiftKey) return press('Enter')
-  })
   const beforeKey = on => tell({ BeforeKey: { on } })
   addEventListener('keydown', event => {
     if (event.key.toLowerCase() !== 'z' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.target.matches?.('input, textarea')) return
@@ -135,6 +112,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
 
   const perform = {
     ...stage.perform,
+    ...words.perform,
     Read({ film, videos }) {
       if (videos) read('room', roomOf(film), (text, why) => tell(text ? { Film: { film, room: JSON.parse(text) } } : { Missing: { film, why } }))
       read('notes', `${roomOf(film)}/notes`, (body, why) => tell(body ? { Notes: { film, body } } : { Missing: { film, why } }))
@@ -145,16 +123,6 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', multiple: true })
       input.addEventListener('change', () => take(input.files))
       input.click()
-    },
-    Field(next) {
-      field = next.id ? next : null
-      if (!field) return
-      words.placeholder = next.hint
-      words.setAttribute('aria-label', next.label)
-      words.readOnly = !next.open
-      if (next.fresh && words.value !== next.text) words.value = next.text
-      if (next.focus) field.focus = true
-      takeKeyboard()
     },
     Pictures({ first, files: addresses }) {
       addresses.forEach((address, i) => files.set(first + i, address))
@@ -197,7 +165,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
         drawn = { rect: surface.rect, covers: frame.controls.filter(control => control.overlay && control.name !== PICTURE_NAME).map(control => control.rect) }
       } else if (slot === FIELD_SLOT) {
         writing = true
-        place(words, surface)
+        words.show(place, surface)
       } else if (slot >= PICTURES && slot < PICTURES_END && files.has(slot)) {
         const image = picture(slot)
         seen.add(slot)
@@ -209,8 +177,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       stage.element.style.display = 'none'
       drawn = { rect: null, covers: [] }
     }
-    if (!writing) words.style.display = 'none'
-    else takeKeyboard()
+    if (!writing) words.hide()
     for (const [slot, image] of pictures) {
       if (seen.has(slot)) continue
       if (ready.has(slot)) {

@@ -18,9 +18,7 @@ priv enum Part {
     Ends
 }
 
-priv fn wish_line(wants: u64) -> str {
-    if wants == 0 { "The AI sends several pictures and you choose. /10 asks for ten." } else { "The AI sends $wants pictures and you choose." }
-}
+priv fn wish_line(wants: u64) -> str { "The AI sends about $wants ${if wants == 1 { "picture" } else { "pictures" }} and you choose." }
 
 /// The same for a note whose outcome must stay.
 priv fn kept_line(wants: Option<u64>) -> str { if wants.is_some() { "You choose from several pictures. Once done, it always stays so." } else { "The AI fixes it. Once done, it always stays so." } }
@@ -126,7 +124,7 @@ priv fn composer_tools(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette,
     let r: view room.Writer = s.room.writer
     let size = icon_size(s)
     let wants = r.wants()
-    let label = if wants is .Some(n) && n > 0 { "Options $n" } else { "Options" }
+    let label = if wants is .Some(n) { "Options $n" } else { "Options" }
     let tools: Vec<(ink.Kind, app.Sign, str)> = [(.Pen, .Pen, "Draw freely"), (.Arrow, .Arrow, "Draw an arrow"), (.Box, .Box, "Draw a box"), (.Path, .Path, "Mark a path over time")]
     v.row("tools", ui.Box { h: .Fill, gap: 4.0 }, |mut v| {
         for tool in tools {
@@ -141,6 +139,7 @@ priv fn composer_tools(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette,
         if r.kind.stands() { return }
         v.row("options", ui.Box { w: .Fixed(s.fonts.width(label, app.BODY) + 40.0), h: .Fixed(size), align: .Center, gap: 6.0, pad: insets(8.0, 0.0, 6.0, 0.0), style: if wants.is_some() { look.row_on } else { look.button } }, |mut v| {
             v.on_click(.Film(.WantOptions))
+            v.on_key(.Space, ui.Mods {}, .Film(.WantOptions))
             v.describe(ui.SELECTABLE | if wants.is_some() { ui.SELECTED } else { 0u8 }, "Let the AI send options to choose from")
             sign_view(mut v, "sign", .Options, 16.0, own.ink)
             v.text_box("label", label, .Fill, .Fixed(18.0), look.body)

@@ -156,7 +156,7 @@ test "options need a name, and the first is in the film" {
     assert state_of(after(after(door(), "{\"wantsOptions\":10}", "t0"), "{\"options\":{\"options\":[$one]}}", "t")) == .Waiting
     assert why(door(), "{\"options\":{\"options\":[]}}", "t").contains("1 to 20 options at a time, got 0")
     assert why(door(), "{\"options\":{\"options\":[$one,{\"picture\":\"p\"}]}}", "t") == "option 2 needs its name"
-    for bad in ["1", "21", "2.5", "\"x\""] { assert why(door(), "{\"wantsOptions\":$bad}", "t").contains("wantsOptions takes") }
+    for bad in ["-1", "21", "2.5", "\"x\""] { assert why(door(), "{\"wantsOptions\":$bad}", "t").contains("wantsOptions takes") }
 }
 
 test "a note that collides with what must always be so says with what, and needs no picture" {

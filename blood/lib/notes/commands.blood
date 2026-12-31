@@ -1,0 +1,212 @@
+/// What the creator can write into the words of a note as a command: `/image 5`, `/quality high`. The table is all there
+/// is to them: what is offered while somebody types, how a note is read and what the AI hears of it come out of its rows.
+namespace notes
+
+@derive(Eq)
+pub struct Value {
+    pub name: str
+    pub what: str
+    /// What the AI does about it.
+    pub how: str = ""
+}
+
+@derive(Eq)
+pub struct Command {
+    pub name: str
+    pub what: str
+    /// The first is meant where none is given.
+    pub values: Vec<notes.Value>
+    /// It asks for so many options, and takes any whole number.
+    pub counts: bool = false
+}
+
+pub fn commands() -> Vec<notes.Command> {
+    [
+        Command { name: "image", what: "Pictures to choose from", values: [Value { name: "3", what: "pictures" }, Value { name: "5", what: "pictures" }, Value { name: "10", what: "pictures" }, Value { name: "20", what: "pictures, the most at once" }], counts: true }
+        Command {
+            name: "quality", what: "How fine the options are rendered"
+            values: [
+                Value { name: "draft", what: "720p, the quickest", how: "bun run render stills" }
+                Value { name: "high", what: "1080p", how: "bun run render stills --res 1080" }
+                Value { name: "final", what: "1440p, like the finished film", how: "bun run render stills --res 1440" }
+                Value { name: "max", what: "2160p, the slowest", how: "bun run render stills --res 2160" }
+            ]
+        }
+    ]
+}
+
+/// A command in words, from its first byte to the one behind it.
+@derive(Eq)
+pub struct Found { pub name: str, pub value: str, pub from: u64, pub to: u64 }
+
+/// As it stands in a note.
+pub fn Found.written(f: notes.Found) -> str { "`/${f.name} ${f.value}`" }
+
+priv fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' }
+
+priv fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+priv fn is_word(c: u8) -> bool { is_digit(c) || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
+
+/// The end of the letters and digits from `at` on.
+priv fn word_end(text: str, at: u64) -> u64 {
+    let end = at
+    while end < text.len() && is_word(text.byte(end)) { end += 1 }
+    end
+}
+
+priv fn is_number(text: str) -> bool {
+    for i in 0..text.len() { if !is_digit(text.byte(i)) { return false } }
+    !text.is_empty()
+}
+
+/// The command `name`, in small letters or not.
+priv fn command_of(name: str) -> Option<notes.Command> {
+    let small = std.text.ascii_lower_str(name).clone()
+    for c in commands() { if c.name == small { return .Some(c.clone()) } }
+    .None
+}
+
+/// `said` as a value of the command; `.None` where it is none.
+priv fn Command.value(c: notes.Command, said: str) -> Option<str> {
+    let small = std.text.ascii_lower_str(said).clone()
+    if c.counts && is_number(small) { return .Some(small) }
+    if c.values.any({ v => v.name == small }) { .Some(small) } else { .None }
+}
+
+/// Whether a command can begin at the slash `at`: not within a word, a path or an address.
+priv fn begins(text: str, at: u64) -> bool { at == 0 || is_space(text.byte(at - 1)) || text.byte(at - 1) == '`' && (at == 1 || is_space(text.byte(at - 2))) }
+
+/// The command whose slash stands `at`. `/10` was how pictures were asked for before there were commands.
+priv fn found_at(text: str, at: u64) -> Option<notes.Found> {
+    if !begins(text, at) { return .None }
+    let from = if at > 0 && text.byte(at - 1) == '`' { at - 1 } else { at }
+    let end = word_end(text, at + 1)
+    let name = text[at + 1..end].clone()
+    let out = if is_number(name) { Found { name: "image", value: name.clone(), from, to: end } } else {
+        let command = command_of(name) ?? return .None
+        let to = if end < text.len() && text.byte(end) == ' ' { word_end(text, end + 1) } else { end }
+        // `/image 1/2 of it` asks for pictures of half of it.
+        let is_whole = to == text.len() || text.byte(to) != '/'
+        let said = if to > end + 1 && is_whole { command.value(text[end + 1..to].clone()) } else { Option<str>.None }
+        if said is .Some(value) { Found { name: command.name.clone(), value: value.clone(), from, to } } else { Found { name: command.name.clone(), value: command.values[0].name.clone(), from, to: end } }
+    }
+    if out.to < text.len() && text.byte(out.to) == '/' { return .None }
+    if from < at && out.to < text.len() && text.byte(out.to) == '`' { out.to += 1 }
+    .Some(out)
+}
+
+pub fn found_in(text: str) -> Vec<notes.Found> {
+    let out: Vec<notes.Found> = []
+    let at: u64 = 0
+    while at < text.len() {
+        if text.byte(at) == '/' && found_at(text, at) is .Some(f) { at = std.num.max(f.to, at + 1); out.push(f) } else { at += 1 }
+    }
+    out
+}
+
+/// The words with every command as a note keeps it.
+pub fn written(text: str) -> str {
+    let (out, kept): (str, u64) = ("", 0)
+    for f in found_in(text) {
+        out.push(text[kept..f.from])
+        out.push(f.written())
+        kept = f.to
+    }
+    out.push(text[kept..])
+    out.trim().clone()
+}
+
+/// The words without the commands in them.
+pub fn plain(text: str) -> str {
+    let (out, kept): (str, u64) = ("", 0)
+    for f in found_in(text) {
+        // The space before it goes along, so that no two stay beside each other.
+        out.push(if f.from > kept && text.byte(f.from - 1) == ' ' { text[kept..f.from - 1] } else { text[kept..f.from] })
+        kept = f.to
+    }
+    out.push(text[kept..])
+    out.trim().clone()
+}
+
+/// How many options the words ask for, never more than an AI may send at a time.
+pub fn options_in(text: str) -> Option<u64> {
+    let counting = [c.name.clone() for c in commands() if c.counts]
+    let sum: Option<u64> = .None
+    for f in found_in(text) {
+        if !counting.contains(f.name) { continue }
+        let n = std.num.min(std.num.parse_u64(f.value) ?? MOST_OPTIONS, MOST_OPTIONS)
+        sum = .Some((sum ?? 0) + n)
+    }
+    .Some(std.num.clamp(sum ?? return .None, FEWEST_OPTIONS, MOST_OPTIONS))
+}
+
+/// What the creator said last with commands that are no number of options: the value of each.
+pub fn choices_of(row: std.json.Value) -> Vec<(notes.Command, notes.Value)> {
+    let said: Vec<str> = [js.json.text(row, "text")]
+    for ask in js.json.list(js.json.get(row, "asks")) { said.push(js.json.text(ask, "text")) }
+    let out: Vec<(notes.Command, notes.Value)> = []
+    for c in commands() {
+        if c.counts { continue }
+        let last = ""
+        for text in said { for f in found_in(text) { if f.name == c.name { last = f.value.clone() } } }
+        for v in c.values { if v.name == last { out.push((c.clone(), v.clone())) } }
+    }
+    out
+}
+
+/// One line of what is offered to somebody who types a command.
+@derive(Eq)
+pub struct Offer {
+    pub label: str
+    pub what: str
+    pub is_default: bool = false
+    /// What takes the place of what was typed.
+    pub put: str
+    /// Nothing is left to choose.
+    pub ends: bool = true
+}
+
+/// What fits the command that is typed between `from` and `to`.
+@derive(Eq)
+pub struct Offers { pub from: u64, pub to: u64, pub list: Vec<notes.Offer> }
+
+/// The commands or values for somebody who has written `before` and has `after` behind the caret; `.None` where no
+/// command is being typed.
+pub fn offers(before: str, after: str) -> Option<notes.Offers> {
+    let slash = before.len()
+    while slash > 0 && before.byte(slash - 1) != '/' {
+        if before.byte(slash - 1) == '\n' || before.byte(slash - 1) == '`' { return .None }
+        slash -= 1
+    }
+    if slash == 0 || !begins(before, slash - 1) { return .None }
+    let typed = before[slash..]
+    let is_quoted = slash > 1 && before.byte(slash - 2) == '`'
+    let rest = word_end(after, 0)
+    let close: u64 = after.find("`") ?? after.len()
+    if is_quoted && close < std.num.min(after.find("\n") ?? after.len(), after.len()) { rest = close + 1 }
+    let gap = if rest < after.len() && is_space(after.byte(rest)) { "" } else { " " }
+    let list: Vec<notes.Offer> = []
+    let end = word_end(typed, 0)
+    let name = typed[0..end].clone()
+    if end == typed.len() {
+        let small = std.text.ascii_lower_str(name).clone()
+        for c in commands() {
+            if c.counts && is_number(name) {
+                list.push(Offer { label: "/${c.name} $name", what: c.what.clone(), put: "`/${c.name} $name`$gap" })
+            } else if c.name.starts_with(small) { list.push(Offer { label: "/${c.name}", what: c.what.clone(), put: "/${c.name} ", ends: false }) }
+        }
+    } else {
+        let command = command_of(name) ?? return .None
+        let after_name = typed[end + 1..].clone()
+        let value = std.text.ascii_lower_str(after_name).clone()
+        if typed.byte(end) != ' ' || word_end(value, 0) != value.len() { return .None }
+        if command.counts && is_number(value) && !command.values.any({ v => v.name == value }) { list.push(Offer { label: value.clone(), what: command.values[0].what.clone(), put: "`/${command.name} $value`$gap" }) }
+        for i in 0..command.values.len() {
+            let v: view notes.Value = command.values[i]
+            if v.name.starts_with(value) { list.push(Offer { label: v.name.clone(), what: v.what.clone(), is_default: i == 0, put: "`/${command.name} ${v.name}`$gap" }) }
+        }
+    }
+    if list.is_empty() { return .None }
+    .Some(Offers { from: slash - (if is_quoted { 2 } else { 1 }), to: before.len() + rest, list })
+}

@@ -41,6 +41,22 @@ priv fn style_of(look: app.Palette, own: app.RoomLook, words: app.Words) -> ui.S
     match words { .Body => look.body, .Soft => look.soft, .Small => look.small, .Struck => own.struck, .Bad => look.warning, .Strong => look.strong, .Collides => own.collides }
 }
 
+/// Text lines in which the commands of the creator stand out.
+priv fn said_lines(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, lines: Vec<str>, font: app.Type, style: ui.StyleId) {
+    let parts = command_parts(lines)
+    if !parts.any({ line => line.len() > 1 || line.any({ part => part.1 }) }) { text_lines(mut v, "lines", lines, style); return }
+    v.col("lines", ui.Box { h: .Fixed(lines.len().to_f32() * 19.0) }, |mut v| {
+        for i in 0..parts.len() {
+            v.row_ix(i, ui.Box { h: .Fixed(19.0) }, |mut v| {
+                for k in 0..parts[i].len() {
+                    let (words, is_command) = (parts[i][k].0.clone(), parts[i][k].1)
+                    v.row_ix(k, ui.Box { w: .Fixed(s.fonts.width(words, font)), h: .Fixed(18.0), style: if is_command { own.command } else { own.clear } }, |mut v| { v.text_box("part", words, .Fill, .Fixed(19.0), style) })
+                }
+            })
+        }
+    })
+}
+
 /// A place for words: the host's own field while it has the keyboard there, else what is written in it.
 pub fn words_field(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, place: str, hint: str, text: str, w: f32, h: f32, act: room.Act) {
     let covered = s.room.look is .Pictures { .. } || s.room.deleting.is_some()
@@ -101,7 +117,7 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                     v.on_click(.Film(does.clone()))
                     v.describe(0u8, std.text.join(lines, " "))
                 }
-                text_lines(mut v, "lines", lines, if act is .Some(.Toggle { .. }) { own.link_small } else { style_of(look, own, words) })
+                if act is .Some(.Toggle { .. }) { text_lines(mut v, "lines", lines, own.link_small) } else { said_lines(s, mut v, own, lines, if words == .Strong { app.STRONG } else { app.BODY }, style_of(look, own, words)) }
             })
         }
         .Covers { list, w: each } => {

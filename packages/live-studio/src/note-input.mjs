@@ -11,7 +11,7 @@ import {
 import { MOST_OPTIONS } from "./note-state.mjs";
 
 const rating = z.number().int().min(1).max(10);
-const optionCount = z.number().int().min(0).max(MOST_OPTIONS).refine((n) => n !== 1);
+const optionCount = z.number().int().min(0).max(MOST_OPTIONS);
 const jpeg = z.string().startsWith("data:image/jpeg;base64,/9j/").nullish();
 const NoteCompareVideo = z.object({
   path: z.string().min(1).max(300).refine(isValidCompareVideoPath, "Invalid compare video path"),

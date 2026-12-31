@@ -46,13 +46,32 @@ test "the thread shows what counts now and the rest by age" {
     assert lasting(7250) == "0:07" && lasting(3723000) == "1:02:03"
 }
 
-test "a slash of its own asks for options and leaves the words" {
-    let cases: Vec<(str, Option<u64>, str)> = [
-        ("/", .Some(0), ""), ("/10 other chairs", .Some(10), "other chairs"), ("other chairs /10", .Some(10), "other chairs"), ("warm /3 or cold", .Some(3), "warm or cold")
-        ("one\n/4\ntwo", .Some(4), "one\n\ntwo"), ("/1", .Some(0), ""), ("/99999999999999999999999", .Some(20), ""), ("/2 no, /5", .Some(5), "no,")
-        ("half of it, 1/2", .None, "half of it, 1/2"), ("sofa/chair", .None, "sofa/chair"), ("/abc https://a.b/3 /3d", .None, "/abc https://a.b/3 /3d"), ("ghế /6", .Some(6), "ghế")
+test "commands in the words of a note say how many options and how fine, and stand in backticks" {
+    let cases: Vec<(str, Option<u64>, str, str)> = [
+        ("/image", .Some(3), "`/image 3`", ""), ("other chairs /image 5, please", .Some(5), "other chairs `/image 5`, please", "other chairs, please")
+        ("`/image 5` warm `/quality high`", .Some(5), "`/image 5` warm `/quality high`", "warm"), ("/IMAGE 100 ghế", .Some(20), "`/image 100` ghế", "ghế")
+        ("/image two chairs", .Some(3), "`/image 3` two chairs", "two chairs"), ("/image 1/2 of it", .Some(3), "`/image 3` 1/2 of it", "1/2 of it")
+        ("one\n/10\ntwo", .Some(10), "one\n`/image 10`\ntwo", "one\n\ntwo"), ("/quality", .None, "`/quality draft`", "")
+        ("half, 1/2", .None, "half, 1/2", "half, 1/2"), ("cars / trucks", .None, "cars / trucks", "cars / trucks")
+        ("sofa/image https://a.b/image /images /3d /image/3", .None, "sofa/image https://a.b/image /images /3d /image/3", "sofa/image https://a.b/image /images /3d /image/3")
     ]
-    for c in cases { assert wish(c.0) == Wish { count: c.1, words: c.2.clone() } }
+    for c in cases { assert (options_in(c.0), written(c.0), plain(c.0)) == (c.1, c.2.clone(), c.3.clone()) }
+}
+
+priv fn offered(before: str, after: str) -> str {
+    let .Some(o) = offers(before, after) else { return "" }
+    "${o.from}-${o.to} ${std.text.join(["${line.label}${if line.is_default { "*" } else { "" }}" for line in o.list], " ")} > ${o.list[0].put}"
+}
+
+test "what is offered follows what is typed, and nothing is in words, paths and commands that are whole" {
+    assert offered("warm /", "") == "5-6 /image /quality > /image "
+    assert offered("/q", "") == "0-2 /quality > /quality "
+    assert offered("/image ", "") == "0-7 3* 5 10 20 > `/image 3` "
+    assert offered("/image 1", " x") == "0-8 1 10 > `/image 1`"
+    assert offered("/quality ", "") == "0-9 draft* high final max > `/quality draft` "
+    assert offered("a `/image ", "3` b") == "2-12 3* 5 10 20 > `/image 3`"
+    assert offered("/10", "") == "0-3 /image 10 > `/image 10` "
+    for whole in ["`/image 3`", "`/image 3` ", "a/", "https:/", "/image x", "/image 3 ", "/nothing", "/\n", "no"] { assert offered(whole, "").is_empty() }
 }
 
 priv fn split() -> ink.Sides { ink.Sides { category: "compare", layout: "hstack" } }

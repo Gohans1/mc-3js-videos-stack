@@ -89,6 +89,8 @@ pub struct RoomLook {
     pub struck: ui.StyleId
     /// What cannot hold together with something that must always be so.
     pub collides: ui.StyleId
+    /// Under a command in the words of a note.
+    pub command: ui.StyleId
     /// Cuts what lies below out of the window, down to what a native host shows there.
     pub hole: ui.StyleId
 }
@@ -131,6 +133,7 @@ pub fn room_look(s: app.Model, mut v: ui.View<app.Msg>) -> app.RoomLook {
         link_small: v.style(letters(app.SMALL, c.accent_ink))
         struck: v.style(letters(app.BODY, c.faint))
         collides: v.style(letters(app.BODY, tint(s.light, .Conflict).ink))
+        command: v.style(ui.Style { bg: .Some(rgb(c.chosen)), radius: 4.0 })
         hole: v.style(ui.Style { vibrancy: true })
     }
 }

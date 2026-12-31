@@ -95,11 +95,14 @@ priv fn head(row: std.json.Value) -> str {
     }
 }
 
+const MOST: u64 = notes.MOST_OPTIONS
+
 priv fn option_lines(dir: str, row: std.json.Value) -> Vec<str> {
     let out: Vec<str> = []
     if wanted_now(row) is .Some(count) {
-        let many = if count == "several" { "as many draft pictures as make sense" } else { "about $count draft pictures (a wish: fewer good ones are better than weak ones)" }
-        out.push("WANTS OPTIONS: make $many that each answer the note another way, put them in the order of your taste, best first, build that one into the film, then bun run options ${js.json.text(row, "id")} <list.json> (bun run options --help)")
+        let many = if count == "several" { "as many draft pictures as make sense" } else { "about $count draft ${pictures(count)} (a wish: fewer good ones are better than weak ones, and $MOST at a time is the most)" }
+        let made = chosen(row)
+        out.push("WANTS OPTIONS: make $many that each answer the note another way, put them in the order of your taste, best first, build that one into the film, then bun run options ${js.json.text(row, "id")} <list.json> (bun run options --help)${if made.is_empty() { "" } else { ". They chose $made" }}")
     }
     let rounds = js.json.list(js.json.get(row, "rounds"))
     if rounds.is_empty() { return out }

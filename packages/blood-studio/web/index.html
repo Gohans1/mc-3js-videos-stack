@@ -23,8 +23,8 @@
 <link rel="preload" href="api/index" as="fetch" crossorigin>
 <style>
   /* The colours of app/style.blood that the page itself needs. */
-  :root { color-scheme:dark; --ground:#100f0f; --ink:#cecdc3; --focus:#92bfdb; --faint:#9f9d96; --warning:#f89a8a; --backdrop:#1d1e22 }
-  :root[data-look=light] { color-scheme:light; --ground:#fffcf0; --ink:#100f0f; --focus:#1a4f8c; --faint:#575653; --warning:#942822 }
+  :root { color-scheme:dark; --ground:#100f0f; --ink:#cecdc3; --focus:#92bfdb; --faint:#9f9d96; --warning:#f89a8a; --backdrop:#1d1e22; --sheet:#1c1b1a; --line:#403e3c; --command:#205ea666 }
+  :root[data-look=light] { color-scheme:light; --ground:#fffcf0; --ink:#100f0f; --focus:#1a4f8c; --faint:#575653; --warning:#942822; --sheet:#fffcf0; --line:#dad8ce; --command:#4385be40 }
   * { box-sizing:border-box }
   html,body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:var(--ground); font:13px system-ui,sans-serif }
   body { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
@@ -54,6 +54,17 @@
   .words::placeholder { color:var(--faint); opacity:1 }
   .words:read-only { opacity:.7 }
   @media (pointer:coarse) { .words { font-size:16px } }
+  /* Lies letter for letter under the words and paints the ground of the commands in them. */
+  #portals-over .words-behind { pointer-events:none; color:transparent; overflow:hidden; scrollbar-color:transparent transparent; white-space:pre-wrap; overflow-wrap:break-word }
+  .words-behind mark { color:inherit; background:var(--command); border-radius:4px; box-shadow:0 0 0 1px var(--command) }
+  #portals-over .words-menu { pointer-events:auto; user-select:none; touch-action:pan-y; z-index:1; min-width:248px; max-width:calc(100% - 16px); max-height:252px; overflow-y:auto;
+    padding:4px; border-radius:10px; background:var(--sheet); color:var(--ink); box-shadow:0 0 0 1px var(--line), 0 8px 24px rgb(0 0 0 / .35); font:13px/18px system-ui,sans-serif }
+  .words-offer { display:flex; align-items:center; gap:10px; min-height:32px; padding:0 8px; border-radius:7px; cursor:default }
+  .words-offer[aria-selected=true] { background:var(--command) }
+  .words-offer b { font-weight:600 }
+  .words-offer span { flex:1; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .words-offer i { font-style:normal; font-size:11px; color:var(--focus) }
+  @media (pointer:coarse) { .words-offer { min-height:44px } }
   #error { position:fixed; left:12px; bottom:12px; color:var(--warning) }
   #status, #counter, #stats, #renderer { display:none }
 </style>

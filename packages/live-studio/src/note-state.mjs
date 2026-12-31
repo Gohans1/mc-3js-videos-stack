@@ -3,7 +3,7 @@ import { MAX_FOV, MIN_FOV } from "film-kit/lens";
 import { noteWorkElapsedMs } from "./note-work.ts";
 
 export const STATES = ["open", "fixing", "check", "done"];
-export const FEWEST_OPTIONS = 2;
+export const FEWEST_OPTIONS = 1;
 export const MOST_OPTIONS = 20;
 const lastFix = (n) => n.fixes?.at(-1);
 export const lastRound = (n) => n.rounds?.at(-1);

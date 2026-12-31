@@ -80,6 +80,9 @@ pub fn Rooms.perform(mut r: desktop.Rooms, order: room.Order, mut shots: desktop
             r.words.open = open
             if fresh { r.words.text = .Some(text.clone()) }
         }
+        // The field of this program says nothing of its caret, so nothing is offered in it; a command typed out counts.
+        .Type { words, .. } => { r.words.text = .Some(words.clone()) }
+        .Offer { .. } => {}
         .Pictures { first, files } => shots.name(first, files)
         // The renderer keeps the last ones it showed.
         .Ready { .. } => {}

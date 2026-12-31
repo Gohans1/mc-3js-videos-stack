@@ -148,3 +148,26 @@ pub fn Fonts.wrapped(fonts: app.Fonts, text: str, width: f32, type_: app.Type, m
     if start < text.len() { out.push(fonts.fitted(text[start..].trim(), width, type_)) }
     out
 }
+
+/// The parts of each line, and whether one is of a command as a note keeps it, which can go on in the next line.
+pub fn command_parts(lines: Vec<str>) -> Vec<Vec<(str, bool)>> {
+    let inside = false
+    let out: Vec<Vec<(str, bool)>> = []
+    for line in lines {
+        let (parts, kept, at): (Vec<(str, bool)>, u64, u64) = ([], 0, 0)
+        while at < line.len() {
+            let starts = !inside && line.byte(at) == '`' && at + 1 < line.len() && line.byte(at + 1) == '/'
+            let ends = inside && line.byte(at) == '`'
+            if starts || ends {
+                let cut = if ends { at + 1 } else { at }
+                if cut > kept { parts.push((line[kept..cut].clone(), inside)) }
+                kept = cut
+                inside = starts
+            }
+            at += 1
+        }
+        if kept < line.len() { parts.push((line[kept..].clone(), inside)) }
+        out.push(parts)
+    }
+    out
+}
