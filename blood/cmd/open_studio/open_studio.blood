@@ -35,6 +35,9 @@ priv enum Found {
     Ours { server: protocol.Server }
 }
 
+/// Each port has its own, for two of them can run at a time.
+priv fn log_of(root: str, port: u64) -> str { if port == protocol.PORT { "$root/.studio/blood-studio.log" } else { "$root/.studio/blood-studio-$port.log" } }
+
 priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
 
 priv fn read_asked(argv: Vec<str>, here: str) -> Asked needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
@@ -106,7 +109,7 @@ priv fn addresses(t: Tried, server: protocol.Server, how: str) -> str needs { st
     }
     if t.stale { lines.push("it is older than its source: mc blood studio, then stop it and start it again") }
     lines.push("pid: ${server.pid}")
-    if t.asked.mode != .Stay && files.is_file("${server.repo}/.studio/blood-studio.log") { lines.push("log: ${server.repo}/.studio/blood-studio.log") }
+    if t.asked.mode != .Stay && files.is_file(log_of(server.repo, port)) { lines.push("log: ${log_of(server.repo, port)}") }
     "${std.text.join(lines, "\n")}\n"
 }
 
@@ -135,22 +138,32 @@ priv fn log_tail(path: str) -> str needs { std.sys.Fs } {
     std.text.join([lines[i].clone() for i in first..lines.len()], "\n")
 }
 
+/// What tells Windows to run `line` by itself and hidden, and prints its pid. A program that is only detached still ends
+/// with the job its starter is in, as when the session of an agent is over.
+priv fn by_windows(line: str, dir: str) -> str {
+    let (line, dir) = (line.replace("'", "''"), dir.replace("/", "\\").replace("'", "''"))
+    """
+    $$hidden = New-CimInstance Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    $$made = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = '$line'; CurrentDirectory = '$dir'; ProcessStartupInformation = $$hidden } -ErrorAction Stop
+    $$made.ProcessId
+    exit $$made.ReturnValue
+    """
+}
+
 priv fn detach(t: Tried) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Net, web.Net } fails { args.Halt, std.sys.IoError } {
     std.sys.Fs.make_dir_all(std.path.parent(t.log) ?? ".")?
-    let options = std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: t.log.clone() }, stderr: .MergeStdout, own_group: true, reset_sigpipe: true, detached: true }
-    let child = std.sys.spawn_io(server_command(t), options)?
-    let pid = child.pid().to_u64()
-    let server = wait_for(t.asked.port, || -> bool { !proc.alive(pid) })
-    match move child.detach() {
-        .Ok(_) => {}
-        .Err(held) => {
-            let std.sys.IoDetachError { child, error } = move held
-            let _ = child.abort()
-            fail stop("Windows does not let studio go on without this command: ${error.kind.message()}")
-        }
-    }
-    if server is .Some(server) { return addresses(t, server, "live")? }
-    std.sys.Process.kill(pid, 9) ?? ()
+    let command = server_command(t)
+    let words = std.text.join(["\"$word\"" for word in command.args], " ")
+    let line = "cmd.exe /d /s /c \"\"${command.program}\" $words > \"${t.log}\" 2>&1\""
+    let starter = std.sys.command("powershell.exe")
+    starter.args = ["-NoProfile", "-Command", by_windows(line, t.root)]
+    let asked = std.sys.Process.run_status(starter)?
+    let pid = std.num.parse_u64(asked.stdout.trim()) ?? 0
+    if proc.exit_code(asked.status) != 0 || pid == 0 { fail stop("Windows does not start studio: ${asked.stderr.trim()}") }
+    if wait_for(t.asked.port, || -> bool { !proc.alive(pid) }) is .Some(server) { return addresses(t, server, "live")? }
+    let ender = std.sys.command("taskkill.exe")
+    ender.args = ["/T", "/F", "/PID", "$pid"]
+    let _ = try std.sys.Process.run_status(ender)
     fail stop("studio did not start:\n${log_tail(t.log)}")
 }
 
@@ -186,7 +199,7 @@ priv fn run(argv: Vec<str>) -> u8 needs { proc.Kernel, std.sys.Host, std.tasks.T
     let asked = read_asked(argv, js.path.absolute(".")?)?
     let root = js.path.posix(try { repo.root()? } catch { m => fail stop(m.text()) })
     let port = asked.port
-    let t = Tried { log: "$root/.studio/blood-studio.log", root, asked, stale: std.sys.Env.var("MC_STUDIO_STALE").is_some() }
+    let t = Tried { log: log_of(root, port), root, asked, stale: std.sys.Env.var("MC_STUDIO_STALE").is_some() }
     let text = match find(port) {
         .Stranger => fail stop("another program answers on port $port: give another one, bun run studio <port>"),
         .Ours { server } => match t.asked.mode {
