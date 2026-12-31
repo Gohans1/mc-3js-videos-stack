@@ -274,7 +274,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
     const INTERNAL_WORKER_OR_HELPER_FILES = new Set([
       ...pList(
         "packages/live-studio/",
-        "qc wrong-place src/cli src/page-build-cli perf/edit-loop",
+        "qc wrong-place src/cli src/draft-after src/page-build-cli src/ref-cuts perf/edit-loop",
         ".mjs",
       ),
       "packages/mc-assets/vendor.mjs",
