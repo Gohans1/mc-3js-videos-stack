@@ -39,6 +39,7 @@ import {
   resolveNarrowTab,
 } from "../core/selection";
 import { set, studio, type StudioState, useStudio } from "../core/store";
+import { isToFix } from "../notes/note-filter";
 import { NoteStatusGlyph } from "../notes/note-parts";
 import { NoteList } from "../notes/NoteList";
 import { useOpenFilm } from "../openfilm/state";
@@ -202,7 +203,7 @@ const countNotes = (notes: StudioState["notes"]) => {
     asking = 0;
   for (const n of notes) {
     const st = noteState(n);
-    if (st === "open" && n.purpose !== "reference") open++;
+    if (st === "open" && isToFix(n)) open++;
     else if (st === "check") {
       if (isAsking(n)) asking++;
       else check++;

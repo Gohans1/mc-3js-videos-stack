@@ -63,3 +63,14 @@ test("score filters include the last scored attempts after an unscored entry", (
   expect(matchesNoteMetadata(note, { aiRating: 9, reviewRating: 8 })).toBe(true);
   expect(matchesNoteMetadata(note, { aiRating: 7, reviewRating: 8 })).toBe(false);
 });
+
+test("an Always and a Rule are not open work, yet stay in the whole list under their own purpose", () => {
+  for (const purpose of ["always", "rule"] as const) {
+    const note = { purpose, state: "open" as const };
+    expect(matchesOverlayStatus(note, "open")).toBe(false);
+    expect(matchesOverlayStatus(note, "all")).toBe(true);
+    expect(matchesNoteMetadata(note, { purpose: "feedback" })).toBe(false);
+    expect(matchesNoteMetadata(note, { purpose })).toBe(true);
+    expect(noteMatchesOverlayVideo(note)).toBe(purpose === "always");
+  }
+});

@@ -278,7 +278,7 @@ function BoardCard({
                 state={state}
                 asking={asking}
                 needsWork={needsWork}
-                reference={n.purpose === "reference"}
+                purpose={n.purpose}
               />
             )}
             {state === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
@@ -956,7 +956,7 @@ function NoteTableRow({
   const lit = useLit(`note:${n.id}`);
   const { firstLine, extraLines } = splitNoteHeadline(n.text);
 
-  const statusText = noteStatusLabel(state, asking, needsWork, n.purpose === "reference");
+  const statusText = noteStatusLabel(state, asking, needsWork, n.purpose);
   const statusToneClass = noteStatusTextClass(state, asking, needsWork);
   const target = noteActionTarget(noteNum(n.id), stamp(t));
   const { ref: rowMotionRef, noteAttr } = useNoteMotion<HTMLTableRowElement>(n.id, state);
@@ -1278,7 +1278,7 @@ function NoteListRow({
   const inlineCue = getNoteInlineCue(n, state);
   const replying = replyId === n.id;
   const { firstLine, extraLines } = splitNoteHeadline(n.text);
-  const statusText = noteStatusLabel(state, asking, needsWork, n.purpose === "reference");
+  const statusText = noteStatusLabel(state, asking, needsWork, n.purpose);
   const target = noteActionTarget(noteNum(n.id), stamp(t));
   const { ref: rowRef, noteAttr } = useNoteMotion<HTMLDivElement>(n.id, state);
 
@@ -1641,9 +1641,9 @@ function GalleryCard({
                   "truncate text-xs font-medium",
                   noteStatusTextClass(state, asking, needsWork),
                 )}
-                title={noteStatusLabel(state, asking, needsWork, n.purpose === "reference")}
+                title={noteStatusLabel(state, asking, needsWork, n.purpose)}
               >
-                {noteStatusLabel(state, asking, needsWork, n.purpose === "reference")}
+                {noteStatusLabel(state, asking, needsWork, n.purpose)}
               </span>
               {state === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
             </div>

@@ -71,6 +71,7 @@ export interface NoteStanding {
   fixes?: readonly { ask?: boolean }[];
   rounds?: readonly NoteRound[];
 }
+export function stands(n: { purpose?: string }): boolean;
 export function noteState(n: NoteStanding): NoteState;
 export function isChoosing(n: NoteStanding): boolean;
 export function isAsking(n: NoteStanding): boolean;

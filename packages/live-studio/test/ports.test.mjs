@@ -106,6 +106,8 @@ describe("ports parsers", () => {
         { id: "n2", state: "check", fixes: [{ ask: true }] },
         { id: "n3", done: true },
         { id: "n4", removed: true },
+        { id: "n5", purpose: "always" },
+        { id: "n6", purpose: "rule", state: "open" },
       ]),
     ).toEqual({ open: 1, check: 1, done: 1, total: 3 });
   });

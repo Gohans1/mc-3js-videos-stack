@@ -13,7 +13,7 @@ interface NoteMetadata extends NoteFeedback, NoteStanding {
 export const DEFAULT_NOTE_NEAR_SECONDS = 2;
 
 export interface NoteMetadataFilter {
-  purpose?: "feedback" | "reference";
+  purpose?: NonNullable<NoteFeedback["purpose"]>;
   topics?: NoteType[];
   rating?: number;
   aiRating?: number;
@@ -36,8 +36,9 @@ export const noteVideoOptions = (notes: readonly NoteMetadata[]) =>
     .sort()
     .map((path) => [path, path || "Live (no recorded source)"] as const);
 
-export const notePurpose = (note: NoteMetadata) =>
-  note.purpose === "reference" ? "reference" : "feedback";
+export const notePurpose = (note: NoteMetadata) => note.purpose ?? "feedback";
+
+export const isToFix = (note: NoteMetadata) => notePurpose(note) === "feedback";
 
 export const matchesNoteMetadata = (note: NoteMetadata, filters: NoteMetadataFilter): boolean => {
   if (filters.purpose && notePurpose(note) !== filters.purpose) return false;
@@ -81,15 +82,16 @@ export const matchesOverlayStatus = (
   status: NoteStatusFilter,
 ) => {
   if (status === "all") return true;
-  if (status === "open" && notePurpose(note) === "reference") return false;
+  if (status === "open" && !isToFix(note)) return false;
   const asks = isAsking(note);
   return status === "asking" ? asks : status === noteState(note) && !asks;
 };
 
 export const noteMatchesOverlayVideo = (note: NoteMetadata, path?: string | null) => {
+  if (note.purpose === "rule") return false;
   const recordedPath = note.compareVideo?.path;
   if (recordedPath) return recordedPath === path;
-  return !path || notePurpose(note) === "feedback";
+  return !path || notePurpose(note) !== "reference";
 };
 
 export const NOTE_TOPIC_COLORS: Record<NoteType, string> = {

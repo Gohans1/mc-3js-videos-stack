@@ -239,7 +239,7 @@ function TimelinePickedCard({
               state={state}
               asking={asking}
               needsWork={needsWork}
-              reference={n.purpose === "reference"}
+              purpose={n.purpose}
             />
             {state === "fixing" && <NoteFixingTimer startedAt={n.claimedAt} />}
             <NoteTimeChip note={n} t={t} />

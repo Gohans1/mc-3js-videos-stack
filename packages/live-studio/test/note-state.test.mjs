@@ -92,6 +92,16 @@ test("reference cues stay outside the repair workflow", () => {
   assert.equal(n.fixes, undefined);
 });
 
+test("an Always and a Rule are never repaired, and new words leave them what they are", () => {
+  for (const purpose of ["always", "rule"]) {
+    const n = note({ purpose });
+    for (const change of [{ claim: true }, { fix: {} }, { options: { options: [] } }, { done: true }])
+      assert.match(applyChange(n, change, "t1").why, /nothing to fix/);
+    assert.deepEqual(applyChange(n, { text: "said better" }, "t2"), { ok: true });
+    assert.deepEqual([n.purpose, n.text, noteState(n), n.fixes], [purpose, "said better", "open", undefined]);
+  }
+});
+
 test("needs work: the creator's words join the thread and the note is the AI's again, its first words kept", () => {
   const n = note();
   submitFix(n, { what: "slam 0.3 s earlier" }, "t1");

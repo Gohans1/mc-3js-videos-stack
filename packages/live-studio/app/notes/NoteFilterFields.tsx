@@ -87,6 +87,8 @@ export function NoteFilterFields({
         options={[
           ["feedback", "Feedback"],
           ["reference", "Reference focus"],
+          ["always", "Always"],
+          ["rule", "Rule"],
         ]}
         value={filter.purpose}
         onChange={(purpose) =>

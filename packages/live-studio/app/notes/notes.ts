@@ -9,7 +9,7 @@ import {
   identifyNoteOperation as identifyOp,
   NOTE_OPERATION_HEADER,
 } from "../../src/note-operation.ts";
-import { applyChange, isAsking, isChoosing, lastRound, type NoteChange, noteState, WORD_NEAR } from "../../src/note-state.mjs";
+import { applyChange, isAsking, isChoosing, lastRound, type NoteChange, noteState, stands, WORD_NEAR } from "../../src/note-state.mjs";
 import { timingClock } from "../../src/timing-state.mjs";
 import { frameAt, visibleOutputAt } from "../../src/timing.mjs";
 import { activityNotice, lightNotes } from "../activity/activity";
@@ -79,7 +79,7 @@ import {
   matchesOverlayStatus,
   noteMatchesOverlayVideo,
   type NoteMetadataFilter,
-  notePurpose,
+  isToFix,
   noteTimelineColor,
 } from "./note-filter";
 import { matchesNoteFilters, sortPlacedNotes } from "./note-views-model";
@@ -185,7 +185,8 @@ const indexed = () => {
     marks,
   });
 };
-const pendingNotes = (ix: Index) => [...ix.open, ...ix.fixing].sort((a, b) => a.t - b.t);
+const pendingNotes = (ix: Index) =>
+  [...ix.open, ...ix.fixing].filter(({ n }) => !stands(n)).sort((a, b) => a.t - b.t);
 export const openNotes = () => pendingNotes(indexed()).map((p) => p.n);
 export const noteMarks = () => indexed().marks;
 export const drawnNotes = () => overlayNotes().drawn;
@@ -1863,7 +1864,7 @@ export const reviewList = (tab: ReviewTab) => {
   const matchesTab = ({ n }: Placed) =>
     state !== "check" || isAsking(n) === (tab === "asking");
   const rows = shownNotes()[state];
-  const group = state === "open" ? rows.filter(({ n }) => notePurpose(n) !== "reference") : rows;
+  const group = state === "open" ? rows.filter(({ n }) => isToFix(n)) : rows;
   const visible = state === "check" ? group.filter(matchesTab) : group;
   const targetId = get().reviewTarget;
   if (!targetId || visible.some(({ n }) => n.id === targetId)) return visible;

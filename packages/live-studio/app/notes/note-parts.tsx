@@ -149,13 +149,15 @@ const STATUS_LABEL: Record<NoteState, string> = {
   done: "Done",
 };
 
+const PURPOSE_LABEL = { reference: "Reference focus", always: "Always", rule: "Rule" } as const;
+
 export const noteStatusLabel = (
   state: NoteState,
   asking = false,
   needsWork = false,
-  reference = false,
+  purpose?: Note["purpose"],
 ): string => {
-  if (reference) return "Reference focus";
+  if (purpose && purpose !== "feedback") return PURPOSE_LABEL[purpose];
   if (state === "check" && asking) return "AI asks";
   if (state === "open" && needsWork) return "Needs work";
   return STATUS_LABEL[state];
@@ -179,15 +181,15 @@ export function NoteCardStatus({
   asking = false,
   needsWork = false,
   dense = false,
-  reference = false,
+  purpose,
 }: {
   state: NoteState;
   asking?: boolean;
   needsWork?: boolean;
   dense?: boolean;
-  reference?: boolean;
+  purpose?: Note["purpose"];
 }) {
-  const label = noteStatusLabel(state, asking, needsWork, reference);
+  const label = noteStatusLabel(state, asking, needsWork, purpose);
   const badgeRef = useRef<HTMLSpanElement>(null);
   const toneKey = `${state}:${asking}:${needsWork}`;
   const prevTone = useRef(toneKey);
@@ -284,7 +286,7 @@ export function NoteCardHeader({
         asking={asking}
         needsWork={needsWork}
         dense={dense}
-        reference={note.purpose === "reference"}
+        purpose={note.purpose}
       />
       {state === "fixing" && <NoteFixingTimer startedAt={note.claimedAt} />}
       {showTime && <NoteTimeChip note={note} t={t} dense={dense} />}

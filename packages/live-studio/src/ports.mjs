@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { noteState } from "./note-state.mjs";
+import { noteState, stands } from "./note-state.mjs";
 
 const STUDIO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_CACHE_TTL_MS = 2000;
@@ -309,6 +309,7 @@ export const countNotes = (notesArray) => {
   for (const note of notesArray) {
     if (!note || typeof note !== "object") continue;
     if (note.deleted === true || note.removed === true || note.gone === true) continue;
+    if (stands(note)) continue;
     const state = noteState(note);
     if (state === "open") open++;
     else if (state === "check") check++;

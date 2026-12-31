@@ -12,6 +12,8 @@ export const isChoosing = (n) =>
   n.state === "check" && Boolean(lastRound(n)) && lastRound(n).answeredAt === undefined;
 export const isAsking = (n) => n.state === "check" && !isChoosing(n) && Boolean(lastFix(n)?.ask);
 
+export const stands = (n) => n.purpose === "always" || n.purpose === "rule";
+
 const waitedForAScore = (n) => n.state === "check" && !isChoosing(n) && !isAsking(n);
 
 export const noteState = (n) => {
@@ -35,8 +37,11 @@ const to = (n, state) => {
 };
 const referenceFixIssue =
   "this reference cue guides matching the source and cannot be marked fixed";
+const STANDS = "this says what must always be so: there is nothing to fix, only to keep in mind";
+const REPAIR_STEPS = ["claim", "fix", "done", "options", "pick", "wantsOptions"];
 
 export const fixIssue = (n, fix) => {
+  if (stands(n)) return STANDS;
   if (n.purpose === "reference") return referenceFixIssue;
   const state = noteState(n);
   if (fix?.amend) {
@@ -256,6 +261,7 @@ export const applyChange = (n, change, at = new Date().toISOString()) => {
   const keys = Object.keys(change);
   if (keys.length !== 1 || !STEPS[keys[0]])
     return { ok: false, why: `one of ${Object.keys(STEPS).join(", ")}, got ${keys.join(", ")}` };
+  if (stands(n) && REPAIR_STEPS.includes(keys[0])) return { ok: false, why: STANDS };
   const why = STEPS[keys[0]](n, change[keys[0]], at);
   return why ? { ok: false, why } : { ok: true };
 };

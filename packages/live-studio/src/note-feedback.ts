@@ -48,7 +48,7 @@ export const NOTE_TYPE_LABELS: Readonly<Record<NoteType, string>> = {
 };
 
 export interface NoteFeedback {
-  purpose?: "reference" | "feedback";
+  purpose?: "reference" | "feedback" | "always" | "rule";
   refTemplate?: RefTemplate;
   type?: NoteType;
   types?: FeedbackType[];

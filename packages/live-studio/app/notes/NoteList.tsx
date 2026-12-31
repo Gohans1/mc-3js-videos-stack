@@ -69,7 +69,7 @@ import {
 } from "@/components/virtual-utils";
 import { cn } from "@/lib/utils";
 
-import { noteState } from "../../src/note-state.mjs";
+import { noteState, stands } from "../../src/note-state.mjs";
 import { useLit, useLitAny } from "../activity/activity";
 import { type SaveState, SaveStatus } from "../components/inspector";
 import { prefersReduced } from "../components/Motion";
@@ -86,6 +86,7 @@ import { noteActionTarget, noteShotTitle } from "./note-card-meta";
 import {
   metadataFilterCount,
   type NoteMetadataFilter,
+  isToFix,
   notePurpose,
   noteVideoOptions,
 } from "./note-filter";
@@ -719,6 +720,7 @@ type Row =
         | "checkHead"
         | "fixingHead"
         | "refHead"
+        | "standingHead"
         | "openHead"
         | "none"
         | "fold"
@@ -797,6 +799,12 @@ const GROUP_HEAD = {
   refHead: {
     label: "Reference focus",
     tone: "text-ai-text",
+    state: "open" as const,
+    asking: false,
+  },
+  standingHead: {
+    label: "Always & rules",
+    tone: "text-label",
     state: "open" as const,
     asking: false,
   },
@@ -1196,19 +1204,21 @@ export const NoteList = memo(function NoteList({
       metadataFilterCount(metadata) > 0,
     anyFiltered = narrowed || status !== "all";
   const allRawItems = useMemo(() => combineFilteredNotes(ix), [ix]);
-  const open = useMemo(() => allOpen.filter(({ n }) => notePurpose(n) !== "reference"), [allOpen]);
+  const open = useMemo(() => allOpen.filter(({ n }) => isToFix(n)), [allOpen]);
   const references = useMemo(
     () => allOpen.filter(({ n }) => notePurpose(n) === "reference"),
     [allOpen],
   );
   const ixOpen = useMemo(
-    () => ix.open.filter(({ n }) => notePurpose(n) !== "reference"),
+    () => ix.open.filter(({ n }) => isToFix(n)),
     [ix.open],
   );
   const ixReferences = useMemo(
     () => ix.open.filter(({ n }) => notePurpose(n) === "reference"),
     [ix.open],
   );
+  const standing = useMemo(() => allOpen.filter(({ n }) => stands(n)), [allOpen]);
+  const ixStanding = useMemo(() => ix.open.filter(({ n }) => stands(n)), [ix.open]);
   const allItems = useMemo(
     () =>
       combineFilteredNotes(
@@ -1282,12 +1292,18 @@ export const NoteList = memo(function NoteList({
         ...references.map((p): Row => ({ key: p.n.id, kind: "open", p })),
       );
     }
+    if (standing.length) {
+      r.push(
+        { key: "standingHead", kind: "standingHead" },
+        ...standing.map((p): Row => ({ key: p.n.id, kind: "open", p })),
+      );
+    }
     if (open.length) {
       r.push(
         { key: "openHead", kind: "openHead" },
         ...open.map((p): Row => ({ key: p.n.id, kind: "open", p })),
       );
-    } else if (!readyCheck.length && !askNotes.length && !fixing.length && !references.length) {
+    } else if (!r.length) {
       r.push({ key: "none", kind: "none" });
     }
     if (notes.length && (!narrowed || done.length > 0)) {
@@ -1307,6 +1323,7 @@ export const NoteList = memo(function NoteList({
     readyCheck,
     askNotes,
     references,
+    standing,
     done,
     doneOpen,
     narrowed,
@@ -1456,7 +1473,8 @@ export const NoteList = memo(function NoteList({
       r.kind === "checkHead" ||
       r.kind === "fixingHead" ||
       r.kind === "openHead" ||
-      r.kind === "refHead"
+      r.kind === "refHead" ||
+      r.kind === "standingHead"
     ) {
       const h = GROUP_HEAD[r.kind];
       const nCount =
@@ -1468,7 +1486,9 @@ export const NoteList = memo(function NoteList({
               ? count(fixing, ix.fixing)
               : r.kind === "refHead"
                 ? count(references, ixReferences)
-                : count(open, ixOpen);
+                : r.kind === "standingHead"
+                  ? count(standing, ixStanding)
+                  : count(open, ixOpen);
       return (
         <h3
           className={cn(
