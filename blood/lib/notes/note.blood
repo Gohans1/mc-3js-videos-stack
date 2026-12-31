@@ -7,13 +7,13 @@ pub enum Kind {
     Fix
     /// How a reference is.
     Reference
-    /// Something in the film the creator likes.
-    Keep
+    /// What must be so at one moment, now and after every change.
+    Always
     /// What holds in the whole film.
     Rule
 }
 
-const KINDS: [(notes.Kind, str); 4] = [(.Fix, "feedback"), (.Reference, "reference"), (.Keep, "keep"), (.Rule, "rule")]
+const KINDS: [(notes.Kind, str); 4] = [(.Fix, "feedback"), (.Reference, "reference"), (.Always, "always"), (.Rule, "rule")]
 
 /// The `purpose` of a note in the file; `.None` for a word that is none.
 pub fn Kind.named(name: str) -> Option<notes.Kind> {
@@ -27,7 +27,7 @@ pub fn Kind.name(k: notes.Kind) -> str {
 }
 
 /// Whether the note is there to be remembered: it has no work in it and is never done.
-pub fn Kind.stands(k: notes.Kind) -> bool { k == .Keep || k == .Rule }
+pub fn Kind.stands(k: notes.Kind) -> bool { k == .Always || k == .Rule }
 
 pub fn kind_of(row: std.json.Value) -> notes.Kind { Kind.named(js.json.text(row, "purpose")) ?? .Fix }
 
@@ -49,11 +49,11 @@ pub struct Source {
     pub duration: f64 = 0.0
 }
 
-/// The note a liked moment came out of.
+/// The note that made a moment what it must always be.
 @derive(Eq)
 pub struct From {
     pub note: str
-    /// When the fix the creator liked was handed in.
+    /// When the fix that did was handed in.
     pub fix: str
 }
 
@@ -124,8 +124,8 @@ pub struct Note {
     pub marks: Vec<ink.Mark> = []
     pub range: Option<(f64, f64)> = .None
     pub from: Option<notes.From> = .None
-    /// The creator wants to keep what comes out of it, once it is done.
-    pub is_to_keep: bool = false
+    /// What comes out of it must always stay so.
+    pub always_once_done: bool = false
     /// Pictures: the frame inside the film's folder, whether there is the part around the pin, and those added by hand.
     pub frame: str = ""
     pub has_crop: bool = false
@@ -189,7 +189,7 @@ pub fn From.read(row: std.json.Value) -> Option<notes.From> {
     if note.is_empty() { .None } else { .Some(From { note, fix: js.json.text(row, "fix") }) }
 }
 
-/// Whether the note a liked moment came out of was worked on again, or is about to be.
+/// Whether that note was worked on again, or is about to be.
 pub fn From.has_changed(from: notes.From, source: std.json.Value) -> bool { state_of(source) != .Done || js.json.text(last_fix(source), "at") != from.fix }
 
 /// `.None` when it names no file.
@@ -235,7 +235,7 @@ pub fn Note.read(row: std.json.Value) -> Option<notes.Note> {
         marks
         range: if range is .Some(r) && r.1 > r.0 { range } else { .None }
         from: From.read(js.json.get(row, "from"))
-        is_to_keep: js.json.has(row, "keep")
+        always_once_done: js.json.has(row, "always")
         frame: js.json.text(row, "img")
         has_crop: js.json.truthy(js.json.get(row, "crop"))
         refs: js.json.strs(js.json.get(row, "refs"))

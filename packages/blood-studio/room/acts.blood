@@ -51,10 +51,10 @@ pub enum Act {
     /// Puts the place for words where the answer goes.
     Answer { id: str }
     SendAnswer { id: str }
-    /// Puts the place for words where they say what the creator likes about a note that is done.
-    Praise { id: str }
-    /// Keeps what a note that is done became, with those words.
-    KeepIt { id: str }
+    /// Puts the place for words where they say what must stay about a note that is done.
+    SayAlways { id: str }
+    /// Says that what a done note became must always stay so, with those words.
+    SaveAlways { id: str }
     /// Shows the newest options of a note, as soon as the notes are there.
     OpenOptions { id: str }
     /// Another option in the view of options, by its number from 1.
@@ -69,10 +69,10 @@ pub enum Act {
     Swipe { hand: room.Hand, x: f64 }
     /// Chooses an option, or no longer.
     PickOption { option: u64 }
-    /// Chooses the option, and to keep what comes out of it.
-    PickToKeep { option: u64 }
-    /// Whether to keep what comes out of the choice.
-    KeepChoice { on: bool }
+    /// Chooses the option, and that what comes out of it always stays so.
+    PickAlways { option: u64 }
+    /// Whether what comes out of the choice must always stay so.
+    WithAlways { on: bool }
     /// Puts the place for words where those about the options go.
     Comment { id: str }
     SendPicks { id: str }
@@ -118,8 +118,8 @@ pub struct OptionsView {
     /// The option that is looked at, by its number from 1.
     pub at: u64 = 1
     pub picked: Vec<u64> = []
-    /// What the AI makes of the choice is to be kept.
-    pub keep: bool = false
+    /// What the AI makes of the choice must always stay so.
+    pub always: bool = false
     /// It fills the screen, where there is no room for all of them beside it.
     pub large: bool = false
     /// The film as it was shows in its place.
@@ -144,7 +144,7 @@ pub enum Tab {
     Yours
     Fixing
     Open
-    /// What the creator likes, and the rules.
+    /// What must always be so, at a moment or in the whole film.
     Standing
     Done
 }

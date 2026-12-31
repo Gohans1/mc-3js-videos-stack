@@ -27,7 +27,7 @@ pub fn Note.fits(n: notes.Note, sides: ink.Sides) -> bool {
 pub fn on_stage(all: Vec<notes.Note>, takes: |notes.Note| -> bool, sides: ink.Sides, now: f64) -> Vec<notes.Shown> {
     let out: Vec<(f64, notes.Shown)> = []
     for n in all {
-        if n.state != .Open || n.free_camera || !takes(n) { continue }
+        if n.state != .Open || n.kind == .Rule || n.free_camera || !takes(n) { continue }
         let fade = ink.fade(n.t, now)
         if fade <= 0.0 { continue }
         let fits = n.fits(sides)

@@ -176,7 +176,7 @@ priv fn check_note(note: std.json.Value) fails { notes.Refused } {
 }
 
 /// The words of a note nobody wrote any on; empty where it needs some.
-priv fn unsaid(kind: notes.Kind, wants: Option<u64>) -> str { if kind == .Keep { "Keep this as it is" } else if wants.is_some() { "Show me options" } else { "" } }
+priv fn unsaid(kind: notes.Kind, wants: Option<u64>) -> str { if kind == .Always { "Always like this" } else if wants.is_some() { "Show me options" } else { "" } }
 
 /// `POST /notes`
 pub fn Arrived.read(body: std.json.Value) -> notes.Arrived fails { notes.Refused } {

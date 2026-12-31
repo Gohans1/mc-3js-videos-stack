@@ -26,7 +26,7 @@ pub struct Room {
     pub looks_for: str = ""
     /// Slots of the last `Ready`.
     ready: Vec<u32> = []
-    /// Where the place for words is now: `note`, `answer/<id>`, `picks/<id>` or `keep/<id>`.
+    /// Where the place for words is now: `note`, `answer/<id>`, `picks/<id>` or `always/<id>`.
     pub focus: str = ""
     pub notices: Vec<room.Notice> = []
     /// Said for a moment.
@@ -99,7 +99,7 @@ const MOST_NOTICES: u64 = 2
 const SWIPE: f64 = 50.0
 /// A picture of the video that takes longer than this does not come; `web/video-stage.js` gives up before.
 const CAPTURE_MS: i64 = 30000
-pub const PRAISE: str = "What do you like about it? (may stay empty)"
+pub const ALWAYS_HINT: str = "What must stay like this? (may stay empty)"
 const NOT_KEPT: str = "This device cannot keep what you write. Save it before you close."
 
 /// Letters at `size` points; other than plain ones count as a wide letter.
@@ -252,6 +252,9 @@ priv fn step_of(key: str, value: std.json.Value) -> std.json.Value {
 }
 
 /// When in the film a note is, for a message.
+/// How a message names a note.
+priv fn title_of(kind: notes.Kind, t: f64) -> str { if kind == .Rule { "Rule" } else { "Note at ${ink.stamp(t)}" } }
+
 priv fn Room.moment_of(r: room.Room, id: str) -> str { ink.stamp(if r.book.find(id) is .Some(i) { r.book.notes[i].t } else { 0.0 }) }
 
 priv fn Room.visit(mut r: room.Room, id: str, t: f64) {
@@ -349,15 +352,15 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             r.offer("Reference picture removed", .Picture { at, url })
         }
         .Save => r.save()
-        .Close => if r.focus.starts_with("picks/") || r.focus.starts_with("keep/") { r.focus = "" } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
+        .Close => if r.focus.starts_with("picks/") || r.focus.starts_with("always/") { r.focus = "" } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
         .Back => if !r.writer.undo() { let _ = r.go_back() }
 
         .Edit { id } => r.edit(id)
         .Delete { id } => {
-            let at = r.moment_of(id)
+            let title = if r.book.find(id) is .Some(i) { title_of(r.book.notes[i].kind, r.book.notes[i].t) } else { "Note" }
             r.post_change(id, step_of("remove", .Bool(true)))
             if r.writer.mode == .Edit && r.writer.id == id { r.writer = Writer {} }
-            r.offer("Note at $at deleted", .Deleted { id: id.clone() })
+            r.offer("$title deleted", .Deleted { id: id.clone() })
         }
         .Done { id } => { let _ = r.change(id, step_of("done", .Bool(true)), "Note at ${r.moment_of(id)} done") }
         .Reopen { id } => { let _ = r.change(id, step_of("done", .Bool(false)), "Note at ${r.moment_of(id)} moved back to To fix") }
@@ -372,8 +375,8 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             if words.is_empty() { return }
             if r.change(id, step_of("again", .Str(words)), "Sent back to AI: note at ${r.moment_of(id)}") { r.drop_words("answer/$id") }
         }
-        .Praise { id } => r.focus_on("keep/$id")
-        .KeepIt { id } => if r.change(id, step_of("keep", r.praise(id)), "Kept as it is now") { r.drop_words("keep/$id") }
+        .SayAlways { id } => r.focus_on("always/$id")
+        .SaveAlways { id } => if r.change(id, step_of("always", r.always_words(id)), "Always like this from now on") { r.drop_words("always/$id") }
         .OpenOptions { id } => {
             r.pause()
             r.looks_for = if r.book.loaded { "" } else { id.clone() }
@@ -385,13 +388,17 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .Enlarge { on } => { r.focus = ""; r.change_options(|mut view| { view.large = on }) }
         .ShowBefore { on } => r.change_options(|mut view| { view.before = on })
         .PickOption { option } => r.change_options(|mut view| { view.at = option; if view.picked.contains(option) { view.picked.retain { n => n != option } } else { view.picked.push(option); view.picked.sort() } })
-        .PickToKeep { option } => r.change_options(|mut view| {
+        .PickAlways { option } => r.change_options(|mut view| {
             view.at = option
-            view.keep = true
+            view.always = true
             view.large = false
             if !view.picked.contains(option) { view.picked.push(option); view.picked.sort() }
         })
-        .KeepChoice { on } => r.change_options(|mut view| { view.keep = on })
+        .WithAlways { on } => {
+            r.change_options(|mut view| { view.always = on })
+            // On a phone the keyboard would cover the options.
+            if r.look is .Options { seen } && !r.phone { if on { r.focus_on("always/${seen.id}") } else if r.focus.starts_with("always/") { r.focus = "" } }
+        }
         .Swipe { hand, x } => r.change_options(|mut view| {
             if hand == .Down { view.held_at = .Some(x); return }
             let from = view.held_at ?? return
@@ -461,11 +468,11 @@ pub fn Room.answer(r: room.Room, view: room.OptionsView) -> Option<room.Answer> 
     .Some(Answer { picked, ends })
 }
 
-/// The note that is to say what the creator likes, as a change takes it.
-priv fn Room.praise(mut r: room.Room, id: str) -> std.json.Value {
+/// The note that is to say what must stay, as a change takes it.
+priv fn Room.always_words(mut r: room.Room, id: str) -> std.json.Value {
     let out = std.json.object()
     out.push("id", .Str(r.note_id()))
-    out.push("text", .Str((r.words.lookup("keep/$id") ?? "").trim().clone()))
+    out.push("text", .Str((r.words.lookup("always/$id") ?? "").trim().clone()))
     out.finish()
 }
 
@@ -504,11 +511,11 @@ priv fn Room.answer_options(mut r: room.Room, view: room.OptionsView, picked: Ve
     pick.push("picked", js.json.of(picked))
     let words = r.picks_words(id)
     if !words.is_empty() { pick.push("text", .Str(words)) }
-    let keeps = view.keep && !picked.is_empty()
-    if keeps { pick.push("keep", r.praise(id)) }
+    let holds = view.always && !picked.is_empty()
+    if holds { pick.push("always", r.always_words(id)) }
     if !r.change(id, step_of("pick", pick.finish()), said) { return }
     r.drop_words(place)
-    if keeps { r.drop_words("keep/$id") }
+    if holds { r.drop_words("always/$id") }
     r.look = .Nothing
 }
 
@@ -617,9 +624,9 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
 }
 
 priv fn Room.pressed(mut r: room.Room, id: str, key: str) {
-    if key == "Escape" { r.act(.Close) } else if id == "note" { r.act(.Save) } else if id.starts_with("answer/") { r.act(.SendAnswer { id: id[7..].clone() }) } else if id.starts_with("picks/") || id.starts_with("keep/") {
+    if key == "Escape" { r.act(.Close) } else if id == "note" { r.act(.Save) } else if id.starts_with("answer/") { r.act(.SendAnswer { id: id[7..].clone() }) } else if id.starts_with("picks/") || id.starts_with("always/") {
         let note = id[(id.find("/") ?? 0) + 1..].clone()
-        if id.starts_with("keep/") && r.seen_of(note).is_none() { r.act(.KeepIt { id: note }); return }
+        if id.starts_with("always/") && r.seen_of(note).is_none() { r.act(.SaveAlways { id: note }); return }
         // An empty line sends only what was chosen: it never keeps the first option by itself.
         let view = r.seen_of(note) ?? return
         if !view.picked.is_empty() || !r.picks_words(view.id).is_empty() { r.act(.SendPicks { id: view.id.clone() }) }
@@ -651,7 +658,7 @@ pub fn Room.settle(mut r: room.Room) {
     r.ready_pictures()
     r.keep_drafts()
     let text = if r.focus == "note" { r.writer.words.clone() } else { r.words.lookup(r.focus) ?? "" }
-    let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { "Anything to change? “3, but darker”" } else if r.focus.starts_with("keep/") { PRAISE } else if r.focus.is_empty() { "" } else { "What should change? / asks for options" }
+    let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { "Anything to change? “3, but darker”" } else if r.focus.starts_with("always/") { ALWAYS_HINT } else if r.focus.is_empty() { "" } else { r.writer.hint() }
     let next = Told { id: r.focus.clone(), hint, text, open: r.can_write && !(r.focus == "note" && r.writer.mode == .Saving) }
     if next == r.told { return }
     r.orders.push(.Field {

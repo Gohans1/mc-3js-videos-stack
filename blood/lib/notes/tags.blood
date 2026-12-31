@@ -32,7 +32,7 @@ pub fn tags(row: std.json.Value) -> Vec<str> {
     let is_reference = kind == .Reference
     let out: Vec<str> = []
     for name in types(row) { for pair in TYPES { if pair.0 == name { out.push(pair.1.clone()) } } }
-    match kind { .Fix => {}, .Reference => out.push("Reference focus"), .Keep => out.push("Keep"), .Rule => out.push("Rule") }
+    match kind { .Fix => {}, .Reference => out.push("Reference focus"), .Always => out.push("Always"), .Rule => out.push("Rule") }
     for pair in REF_TEMPLATES { if pair.0 == js.json.text(row, "refTemplate") { out.push(pair.1.clone()) } }
     if js.json.whole(row, "rating") is .Some(n) && n >= 1 && n <= 10 { out.push("${if is_reference { "Priority " } else { "" }}$n/10") }
     if newest(row, "rating", { fix => !js.json.truthy(js.json.get(fix, "ask")) }) is .Number(n) { out.push("AI ${n.text}/10") }

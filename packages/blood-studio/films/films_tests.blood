@@ -113,7 +113,7 @@ test "a note is added once with its pictures, worked on, deleted and brought bac
     }
 }
 
-test "a fix handed in stores the note that keeps it too, once" {
+test "a fix handed in stores the note that holds on to it too, once" {
     provide { std.sys.Host } {
         let home = std.r#test.TempDir.with_prefix("films-")?
         defer home.close_quiet()
@@ -123,9 +123,9 @@ test "a fix handed in stores the note that keeps it too, once" {
         change(dir, "a", json("{\"claim\":true}"), "")?
         change(dir, "a", json("{\"fix\":{\"what\":\"lamp up\",\"afterData\":\"$JPEG\"}}"), "")?
         let operation = "0123456789abcdef0123456789abcdef"
-        for _ in 0..2 { change(dir, "a", json("{\"keep\":{\"id\":\"k\",\"text\":\"the light\"}}"), operation)? }
+        for _ in 0..2 { change(dir, "a", json("{\"always\":{\"id\":\"k\",\"text\":\"the light\"}}"), operation)? }
         let all = rows(dir)?
-        assert all.len() == 2 && js.json.text(all[1], "id") == "k" && js.json.text(all[1], "img") == "notes/img/a_fix0.jpg" && !js.json.has(all[0], "keep")
+        assert all.len() == 2 && js.json.text(all[1], "id") == "k" && js.json.text(all[1], "img") == "notes/img/a_fix0.jpg" && !js.json.has(all[0], "always")
     }
 }
 

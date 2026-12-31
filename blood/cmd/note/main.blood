@@ -79,9 +79,9 @@ priv fn claim_or_release(dir: str, asked: Asked) -> u8 needs { Work } fails { ar
         } catch { Refused { why } => { complain(key, keys.len() > 1, why); code = 2; continue } }
         std.sys.Stdio.write_out("#${one.n} ${one.id}: ${if step == "claim" { "fixing (timer started)" } else { "released to open" }}\n")?
         taken.push(notes.shown(row))
-        if step == "claim" && js.json.has(row, "keep") {
-            let words = js.json.text(js.json.get(row, "keep"), "text")
-            std.sys.Stdio.write_out("  the creator already chose to keep what comes out of it${if words.is_empty() { "" } else { ": \"$words\"" }}. It is kept by itself when you hand in the fix\n")?
+        if step == "claim" && js.json.has(row, "always") {
+            let words = js.json.text(js.json.get(row, "always"), "text")
+            std.sys.Stdio.write_out("  the creator already chose that what comes out of it always stays so${if words.is_empty() { "" } else { ": \"$words\"" }}. That is written down by itself when you hand in the fix\n")?
         }
         if step == "claim" && notes.wanted(row) is .Some(count) {
             std.sys.Stdio.write_out("  the creator wants ${if count == 0 { "several" } else { "$count" }} pictures to choose from: build the one you would take into the film, then bun run options ${one.id} <list.json> (bun run options --help)\n")?
@@ -209,11 +209,11 @@ priv fn run(argv: Vec<str>) -> u8 needs { Work, std.tasks.Tasks, web.Net } fails
         "restore" => { restore(dir, asked)?; 0 }
         "claim" | "release" => claim_or_release(dir, asked)?
         "done" | "edit" => done(dir, asked)?
-        "keep" | "rule" => { write_standing(dir, asked)?; 0 }
+        "always" | "rule" => { write_standing(dir, asked)?; 0 }
         "delete" => { delete(dir, asked)?; 0 }
         "ask" | "learned" => { say_on(dir, asked)?; 0 }
         "" => fail wrong("say list, claim, release, done, edit, ask or learned: bun run note done ID [--after <image> | --no-after \"<reason>\"] (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)")
-        other => fail wrong("\"$other\" is no command here: list, claim, release, done, edit, ask, learned, keep, rule, delete or restore (--help for all)")
+        other => fail wrong("\"$other\" is no command here: list, claim, release, done, edit, ask, learned, always, rule, delete or restore (--help for all)")
     }
 }
 

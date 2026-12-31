@@ -27,7 +27,7 @@ pub enum Piece {
     Buttons { list: Vec<app.Choice>, main: u64, w: f32 }
     /// Ways to other notes: the words, and the id of the note.
     Links { list: Vec<(str, str)> }
-    /// Where words go: `answer/<id>` or `keep/<id>`.
+    /// Where words go: `answer/<id>` or `always/<id>`.
     Field { place: str, hint: str, act: room.Act }
 }
 
@@ -50,7 +50,7 @@ pub fn state_name(state: notes.State) -> str {
 /// What stands over a note.
 priv fn title_of(n: notes.Note) -> str {
     match n.kind {
-        .Keep => "Keep"
+        .Always => "Always"
         .Rule => "Rule"
         .Reference => if n.state == .Open { "On the reference" } else { state_name(n.state) }
         .Fix => if n.state == .Open && !n.fixes.is_empty() { "Needs work" } else { state_name(n.state) }
@@ -91,7 +91,7 @@ priv fn pin_name(what: str) -> str {
 priv fn tags_of(s: app.Model, n: notes.Note) -> str {
     let out: Vec<str> = []
     if n.wants is .Some(k) { out.push(if k == 0 { "Wants options" } else { "Wants $k options" }) }
-    if n.is_to_keep { out.push("Keep once done") }
+    if n.always_once_done { out.push("Always once done") }
     if n.remember == "all" { out.push("Remember · every film") } else if n.remember == "film" { out.push("Remember · this film") }
     if n.kind == .Rule { return joined(out) }
     if n.source is .Some(source) && source.path != s.room.tape.path { out.push(js.path.name(source.path)) }
@@ -108,10 +108,10 @@ priv fn tags_of(s: app.Model, n: notes.Note) -> str {
 priv fn moment_for(n: notes.Note, media: room.Media) -> f64 { if n.state == .Done { media.after_t ?? n.t } else { n.t } }
 
 /// The pictures of a note as the view of pictures goes through them.
-pub fn pictures_of(media: room.Media) -> Vec<(str, Vec<str>)> {
+pub fn pictures_of(kind: notes.Kind, media: room.Media) -> Vec<(str, Vec<str>)> {
     let out: Vec<(str, Vec<str>)> = []
     if !media.before.is_empty() && !media.after.is_empty() { out.push(("Side by side", [media.before.clone(), media.after.clone()])) }
-    if !media.before.is_empty() { out.push(("Before", [media.before.clone()])) }
+    if !media.before.is_empty() { out.push((if kind == .Always { "Like this" } else { "Before" }, [media.before.clone()])) }
     if !media.after.is_empty() { out.push(("After", [media.after.clone()])) }
     if !media.crop.is_empty() { out.push(("Detail", [media.crop.clone()])) }
     for i in 0..media.refs.len() { out.push(("Picture ${i + 1}", [media.refs[i].clone()])) }
@@ -137,8 +137,8 @@ priv fn covers(s: app.Model, n: notes.Note, media: room.Media, w: f32) -> Option
             list.push(Cover { name: "${i + 1}$more", address: room.tile(all[i]), act: .OpenOptions { id: n.id.clone() } })
         }
     } else {
-        let all = pictures_of(media)
-        for i in 0..all.len() { if all[i].0 == "Before" || all[i].0 == "After" { list.push(Cover { name: all[i].0.clone(), address: room.small(all[i].1[0]), act: .Look { look: .Pictures { id: n.id.clone(), at: i } } }) } }
+        let all = pictures_of(n.kind, media)
+        for i in 0..all.len() { if ["Before", "Like this", "After"].any({ name => name == all[i].0 }) { list.push(Cover { name: all[i].0.clone(), address: room.small(all[i].1[0]), act: .Look { look: .Pictures { id: n.id.clone(), at: i } } }) } }
     }
     if list.is_empty() { return .None }
     let each = std.num.min(COVER_H * picture_ratio(s, n), (w - 8.0 * (most - 1.0)) / most)
@@ -168,12 +168,12 @@ priv fn history(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, prior: Ve
 
 priv fn number_of(s: app.Model, id: str) -> str { if s.room.book.numbers.lookup(id) is .Some(k) { "#$k" } else { "a note" } }
 
-/// The liked moments that came out of a note.
-priv fn kept_out_of(s: app.Model, id: str) -> Vec<str> { [n.id.clone() for n in s.room.book.notes if n.from is .Some(from) && from.note == id] }
+/// The notes that say what came out of a note must stay.
+priv fn always_out_of(s: app.Model, id: str) -> Vec<str> { [n.id.clone() for n in s.room.book.notes if n.from is .Some(from) && from.note == id] }
 
 /// How a note hangs together with others.
 priv fn link_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32) {
-    let list = [("Kept: ${number_of(s, id)}", id.clone()) for id in kept_out_of(s, n.id)]
+    let list = [("Always: ${number_of(s, id)}", id.clone()) for id in always_out_of(s, n.id)]
     let changed = false
     if n.from is .Some(from) {
         if s.room.book.source_of(from) is .Some(has_changed) {
@@ -247,16 +247,16 @@ priv fn form_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32
         steps.push(Step { h: FIELD_H, piece: .Field { place: place.clone(), hint: if n.state == .Asking { "Your answer" } else { "What should be different?" }, act: .Answer { id: n.id.clone() } } })
         steps.push(buttons_step(s, [Choice { label: "Send to AI", act: .SendAnswer { id: n.id.clone() } }], 1, w))
     }
-    let praise = "keep/${n.id}"
-    let can_keep = n.state == .Done && n.kind == .Fix && kept_out_of(s, n.id).is_empty()
-    let praises = can_keep && (s.room.focus == praise || s.room.words.contains(praise))
-    if praises {
-        steps.push(Step { h: FIELD_H, piece: .Field { place: praise.clone(), hint: room.PRAISE, act: .Praise { id: n.id.clone() } } })
-        steps.push(buttons_step(s, [Choice { label: "Keep it", act: .KeepIt { id: n.id.clone() } }], 1, w))
+    let always_place = "always/${n.id}"
+    let can_say = n.state == .Done && n.kind == .Fix && always_out_of(s, n.id).is_empty()
+    let is_saying = can_say && (s.room.focus == always_place || s.room.words.contains(always_place))
+    if is_saying {
+        steps.push(Step { h: FIELD_H, piece: .Field { place: always_place.clone(), hint: room.ALWAYS_HINT, act: .SayAlways { id: n.id.clone() } } })
+        steps.push(buttons_step(s, [Choice { label: "Save as Always", act: .SaveAlways { id: n.id.clone() } }], 1, w))
     }
     let id = n.id.clone()
     let list: Vec<app.Choice> = []
-    if can_keep && !praises { list.push(Choice { label: "Keep", act: .Praise { id: id.clone() } }) }
+    if can_say && !is_saying { list.push(Choice { label: "Always", act: .SayAlways { id: id.clone() } }) }
     if n.state == .Open && n.kind == .Fix { list.push(Choice { label: "Done", act: .Done { id: id.clone() } }) }
     // What was chosen can be chosen anew.
     if n.state != .Choosing && n.round().is_some() { list.push(Choice { label: "Options", act: .OpenOptions { id: id.clone() } }) }
@@ -298,7 +298,7 @@ pub fn note_rows(s: app.Model, width: f32) -> Vec<app.NoteRow> {
         // One order for all: no groups.
         let all: Vec<u64> = []
         for state in [notes.State.Choosing, .Asking, .Fixing, .Open, .Done] {
-            for kind in [notes.Kind.Fix, .Reference, .Keep, .Rule] { if r.list.tab.takes(kind, state) { for i in r.group(kind, state) { all.push(i) } } }
+            for kind in [notes.Kind.Fix, .Reference, .Always, .Rule] { if r.list.tab.takes(kind, state) { for i in r.group(kind, state) { all.push(i) } } }
         }
         all.sort_by { (a: u64, b: u64) -> std.Ordering =>
             let (x, y): (view notes.Note, view notes.Note) = (r.book.notes[a], r.book.notes[b])
@@ -309,7 +309,7 @@ pub fn note_rows(s: app.Model, width: f32) -> Vec<app.NoteRow> {
         // Those on a reference that are not open stand with the others of their state.
         let groups: Vec<(room.Tab, Vec<notes.Kind>, str)> = [
             (.Yours, [.Fix, .Reference], "Needs you"), (.Fixing, [.Fix, .Reference], "Fixing"), (.Open, [.Reference], "On the reference"), (.Open, [.Fix], "To fix")
-            (.Standing, [.Rule], "Rules"), (.Standing, [.Keep], "Keep"), (.Done, [.Fix, .Reference], "Done")
+            (.Standing, [.Rule], "Rules"), (.Standing, [.Always], "Always"), (.Done, [.Fix, .Reference], "Done")
         ]
         for g in groups {
             if r.list.tab != .All && r.list.tab != g.0 { continue }
@@ -334,7 +334,7 @@ pub fn note_rows(s: app.Model, width: f32) -> Vec<app.NoteRow> {
                 .Yours => "Nothing waits for you."
                 .Fixing => "No fix is in progress."
                 .Open => "Nothing is left to fix."
-                .Standing => "What you like and your rules for this film stay here."
+                .Standing => "What must always be so, at a moment or in the whole film, stays here."
                 .Done => "What the AI fixed lands here."
             }
         }

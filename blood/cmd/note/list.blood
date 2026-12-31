@@ -267,6 +267,6 @@ test "the wait ends with what the creator wrote, gave back or kept, not with a n
     let before: Vec<std.json.Value> = [row("old", "open", ""), row("a", "check", options), row("b", "open", "")]
     assert fresh(before, before).is_empty()
     assert ids(fresh(before, [row("old", "open", ""), row("new", "open", "")])) == ["new"]
-    assert ids(fresh(before, [row("a", "open", answered), row("ref", "open", ",\"purpose\":\"reference\""), row("liked", "open", ",\"purpose\":\"keep\"")])) == ["a"]
+    assert ids(fresh(before, [row("a", "open", answered), row("ref", "open", ",\"purpose\":\"reference\""), row("liked", "open", ",\"purpose\":\"always\"")])) == ["a"]
     assert ids(fresh(before, [row("a", "done", answered), row("b", "done", "")])) == ["a"]
 }

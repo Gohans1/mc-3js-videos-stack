@@ -74,6 +74,15 @@ pub fn Writer.is_dirty(w: room.Writer) -> bool {
     }
 }
 
+/// What the empty place for its words asks for.
+pub fn Writer.hint(w: room.Writer) -> str {
+    match w.kind {
+        .Always => "What must always be so here?"
+        .Rule => "What must hold in the whole film?"
+        .Fix | .Reference => if w.mode == .Edit { "What should change? / asks for options" } else { "Write a note. / asks for options, /10 for ten" }
+    }
+}
+
 /// As the device keeps it, without the pictures.
 pub fn Writer.kept(w: room.Writer) -> str {
     if !w.is_dirty() { return "" }
@@ -258,7 +267,7 @@ pub fn Room.save(mut r: room.Room) {
         .Edit => r.save_edit()
         .New => {
             if r.writer.kind == .Rule && !r.writer.said().is_empty() { r.write_down(r.note_id(), "", "", []); return }
-            if r.writer.said().is_empty() && r.writer.wants().is_none() && r.writer.kind != .Keep {
+            if r.writer.said().is_empty() && r.writer.wants().is_none() && r.writer.kind != .Always {
                 r.warn("Write a note first", "")
                 return
             }
@@ -308,7 +317,7 @@ priv fn Room.save_edit(mut r: room.Room) {
             true
         }
         if !ok { r.writer = old; return }
-        r.offer("Note at ${ink.stamp(old.t)} updated", .Words { id: old.id.clone(), text: old.was.clone() })
+        r.offer("${title_of(old.kind, old.t)} updated", .Words { id: old.id.clone(), text: old.was.clone() })
     }
     if old.resume { r.play() }
 }

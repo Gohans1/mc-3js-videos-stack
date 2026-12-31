@@ -2159,7 +2159,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--purpose",
         label: "Purpose",
         type: "enum",
-        options: ["feedback", "reference", "keep", "rule"],
+        options: ["feedback", "reference", "always", "rule"],
         tier: "common",
       },
       {
@@ -2577,9 +2577,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         ],
       },
       {
-        id: "keep",
-        label: "keep",
-        summary: "Keep what a done note became, or a moment of the film (only when the creator asks).",
+        id: "always",
+        label: "always",
+        summary: "What a done note became, or a moment of the film, must always stay so (only when the creator asks).",
         args: [
           {
             key: "id",
@@ -2589,7 +2589,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           },
           {
             key: "text",
-            label: "What They Like",
+            label: "What Must Stay",
             type: "string",
           },
         ],
@@ -2621,7 +2621,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "delete",
         label: "delete",
-        summary: "Delete a keep or a rule (only when the creator asks).",
+        summary: "Delete an always or a rule (only when the creator asks).",
         args: [
           {
             key: "id",

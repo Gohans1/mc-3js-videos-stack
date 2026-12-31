@@ -100,11 +100,11 @@ test "a note that arrives is checked, and the wish for options alone is enough" 
     }
 }
 
-test "something liked needs no words, a rule does" {
-    assert arrives("{\"id\":\"a1\",\"t\":1,\"purpose\":\"keep\"}") is .Ok(a) && js.json.text(a.note, "text") == "Keep this as it is"
+test "what must stay as it is needs no words, a rule does" {
+    assert arrives("{\"id\":\"a1\",\"t\":1,\"purpose\":\"always\"}") is .Ok(a) && js.json.text(a.note, "text") == "Always like this"
     assert arrives("{\"id\":\"a1\",\"t\":1,\"purpose\":\"rule\"}") is .Err(_) && arrives("{\"id\":\"a1\",\"t\":1,\"text\":\"x\",\"purpose\":\"law\"}") is .Err(_)
-    let kept = Draft { kind: .Keep, wants: .None, ..draft(.None, 1.0) }
-    assert Note.read(kept.json([], 15.0)) is .Some(n) && n.kind == .Keep && n.text == "Check it"
+    let lasting = Draft { kind: .Always, wants: .None, ..draft(.None, 1.0) }
+    assert Note.read(lasting.json([], 15.0)) is .Some(n) && n.kind == .Always && n.text == "Check it"
 }
 
 test "only videos people look at are named" {

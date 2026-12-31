@@ -57,8 +57,8 @@ priv fn entry_tags(row: std.json.Value, now: i64) -> Vec<str> {
     if asked > 0 { tags.push("asked ${asked}x") }
     let answers = js.json.list(js.json.get(row, "asks")).len()
     if answers > 0 { tags.push("creator answered ${answers}x") }
-    if notes.From.read(js.json.get(row, "from")) is .Some(from) { tags.push("kept from ${from.note}") }
-    if js.json.has(row, "keep") { tags.push("to keep once done") }
+    if notes.From.read(js.json.get(row, "from")) is .Some(from) { tags.push("from ${from.note}") }
+    if js.json.has(row, "always") { tags.push("always so once done") }
     if !(js.json.get(row, "remember") is .Null) { tags.push("remember") }
     let state = state_tag(row, now)
     if !state.is_empty() { tags.push(state) }

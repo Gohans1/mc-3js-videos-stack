@@ -40,7 +40,7 @@ priv fn pictures_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, 
     let .Pictures { id, at: wanted } = s.room.look else { return }
     let .Some(i) = s.room.book.find(id) else { return }
     let n: view notes.Note = s.room.book.notes[i]
-    let all = pictures_of(s.room.media(n))
+    let all = pictures_of(n.kind, s.room.media(n))
     if all.is_empty() { return }
     let at = std.num.min(wanted, all.len() - 1)
     let list: Vec<app.Choice> = []

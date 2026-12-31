@@ -1,4 +1,4 @@
-/// `keep`, `rule`, `delete`, and `edit` of the two: what the creator likes and rules, written down for them.
+/// `always`, `rule`, `delete`, and `edit` of the two: what must hold at a moment or in the whole film, written down for the creator.
 namespace note
 
 priv fn words_after(asked: Asked, from: u64) -> str { std.text.join(asked.words.slice(std.num.min(from, asked.words.len()), asked.words.len()), " ").trim().clone() }
@@ -24,32 +24,32 @@ priv fn put(dir: str, kind: notes.Kind, t: f64, words: str) -> str needs { Work 
     draft.id.clone()
 }
 
-const KEEP_HOW: str = "bun run note keep ID [\"what they like\"] (a note that is done: with its After picture), or bun run note keep --t <seconds|mm:ss> \"what they like\""
+const ALWAYS_HOW: str = "bun run note always ID [\"what must stay\"] (a note that is done: with its After picture), or bun run note always --t <seconds|mm:ss> \"what must be so\""
 
 priv fn write_standing(dir: str, asked: Asked) needs { Work } fails { args.Halt, std.sys.IoError } {
     let is_rule = asked.words[0] == "rule"
-    if asked.amend || asked.options.keys_view().any({ name => is_rule || name != "--t" }) { fail wrong(if is_rule { "rule takes only its words" } else { "keep takes only --t: $KEEP_HOW" }) }
+    if asked.amend || asked.options.keys_view().any({ name => is_rule || name != "--t" }) { fail wrong(if is_rule { "rule takes only its words" } else { "always takes only --t: $ALWAYS_HOW" }) }
     let id = try {
         if is_rule {
             let words = words_after(asked, 1)
             if words.is_empty() { fail Refused { why: "which rule? bun run note rule \"what holds in the whole film\"" } }
             put(dir, .Rule, 0.0, words)?
-        } else if asked.options.lookup("--t") is .Some(text) { put(dir, .Keep, second(text)?, words_after(asked, 1))? } else {
-            if asked.words.len() < 2 { fail Refused { why: "which one? $KEEP_HOW" } }
+        } else if asked.options.lookup("--t") is .Some(text) { put(dir, .Always, second(text)?, words_after(asked, 1))? } else {
+            if asked.words.len() < 2 { fail Refused { why: "which one? $ALWAYS_HOW" } }
             let (one, _) = find(dir, asked.words[1])?
             let id = new_id()
-            let keep = std.json.object()
-            keep.push("id", .Str(id.clone()))
-            keep.push("text", .Str(words_after(asked, 2)))
-            change(dir, one.id, member("keep", keep.finish()))?
+            let always = std.json.object()
+            always.push("id", .Str(id.clone()))
+            always.push("text", .Str(words_after(asked, 2)))
+            change(dir, one.id, member("always", always.finish()))?
             id
         }
     } catch { Refused { why } => fail wrong(why) }
     let (one, row) = find(dir, id) catch { Refused { why } => fail wrong(why) }
-    std.sys.Stdio.write_out("${label(one, row)}: ${if is_rule { "a rule of this film" } else { "kept" }} now ($HOW)\n")?
+    std.sys.Stdio.write_out("${label(one, row)}: ${if is_rule { "a rule of this film now" } else { "stays so from now on" }} ($HOW)\n")?
 }
 
-/// Other words for what the creator likes or rules; the old ones stay in the history.
+/// Other words for either of the two; the old ones stay in the history.
 priv fn reword(dir: str, asked: Asked, one: films.Called, row: std.json.Value) needs { Work } fails { args.Halt, std.sys.IoError } {
     let words = words_after(asked, 2)
     if words.is_empty() || has_options(asked) { fail wrong("a ${notes.kind_of(row).name()} has only words to change: bun run note edit ID \"the new words\"") }
@@ -58,9 +58,9 @@ priv fn reword(dir: str, asked: Asked, one: films.Called, row: std.json.Value) n
 }
 
 priv fn delete(dir: str, asked: Asked) needs { Work } fails { args.Halt, std.sys.IoError } {
-    if asked.words.len() != 2 || has_options(asked) { fail wrong("which one? bun run note delete ID (one keep or rule)") }
+    if asked.words.len() != 2 || has_options(asked) { fail wrong("which one? bun run note delete ID (one always or rule)") }
     let (one, row) = find(dir, asked.words[1]) catch { Refused { why } => fail wrong(why) }
-    if !notes.kind_of(row).stands() { fail wrong("only a keep or a rule can be deleted here: a note to fix is the creator's to delete") }
+    if !notes.kind_of(row).stands() { fail wrong("only an always or a rule can be deleted here: a note to fix is the creator's to delete") }
     change(dir, one.id, member("remove", .Bool(true))) catch { Refused { why } => fail wrong(why) }
     std.sys.Stdio.write_out("${label(one, row)}: deleted (bring it back: bun run note restore ${one.id})\n")?
 }

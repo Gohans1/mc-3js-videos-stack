@@ -1,4 +1,4 @@
-/// What the AI hears when it takes up a note: what the creator likes near it, and the rules of the film.
+/// What the AI hears when it takes up a note: what must always be so near it, and the rules of the film.
 namespace note
 
 /// In films cut this fast, half of the shots are shorter than 3 s and nine in ten shorter than 6 s: up to `CLOSE` is
@@ -32,22 +32,22 @@ priv fn nearest(row: std.json.Value, about: Vec<std.json.Value>) -> f64 {
     out
 }
 
-priv struct Liked { one: Listed, far: f64 }
+priv struct Lasting { one: Listed, far: f64 }
 
 priv fn seconds(far: f64) -> str { "${js.fixed(far, 1)} s" }
 
-const THIS: str = "kept from this very note"
+const THIS: str = "from this very note"
 
-/// Where a liked moment came from, for somebody who wants to read what was done then.
+/// Where it came from, for somebody who wants to read what was done then.
 priv fn origin(row: std.json.Value, all: Vec<Listed>, about: Vec<std.json.Value>) -> str {
     let .Some(from) = notes.From.read(js.json.get(row, "from")) else { return "" }
     if about.any({ other => js.json.text(other, "id") == from.note }) { return THIS }
     let .Some(i) = all.find_index({ one => js.json.text(one.row, "id") == from.note }) else { return "" }
-    "kept from note ${number_of(all[i])}${if from.has_changed(all[i].row) { ", which was worked on again since" } else { "" }}"
+    "from note ${number_of(all[i])}${if from.has_changed(all[i].row) { ", which was worked on again since" } else { "" }}"
 }
 
 /// How far away it is, and where it came from.
-priv fn place_of(l: Liked, all: Vec<Listed>, about: Vec<std.json.Value>) -> str {
+priv fn place_of(l: Lasting, all: Vec<Listed>, about: Vec<std.json.Value>) -> str {
     let from = origin(l.one.row, all, about)
     if from == THIS { return from }
     "${seconds(l.far)} away${if from.is_empty() { "" } else { ", $from" }}"
@@ -55,19 +55,19 @@ priv fn place_of(l: Liked, all: Vec<Listed>, about: Vec<std.json.Value>) -> str 
 
 /// The lines for somebody about to work on the notes `about`; empty when the creator left nothing to remember there.
 priv fn reminders(dir: str, all: Vec<Listed>, about: Vec<std.json.Value>) -> str {
-    let liked: Vec<Liked> = []
+    let lasting: Vec<Lasting> = []
     let rules = ""
     for one in all {
         match notes.kind_of(one.row) {
             .Rule => rules.push("  ${number_of(one)} \"${js.json.text(one.row, "text")}\"\n")
-            .Keep => liked.push(Liked { one: one.clone(), far: nearest(one.row, about) })
+            .Always => lasting.push(Lasting { one: one.clone(), far: nearest(one.row, about) })
             .Fix | .Reference => {}
         }
     }
-    liked.sort_by { (a: Liked, b: Liked) -> std.Ordering => a.far.cmp(b.far) }
+    lasting.sort_by { (a: Lasting, b: Lasting) -> std.Ordering => a.far.cmp(b.far) }
     let close = ""
     let around: Vec<str> = []
-    for l in liked {
+    for l in lasting {
         let row = l.one.row.clone()
         if l.far <= CLOSE {
             let picture = js.json.text(row, "img")
@@ -75,32 +75,32 @@ priv fn reminders(dir: str, all: Vec<Listed>, about: Vec<std.json.Value>) -> str
         } else if l.far <= AROUND { around.push("${number_of(l.one)} (${seconds(l.far)})") }
     }
     let out = ""
-    if !close.is_empty() { out.push("The creator likes this close by; it stays unless the note says otherwise:\n$close") }
-    if !around.is_empty() { out.push("${around.len()} more liked ${if around.len() == 1 { "moment" } else { "moments" }} a little further away may matter: ${std.text.join(around, ", ")}. To read one: bun run notes <its number>\n") }
+    if !close.is_empty() { out.push("Close by, this must always be so, unless the note says otherwise:\n$close") }
+    if !around.is_empty() { out.push("${around.len()} more a little further away may matter: ${std.text.join(around, ", ")}. To read one: bun run notes <its number>\n") }
     if !rules.is_empty() { out.push("The creator's rules for this film:\n$rules") }
     out
 }
 
 priv fn row(id: str, more: str) -> std.json.Value { std.json.Value.parse("{\"id\":\"$id\",\"time\":\"0:01\",\"shot\":1,\"text\":\"words of $id\"$more}") ?? .Null }
 
-priv fn liked_at(id: str, t: str) -> std.json.Value { row(id, ",\"purpose\":\"keep\",\"t\":$t") }
+priv fn always_at(id: str, t: str) -> std.json.Value { row(id, ",\"purpose\":\"always\",\"t\":$t") }
 
-test "what is liked is told close by, counted a little further away and left out beyond that, the nearest first" {
-    let all = [Listed { row: r.clone(), n: .None } for r in [liked_at("close", "12.5"), liked_at("far", "17"), liked_at("later", "15.5"), liked_at("sooner", "6"), liked_at("closest", "9"), row("rule", ",\"purpose\":\"rule\",\"t\":0"), row("other", ",\"t\":10")]]
+test "what must always be so is told close by, counted a little further away and left out beyond that, the nearest first" {
+    let all = [Listed { row: r.clone(), n: .None } for r in [always_at("close", "12.5"), always_at("far", "17"), always_at("later", "15.5"), always_at("sooner", "6"), always_at("closest", "9"), row("rule", ",\"purpose\":\"rule\",\"t\":0"), row("other", ",\"t\":10")]]
     let said = reminders("C:/film", all, [row("a", ",\"t\":10")])
     assert (said.find("words of closest") ?? 999) < (said.find("words of close\"") ?? 0)
-    assert said.contains("2 more liked moments a little further away may matter: sooner (4.0 s), later (5.5 s).") && said.contains("words of rule")
+    assert said.contains("2 more a little further away may matter: sooner (4.0 s), later (5.5 s).") && said.contains("words of rule")
     assert !said.contains("words of later") && !said.contains("far (") && !said.contains("words of other")
     // A note over a stretch is measured from its ends, and a note on a reference has another clock.
     assert reminders("C:/film", all, [row("a", ",\"t\":10,\"range\":[10,16]")]).contains("words of far")
     assert !reminders("C:/film", all, [row("a", ",\"t\":12.5,\"shot\":null")]).contains("words of close")
 }
 
-test "the note a liked moment came out of always hears of it" {
+test "a note always hears of what came out of it" {
     let source = std.json.Value.parse("{\"id\":\"src\",\"time\":\"0:01\",\"shot\":1,\"t\":1,\"text\":\"darker\",\"state\":\"open\",\"fixes\":[{\"what\":\"\",\"at\":\"t1\"}]}")?
-    let kept = std.json.Value.parse("{\"id\":\"kept\",\"time\":\"0:40\",\"shot\":9,\"t\":40,\"text\":\"the dark\",\"purpose\":\"keep\",\"from\":{\"note\":\"src\",\"fix\":\"t1\"}}")?
-    let all: Vec<Listed> = [Listed { row: source.clone(), n: .Some(1) }, Listed { row: kept, n: .Some(2) }]
-    assert reminders("C:/film", all, [source.clone()]).contains("#2 at 0:40, kept from this very note: \"the dark\"")
+    let made = std.json.Value.parse("{\"id\":\"made\",\"time\":\"0:40\",\"shot\":9,\"t\":40,\"text\":\"the dark\",\"purpose\":\"always\",\"from\":{\"note\":\"src\",\"fix\":\"t1\"}}")?
+    let all: Vec<Listed> = [Listed { row: source.clone(), n: .Some(1) }, Listed { row: made, n: .Some(2) }]
+    assert reminders("C:/film", all, [source.clone()]).contains("#2 at 0:40, from this very note: \"the dark\"")
     let near = js.json.set(js.json.set(source, "id", .Str("b")), "t", js.json.of(39.0f64))
-    assert reminders("C:/film", all, [near]).contains("1.0 s away, kept from note #1, which was worked on again since")
+    assert reminders("C:/film", all, [near]).contains("1.0 s away, from note #1, which was worked on again since")
 }
