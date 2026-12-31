@@ -1,0 +1,73 @@
+/// What was said on a note, in the order it was said, and what follows from it for the AI.
+namespace notes
+
+/// One turn of the talk on a note.
+pub struct Turn {
+    pub by_ai: bool
+    pub text: str
+    pub at: str = ""
+    pub ask: bool = false
+    /// These were the words of the note until somebody changed them.
+    pub reworded: bool = false
+    /// The fix as the file keeps it; null for the creator's words.
+    pub fix: std.json.Value = .Null
+}
+
+/// The note's own words first, then everything after them.
+pub fn turns(row: std.json.Value) -> Vec<notes.Turn> {
+    let later: Vec<notes.Turn> = []
+    for fix in js.json.list(js.json.get(row, "fixes")) {
+        later.push(Turn { by_ai: true, text: js.json.text(fix, "what"), at: js.json.text(fix, "at"), ask: js.json.truthy(js.json.get(fix, "ask")), fix: fix.clone() })
+    }
+    for ask in js.json.list(js.json.get(row, "asks")) { later.push(Turn { by_ai: false, text: js.json.text(ask, "text"), at: js.json.text(ask, "at") }) }
+    for edit in js.json.list(js.json.get(row, "edits")) { later.push(Turn { by_ai: false, text: js.json.text(edit, "was"), at: js.json.text(edit, "at"), reworded: true }) }
+    later.sort_by { (a: notes.Turn, b: notes.Turn) -> std.Ordering => a.at.cmp(b.at) }
+    let out: Vec<notes.Turn> = [Turn { by_ai: false, text: js.json.text(row, "text"), at: js.json.text(row, "at") }]
+    out.append_cloned(later)
+    out
+}
+
+/// An open note the AI answered before.
+pub fn is_back(row: std.json.Value) -> bool { state_of(row) == .Open && !(last_fix(row) is .Null) }
+
+/// What the creator did last on a note that is back: `Some(true)` when they reworded it, `Some(false)` when they
+/// answered, `None` when they only reopened it.
+pub fn came_back(row: std.json.Value) -> Option<bool> {
+    let all = turns(row)
+    let last: view notes.Turn = all[all.len() - 1]
+    if last.by_ai { .None } else { .Some(last.reworded) }
+}
+
+/// Whether the creator asked to remember the note and nothing was kept since.
+pub fn is_to_learn(row: std.json.Value) -> bool {
+    let (asked, kept) = (js.json.get(row, "remember"), js.json.get(row, "learned"))
+    !(asked is .Null) && (kept is .Null || js.json.text(kept, "at") < js.json.text(asked, "at"))
+}
+
+/// The state by the name the file and the commands use.
+pub fn state_name(row: std.json.Value) -> str {
+    match state_of(row) { .Open => "open", .Fixing => "fixing", .Choosing | .Asking => "check", .Done => "done" }
+}
+
+/// A fix's time of work, as `1:33`.
+pub fn worked(fix: std.json.Value) -> Option<str> {
+    if js.json.number(js.json.get(fix, "work"), "elapsedMs") is .Some(ms) && ms >= 0.0 { .Some(lasting(ms.to_i64())) } else { .None }
+}
+
+const PASS: f64 = 9.0
+const REVIEWS: [(str, str); 6] = [
+    ("closer-to-ref", "More like ref"), ("smoother-motion", "Smooth the movement"), ("match-framing", "Match the framing")
+    ("adjust-focus", "Adjust focus / blur"), ("refine-expression", "Refine the expression"), ("transition-timing", "Fix the transition timing")
+]
+
+/// The creator's score of a fix, from when there were scores, when it passed.
+pub fn approval(fix: std.json.Value) -> Option<str> {
+    let review = js.json.get(fix, "review")
+    let .Some(score) = js.json.number(review, "rating") else { return .None }
+    if score < PASS { return .None }
+    let out = "review: ${js.number(score)}/10"
+    for pair in REVIEWS { if pair.0 == js.json.text(review, "template") { out.push(" · ${pair.1}") } }
+    let words = js.json.text(review, "text")
+    if !words.is_empty() { out.push(" · $words") }
+    .Some(out)
+}

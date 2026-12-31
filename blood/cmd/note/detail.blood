@@ -1,0 +1,247 @@
+/// Everything about one note.
+namespace note
+
+/// A word further than this from the note's second is not the one it is about.
+const WORD_NEAR: f64 = 1.5
+
+/// `0.25` as `25%`.
+priv fn percent(x: f64) -> str { "${js.number(js.round(x * 100.0) + 0.0)}%" }
+
+/// `[1.5, 2, -3]`
+priv fn spelled(v: std.json.Value) -> str { "[${std.text.join([js.json.shown(item) for item in js.json.list(v)], ", ")}]" }
+
+priv fn point(v: std.json.Value) -> (f64, f64) {
+    let both = js.json.list(v)
+    if both.len() < 2 { return (0.0, 0.0) }
+    let (.Number(x), .Number(y)) = (both[0].clone(), both[1].clone()) else { return (0.0, 0.0) }
+    (std.num.parse_f64(x.text) ?? 0.0, std.num.parse_f64(y.text) ?? 0.0)
+}
+
+/// What lies under a point: `on "torch" world [1.5, 2, -3]`.
+priv fn on(hit: std.json.Value) -> str {
+    let world = js.json.get(hit, "world")
+    "on \"${js.json.str(hit, "what") ?? "?"}\"${if world is .Null { "" } else { " world ${spelled(world)}" }}"
+}
+
+priv fn spot(at: (f64, f64), hit: std.json.Value) -> str { "(${percent(at.0)}, ${percent(at.1)}) ${on(hit)}" }
+
+/// A mark drawn on the picture, in words.
+priv fn drawn(mark: std.json.Value) -> str {
+    let pts = [point(p) for p in js.json.list(js.json.get(mark, "pts"))]
+    let hits = js.json.list(js.json.get(mark, "hits"))
+    let hit = [if i < hits.len() { hits[i].clone() } else { std.json.Value.Null } for i in 0..std.num.max(pts.len(), std.num.max(hits.len(), 5))]
+    let kind = js.json.text(mark, "kind")
+    let t = js.json.text(mark, "t")
+    if pts.is_empty() { return "$kind at ${t}s" }
+    let last = pts[pts.len() - 1]
+    match kind {
+        "path" => {
+            let ts = js.json.list(js.json.get(mark, "ts"))
+            "path ${std.text.join(["${js.json.shown(ts[i])}s ${spot(pts[i], hit[i])}" for i in 0..std.num.min(ts.len(), pts.len())], " -> ")}"
+        }
+        "box" => {
+            let (x0, x1) = (std.num.min(pts[0].0, last.0), std.num.max(pts[0].0, last.0))
+            let (y0, y1) = (std.num.min(pts[0].1, last.1), std.num.max(pts[0].1, last.1))
+            let base = "box at ${t}s: ${js.number(js.round(x0 * 100.0))}-${percent(x1)} across, ${js.number(js.round(y0 * 100.0))}-${percent(y1)} down, middle ${spot(((x0 + x1) / 2.0, (y0 + y1) / 2.0), hit[0])}"
+            if hits.len() < 5 { return base }
+            "$base; corners: TL ${spot((x0, y0), hit[1])}, TR ${spot((x1, y0), hit[2])}, BR ${spot((x1, y1), hit[3])}, BL ${spot((x0, y1), hit[4])}"
+        }
+        "pen" => {
+            if hits.len() <= 2 { return "pen at ${t}s: from ${spot(pts[0], hit[0])}, to ${spot(last, hit[1])}" }
+            let key = [point(p) for p in js.json.list(js.json.get(mark, "keyPts"))]
+            let places = if key.len() == hits.len() { key } else if pts.len() == hits.len() { pts } else { [] }
+            let steps: Vec<str> = []
+            for i in 0..hits.len() {
+                let at = if !places.is_empty() { Option.Some(places[i]) } else if i == 0 { Option.Some(pts[0]) } else if i + 1 == hits.len() { Option.Some(last) } else { Option<(f64, f64)>.None }
+                steps.push(if at is .Some(p) { spot(p, hits[i]) } else { on(hits[i]) })
+            }
+            "pen at ${t}s: ${std.text.join(steps, " -> ")}"
+        }
+        _ => "arrow at ${t}s: tail ${spot(pts[0], hit[0])}, head ${spot(last, hit[1])}"
+    }
+}
+
+/// `2026-11-19T18:22:10Z`, without the part of a second.
+priv fn stamped(at: str) -> str {
+    let dot = at.find(".") ?? at.len()
+    if dot == at.len() { return at.trim().clone() }
+    let end = dot + 1
+    while end < at.len() && at.byte(end) >= '0' && at.byte(end) <= '9' { end += 1 }
+    "${at[..dot]}${at[end..]}"
+}
+
+/// `03:05.250`
+priv fn clock(seconds: f64) -> str {
+    let ms = js.round(std.num.max(seconds, 0.0) * 1000.0).to_u64()
+    "${js.text.pad_start("${ms / 60000}", 2)}:${js.text.pad_start("${ms % 60000 / 1000}", 2)}.${js.text.pad_start("${ms % 1000}", 3)}".replace(" ", "0")
+}
+
+priv fn head(row: std.json.Value) -> str {
+    if notes.is_back(row) {
+        return match notes.came_back(row) {
+            .Some(true) => " (BACK TO YOU: the creator reworded it after your answer)"
+            .Some(false) => " (BACK TO YOU: the creator answered)"
+            .None => " (BACK TO YOU)"
+        }
+    }
+    match notes.state_of(row) {
+        .Open => ""
+        .Fixing => " (FIXING)"
+        .Choosing => " (WAITS FOR THE CREATOR'S CHOICE)"
+        .Asking => " (WAITS FOR THE CREATOR'S ANSWER)"
+        .Done => " (DONE)"
+    }
+}
+
+priv fn option_lines(dir: str, row: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    if wanted_now(row) is .Some(count) {
+        let many = if count == "several" { "as many pictures as make sense" } else { "$count pictures" }
+        out.push("WANTS OPTIONS: make $many that each answer the note another way, build the one you would take into the film, then bun run options ${js.json.text(row, "id")} <list.json> (bun run options --help)")
+    }
+    let rounds = js.json.list(js.json.get(row, "rounds"))
+    if rounds.is_empty() { return out }
+    let raw = rounds[rounds.len() - 1].clone()
+    let round = notes.Round.read(raw)
+    let is_answered = js.json.has(raw, "picked")
+    out.push("options you sent${if rounds.len() > 1 { ", round ${rounds.len()}" } else { "" }}${if is_answered && round.picked.is_empty() { " (none picked)" } else { "" }}:")
+    let made = js.json.list(js.json.get(raw, "options"))
+    for i in 0..round.options.len() {
+        let option: view notes.Choice = round.options[i]
+        let make = js.json.text(made[i], "make")
+        out.push("  ${if round.picked.contains(i + 1) { "PICKED " } else { "" }}${i + 1} ${option.name}: ${in_film(dir, option.picture)}${if make.is_empty() { "" } else { " · made with: $make" }}${if option.did.is_empty() { "" } else { " · you built it into the film: ${option.did}" }}")
+    }
+    let state = notes.state_of(row)
+    if (state == .Open || state == .Fixing) && is_answered && !round.picked.contains(1) && !round.options.is_empty() && !round.options[0].did.is_empty() {
+        out.push("  the film may still hold option 1, which they did not take: replace it")
+    }
+    out
+}
+
+priv fn in_film(dir: str, path: str) -> str { js.path.posix(js.path.join(dir, path)) }
+
+/// What the creator saw and heard while writing.
+priv fn moment_lines(row: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    let c = js.json.get(row, "context")
+    let shot = js.json.get(c, "shot")
+    if !(shot is .Null) { out.push("in shot: ${js.json.text(shot, "into")}s of ${js.json.text(shot, "from")}-${js.json.text(shot, "to")}s") }
+    if js.json.truthy(js.json.get(c, "playing")) { out.push("pressed while PLAYING at ${if js.json.has(c, "rate") { js.json.text(c, "rate") } else { "1" }}x: it may be about a moment earlier") }
+    if js.json.truthy(js.json.get(c, "muted")) { out.push("heard: the studio was MUTED") } else if js.json.number(c, "volume") is .Some(x) { out.push("heard: the studio at ${percent(x)} volume") }
+    let look = js.json.get(c, "view")
+    let screen = [js.json.shown(side) for side in js.json.list(js.json.get(look, "screen"))]
+    if js.json.truthy(js.json.get(look, "phone")) { out.push("seen on a phone${if screen.is_empty() { "" } else { ", screen ${std.text.join(screen, "x")}" }}") }
+    let voice = js.json.get(c, "voice")
+    let (word, at) = (js.json.text(voice, "word"), js.json.number(voice, "wordAt"))
+    let t = js.json.number(row, "t") ?? 0.0
+    if !word.is_empty() && ((at ?? t) - t).abs() <= WORD_NEAR {
+        out.push("word: \"$word\" at ${if at is .Some(x) { js.number(x) } else { "?" }}s in \"...${js.json.text(voice, "around")}...\" (heard second when written; now: bun run voice:cues)")
+    }
+    let is_near_voice = !word.is_empty()
+    for pair in [("before", "before"), ("saying", "line"), ("next", "next")] {
+        let words = js.json.text(voice, pair.1)
+        if !words.is_empty() { out.push("${pair.0}: $words"); is_near_voice = true }
+    }
+    if js.json.truthy(js.json.get(voice, "silence")) && is_near_voice { out.push("voice: silent here") }
+    out
+}
+
+/// The video it was written on.
+priv fn video_line(row: std.json.Value) -> Vec<str> {
+    let .Some(source) = notes.Source.read(js.json.get(row, "compareVideo")) else { return [] }
+    let kind = match source.sides.layout {
+        "hstack" => "REF | OURS side-by-side"
+        "vstack" => "REF / OURS top-bottom"
+        _ => match source.sides.category { "reference" => "reference video", "compare" => "compare video", _ => "rendered video" }
+    }
+    ["seen in compare video: ${source.path} ($kind${if source.start > 0.0 { ", start ${js.number(source.start)}s" } else { "" }}${if source.duration > 0.0 { ", duration ${js.number(source.duration)}s" } else { "" }})"]
+}
+
+/// A turn of the talk after the note itself.
+priv fn turn_lines(dir: str, turn: notes.Turn) -> Vec<str> {
+    let fix = turn.fix.clone()
+    let made = js.json.text(fix, "checkpoint")
+    let build = if made.is_empty() { "" } else { " ($made)" }
+    if turn.reworded { return ["creator reworded it, it was: ${turn.text}"] }
+    if !turn.by_ai { return ["creator answered: ${turn.text}"] }
+    let out: Vec<str> = []
+    if turn.ask { out.push("you asked: ${turn.text}") } else if js.json.has(fix, "rating") {
+        out.push("AI self-score ${js.json.text(fix, "rating")}/10${if turn.text.is_empty() { "" } else { " · ${turn.text}" }}$build")
+    } else { out.push("fixed: ${turn.text}$build") }
+    if notes.worked(fix) is .Some(time) { out.push("work: $time") }
+    if notes.approval(fix) is .Some(line) { out.push(line) }
+    let (after, reason) = (js.json.text(fix, "after"), js.json.text(fix, "noAfterReason"))
+    if !after.is_empty() { out.push("after picture: ${in_film(dir, after)}") }
+    if !reason.is_empty() { out.push("no after picture reason: $reason") }
+    let cam = js.json.get(fix, "cam")
+    let parts: Vec<str> = []
+    if js.json.number(fix, "t") is .Some(t) { parts.push("at ${js.number(t)}s") }
+    if !(cam is .Null) {
+        parts.push("p=${spelled(js.json.get(cam, "p"))} l=${spelled(js.json.get(cam, "l"))}")
+        if js.json.number(cam, "fov") is .Some(fov) { parts.push("fov=${js.number(fov)}") }
+    }
+    if !parts.is_empty() { out.push("after view: ${std.text.join(parts, " ")}") }
+    out
+}
+
+/// `lessons` are the lines about the lessons that fit it, `learn` how a rule is kept.
+priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64, lessons: Vec<str>, learn: str) -> str {
+    let row = one.row.clone()
+    let (id, t) = (js.json.text(row, "id"), js.json.number(row, "t") ?? 0.0)
+    let tags = notes.tags(row)
+    let title = "\n## #${one.n ?? 0} $id ${js.json.text(row, "time")}"
+    if js.json.number(row, "srcT") is .Some(scene) && (scene - t).abs() > 0.01 { title.push(" (scene ${clock(scene)})") }
+    let frame = js.json.text(row, "frame")
+    if !frame.is_empty() { title.push(" frame $frame") }
+    let (shot, name) = (js.json.get(row, "shot"), js.json.text(row, "shotName"))
+    if !(shot is .Null) { title.push("${if frame.is_empty() { "" } else { "," }} shot ${js.json.shown(shot)}${if name.is_empty() { "" } else { ": $name" }}") }
+    if !tags.is_empty() { title.push(" [${std.text.join(tags, ", ")}]") }
+    title.push(head(row))
+    let out: Vec<str> = [title, "NOTE: ${js.json.text(row, "text")}"]
+    out.append_cloned(option_lines(dir, row))
+    if on_it(row, now) is .Some(ms) { out.push("work in progress: ${notes.lasting(ms)} · since ${stamped(js.json.text(row, "claimedAt"))}") }
+    let marks = js.json.list(js.json.get(row, "marks"))
+    let pin = js.json.get(row, "pin")
+    if !(pin is .Null) {
+        let world = js.json.get(pin, "world")
+        out.push("tap: ${percent(js.json.number(pin, "x") ?? 0.0)} across, ${percent(js.json.number(pin, "y") ?? 0.0)} down, on \"${js.json.str(pin, "what") ?? "?"}\"${if world is .Null { "" } else { ", world ${spelled(world)}" }}")
+    } else if !marks.is_empty() { out.push("tap: none, it was drawn on") } else { out.push("tap: none (note button), about the moment as a whole") }
+    let range = js.json.list(js.json.get(row, "range"))
+    if range.len() == 2 { out.push("about ${js.json.shown(range[0])}-${js.json.shown(range[1])}s, not one moment") }
+    for mark in marks { out.push("drawn: ${drawn(mark)}") }
+    out.append_cloned(moment_lines(row))
+    let cam = js.json.get(row, "cam")
+    let is_free = js.json.truthy(js.json.get(row, "freeCam"))
+    if is_free { out.push("seen through the free camera${if cam is .Null { "" } else { ": ${js.json.text(cam, "line")}" }}") }
+    if js.json.truthy(js.json.get(row, "finalLook")) { out.push("seen in final quality") }
+    out.append_cloned(video_line(row))
+    let (made, at) = (js.json.text(row, "version"), stamped(js.json.str(row, "at") ?? ""))
+    if !made.is_empty() {
+        out.push("said about version: $made${if made == version || version.is_empty() { "" } else { " (differs from current $version)" }}${if at.is_empty() { "" } else { ", at $at" }}")
+    } else if !at.is_empty() { out.push("written at $at") }
+    if js.json.get(row, "staleBuild") is .Bool(true) { out.push("⚠ captured on an older Studio build before reload") }
+    let turns = notes.turns(row)
+    for i in 1..turns.len() { out.append_cloned(turn_lines(dir, turns[i])) }
+    let (learned, asked) = (js.json.get(row, "learned"), js.json.text(js.json.get(row, "remember"), "scope"))
+    let kept = js.json.text(learned, "scope")
+    if !(learned is .Null) { out.push("learned (${scope_name(kept)}): ${js.json.text(learned, "what")}") }
+    if notes.is_to_learn(row) {
+        if !kept.is_empty() && kept != asked {
+            let place = if asked == "film" { "this film's rules go (its src, beside what it rules, or lessons/<topic>.md)" } else { "every film's go (../../lessons/<topic>.md)" }
+            out.push("the creator changed it to ${scope_name(asked)} after you kept it for ${scope_name(kept)}: move the rule where $place, then bun run note learned $id \"the rule, where\"")
+        } else { out.push("the creator asked you to remember this (${scope_name(asked)}): $learn bun run note learned $id \"the rule, where\"") }
+    }
+    out.append_cloned(lessons)
+    if shows_camera && !(cam is .Null) && !is_free {
+        let warning = js.json.text(cam, "warn")
+        out.push("camera: ${js.json.str(cam, "line") ?? "?"}${if warning.is_empty() { "" } else { " ($warning)" }}")
+    }
+    for pair in [("seconds around (-2 -1 0 +1)", "strip"), ("frame", "img"), ("under the tap", "crop")] {
+        let path = js.json.text(row, pair.1)
+        if !path.is_empty() { out.push("${pair.0}: ${in_film(dir, path)}") }
+    }
+    for picture in js.json.list(js.json.get(row, "frames")) { out.push("drawn at ${js.json.text(picture, "t")}s: ${in_film(dir, js.json.text(picture, "img"))}") }
+    let refs = js.json.strs(js.json.get(row, "refs"))
+    for i in 0..refs.len() { out.push("reference ${i + 1} (pasted by the creator, not the film): ${in_film(dir, refs[i])}") }
+    "${std.text.join(out, "\n")}\n"
+}

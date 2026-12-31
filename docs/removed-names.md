@@ -28,6 +28,8 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/new_film.ts` | `dist/bin/mc.exe new-film` | only the root `package.json`; without `--template`, a new film is always the photoreal one |
 | `scripts/comments.mjs` | `dist/bin/mc.exe comments` | only the root `package.json` |
 | `scripts/test-guard.mjs` | `dist/bin/mc.exe test:guard` | only the root `package.json` |
+| `packages/live-studio/note.mjs` | `dist/bin/mc.exe note` | the `note` script of films made before the move to Blood |
+| `packages/live-studio/notes.mjs` | `dist/bin/mc.exe notes` | the `notes` script of films made before the move to Blood |
 | `scripts/gap.ts` | `dist/bin/mc.exe gap` | the `gap` script of films made before the move to Blood |
 | `scripts/media.mjs` | `dist/bin/mc.exe media` | the `media` script of films made before the move to Blood |
 | `scripts/shader.ts` | `dist/bin/mc.exe shader` | the `shader` script of films made before the move to Blood |

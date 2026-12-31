@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { createNotes } from "../src/notes.mjs";
 
 const PNG_1X1 = Buffer.from(
@@ -18,10 +19,8 @@ const film = (note) => {
   writeFileSync(join(dir, "notes/notes.jsonl"), JSON.stringify(note) + "\n");
   return dir;
 };
-const run = (script, dir, args) =>
-  spawnSync("bun", [join(import.meta.dirname, "..", script), ...args], { cwd: dir, encoding: "utf8" });
-const list = (dir, ...args) => run("notes.mjs", dir, args);
-const answer = (dir, ...args) => run("note.mjs", dir, args);
+const list = (dir, ...args) => spawnSync(MC, ["notes", ...args], { cwd: dir, encoding: "utf8" });
+const answer = (dir, ...args) => spawnSync(MC, ["note", ...args], { cwd: dir, encoding: "utf8" });
 
 test("a note that wants options says so wherever the AI reads it, and gives the pick back with how it was made", () => {
   const dir = film({ id: "a", t: 10, time: "0:10.000", shot: 2, text: "warmer light", wantsOptions: 5, at: "2026-11-01" });

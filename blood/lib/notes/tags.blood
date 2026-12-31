@@ -1,0 +1,47 @@
+/// What the creator ticked on a note in the archived Studio, as labels.
+namespace notes
+
+const TYPES: [(str, str); 11] = [
+    ("sfx", "SFX"), ("transition", "Transition"), ("camera-angle", "Camera angle"), ("camera-movement", "Camera movement")
+    ("motion-blur", "Motion blur"), ("blur", "Focus / blur"), ("clipping", "Clipping"), ("acting", "Acting")
+    ("lighting", "Lighting"), ("emotion", "Emotion"), ("assets-sets", "Assets & sets")
+]
+
+const REF_TEMPLATES: [(str, str); 9] = [
+    ("match-transition", "Match the transition"), ("match-framing", "Match the framing"), ("match-movement", "Match the camera movement")
+    ("match-acting", "Match the pose and acting"), ("match-assets", "Recreate the asset or set"), ("match-lighting", "Match the lighting")
+    ("match-focus", "Match the focus and blur"), ("match-sound", "Match the sound cue"), ("match-timing", "Match the action timing")
+]
+
+/// The kinds of a note as the file keeps them: `sfx`, `camera-angle`, ...
+pub fn types(row: std.json.Value) -> Vec<str> {
+    let many = js.json.get(row, "types")
+    let named: Vec<str> = if many is .List { .. } { js.json.strs(many) } else { [js.json.str(row, "type") ?? ""] }
+    [name.clone() for name in named if TYPES.any({ pair => pair.0 == name })]
+}
+
+/// The newest member `key` of the fixes that `takes` lets through.
+priv fn newest(row: std.json.Value, key: str, takes: |std.json.Value| -> bool) -> std.json.Value {
+    let found = std.json.Value.Null
+    for fix in js.json.list(js.json.get(row, "fixes")) { if js.json.has(fix, key) && takes(fix) { found = js.json.get(fix, key) } }
+    found
+}
+
+pub fn tags(row: std.json.Value) -> Vec<str> {
+    let is_reference = js.json.text(row, "purpose") == "reference"
+    let out: Vec<str> = []
+    for name in types(row) { for pair in TYPES { if pair.0 == name { out.push(pair.1.clone()) } } }
+    if is_reference { out.push("Reference focus") }
+    for pair in REF_TEMPLATES { if pair.0 == js.json.text(row, "refTemplate") { out.push(pair.1.clone()) } }
+    if js.json.whole(row, "rating") is .Some(n) && n >= 1 && n <= 10 { out.push("${if is_reference { "Priority " } else { "" }}$n/10") }
+    if newest(row, "rating", { fix => !js.json.truthy(js.json.get(fix, "ask")) }) is .Number(n) { out.push("AI ${n.text}/10") }
+    match js.json.text(row, "refDirection") {
+        "more" => out.push("More like ref")
+        "less" => out.push("Less like ref")
+        _ => {}
+    }
+    if js.json.get(row, "keyAction") is .Bool(true) { out.push("Key action") }
+    let review = newest(row, "review", { _ => true })
+    if js.json.has(review, "rating") { out.push("Last review ${js.number(js.json.number(review, "rating") ?? 0.0)}/10") }
+    out
+}

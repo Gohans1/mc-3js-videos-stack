@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { createApi } from "../src/api.mjs";
 import {
   compareHitForPoint,
@@ -475,13 +476,12 @@ describe("/api/compare-videos endpoints", () => {
         200,
       );
 
-      const notesBin = join(STUDIO, "notes.mjs");
-      const listRun = spawnSync("bun", [notesBin], { cwd: dir, encoding: "utf8" });
+      const listRun = spawnSync(MC, ["notes"], { cwd: dir, encoding: "utf8" });
       assert.equal(listRun.status, 0, listRun.stderr);
       assert.match(listRun.stdout, /compare v1_sbs\.mp4/);
       assert.match(listRun.stdout, /tap OURS · right/);
 
-      const detailRun = spawnSync("bun", [notesBin, "cmpnote1", "--no-lessons"], {
+      const detailRun = spawnSync(MC, ["notes", "cmpnote1", "--no-lessons"], {
         cwd: dir,
         encoding: "utf8",
       });

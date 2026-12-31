@@ -1,0 +1,219 @@
+/// Which notes are listed: the options after `mc notes`, and the notes they let through.
+namespace note
+
+const TYPES: [str; 12] = ["normal", "sfx", "transition", "camera-angle", "camera-movement", "motion-blur", "blur", "clipping", "acting", "lighting", "emotion", "assets-sets"]
+const TEMPLATES: [str; 9] = ["match-transition", "match-framing", "match-movement", "match-acting", "match-assets", "match-lighting", "match-focus", "match-sound", "match-timing"]
+const STATES: [str; 4] = ["open", "fixing", "check", "done"]
+const SORTS: [(str, str); 5] = [
+    ("written", "oldest first"), ("back", "back-to-you first, then order written"), ("film", "earliest recorded second first")
+    ("film-reverse", "latest recorded second first"), ("newest", "newest first")
+]
+const FILTERS: [str; 20] = [
+    "--shot N", "--type TYPE", "--rating SCORE", "--ai-rating SCORE", "--purpose MODE", "--ref-template NAME", "--video PATH", "--review-rating SCORE"
+    "--ref-direction MODE", "--key-action yes|no", "--state STATE", "--grep TEXT", "--from TIME", "--to TIME", "--near TIME", "--within SEC"
+    "--since DATE", "--until DATE", "--page N", "--limit N"
+]
+const SWITCHES: [str; 7] = ["--sort MODE", "--done", "--cam", "--json", "--no-lessons", "--deleted", "--wait MINUTES"]
+const NEAR: f64 = 2.0
+const DAY_MS: i64 = 86400000
+
+priv struct Wanted {
+    given: args.Given
+    from: f64 = -1.0
+    to: f64 = 1.7976931348623157e308
+    near: Option<f64> = .None
+    within: f64 = 2.0
+    since: Option<i64> = .None
+    until: Option<i64> = .None
+    sort: str = "written"
+    page: u64 = 1
+    limit: u64 = 15
+}
+
+priv fn refused(why: str) -> args.Halt { args.Halt { code: 2, err: "$why (--help for more)\n" } }
+
+priv fn choice(given: args.Given, flag: str, all: Vec<str>) fails { args.Halt } {
+    for value in given.values(flag) { if !all.contains(value) { fail refused("unknown $flag ${std.json.encode(value)}: expected ${std.text.join(all, ", ")}") } }
+}
+
+/// The last value given to `flag`.
+priv fn last(given: args.Given, flag: str) -> Option<str> {
+    let all = given.values(flag)
+    if all.is_empty() { .None } else { all.get_cloned(all.len() - 1) }
+}
+
+priv fn whole(given: args.Given, flag: str, min: f64, max: f64, otherwise: u64) -> u64 fails { args.Halt } {
+    let text = last(given, flag) ?? return otherwise
+    args.number(flag, text, args.Range { min, max, whole: true })?.to_u64()
+}
+
+/// A day in UTC, or a time with its zone, in milliseconds since 1970.
+priv fn day(given: args.Given, flag: str) -> Option<i64> fails { args.Halt } {
+    let text = last(given, flag) ?? return .None
+    let is_day = text.len() == 10
+    let full = if is_day { "${text}T00:00:00Z" } else if text.len() == 17 && text.ends_with("Z") { "${text[..16]}:00Z" } else { text.clone() }
+    let .Some(at) = notes.moment(full) else { fail refused("$flag takes YYYY-MM-DD or an ISO timestamp with timezone, got ${std.json.encode(text)}") }
+    .Some(if is_day && flag == "--until" { at + DAY_MS - 1 } else { at })
+}
+
+priv fn film_second(given: args.Given, flag: str) -> Option<f64> fails { args.Halt } {
+    let text = last(given, flag) ?? return .None
+    .Some(args.second(flag, text, "heard", 0.0, std.f64.MAX)?)
+}
+
+priv fn read_wanted(argv: Vec<str>) -> Wanted needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let options = FILTERS.to_vec()
+    options.append_cloned(SWITCHES.to_vec())
+    let given = args.read(args.Rules { help: LIST_HELP, options }, argv)?
+    choice(given, "--type", TYPES.to_vec())?
+    choice(given, "--purpose", ["feedback", "reference"])?
+    choice(given, "--ref-template", TEMPLATES.to_vec())?
+    choice(given, "--ref-direction", ["more", "less", "none"])?
+    choice(given, "--key-action", ["yes", "no"])?
+    choice(given, "--state", ["open", "fixing", "claimed", "check", "done"])?
+    choice(given, "--sort", [pair.0.clone() for pair in SORTS])?
+    let _ = whole(given, "--shot", 0.0, 9007199254740991.0, 0)?
+    for flag in ["--rating", "--review-rating"] { let _ = whole(given, flag, 1.0, 10.0, 0)? }
+    let _ = whole(given, "--ai-rating", 0.0, 10.0, 0)?
+    if given.has("--grep") && (given.value("--grep") ?? "").trim().is_empty() { fail refused("--grep takes non-empty search text") }
+    let types = given.values("--type")
+    if types.contains("normal") && types.any({ name => name != "normal" }) { fail refused("--type normal means no topic, so it cannot be combined with another type") }
+    let near = film_second(given, "--near")?
+    if near is .None && given.has("--within") { fail refused("--within requires --near") }
+    let (from, to) = (film_second(given, "--from")? ?? -1.0, film_second(given, "--to")? ?? std.f64.MAX)
+    if from > to { fail refused("--from must be at or before --to") }
+    let (since, until) = (day(given, "--since")?, day(given, "--until")?)
+    if since is .Some(a) && until is .Some(b) && a > b { fail refused("--since must be at or before --until") }
+    if !given.words.is_empty() {
+        for flag in FILTERS { if given.has(flag.split(" ")[0]) { fail refused("give note IDs or $flag, not both") } }
+    }
+    Wanted {
+        from, to, near, since, until
+        within: film_second(given, "--within")? ?? NEAR
+        sort: last(given, "--sort") ?? "written"
+        page: whole(given, "--page", 1.0, 9007199254740991.0, 1)?
+        limit: whole(given, "--limit", 1.0, 50.0, 15)?
+        given
+    }
+}
+
+/// Everything written on a note that a search looks through.
+priv fn haystack(one: Listed) -> str {
+    let row = one.row.clone()
+    let all: Vec<str> = [js.json.text(row, "id"), number_of(one), js.json.text(row, "shotName"), js.json.text(js.json.get(row, "pin"), "what"), js.json.text(js.json.get(row, "learned"), "what")]
+    all.append_cloned(notes.types(row))
+    all.append_cloned(notes.tags(row))
+    for turn in notes.turns(row) {
+        all.push(turn.text.clone())
+        all.push(js.json.text(turn.fix, "noAfterReason"))
+        for key in ["text", "note", "template"] { all.push(js.json.text(js.json.get(turn.fix, "review"), key)) }
+    }
+    std.text.join(all, "\n")
+}
+
+/// The newest score the AI gave a fix of its own, or the creator gave one.
+priv fn newest_score(row: std.json.Value, by_creator: bool) -> Option<f64> {
+    let out: Option<f64> = .None
+    for fix in js.json.list(js.json.get(row, "fixes")) {
+        let score = if by_creator { js.json.number(js.json.get(fix, "review"), "rating") } else if js.json.truthy(js.json.get(fix, "ask")) { Option<f64>.None } else { js.json.number(fix, "rating") }
+        if score.is_some() { out = score }
+    }
+    out
+}
+
+priv fn is_score(asked: Option<str>, score: Option<f64>) -> bool {
+    if asked is .Some(text) { score == Option.Some(js.parse_number(text)) } else { true }
+}
+
+priv fn is_named(asked: Option<str>, name: str) -> bool { if asked is .Some(text) { text == name } else { true } }
+
+priv fn takes(w: Wanted, one: Listed) -> bool {
+    let row = one.row.clone()
+    let (g, t) = (w.given.clone(), js.json.number(row, "t") ?? 0.0)
+    let types = notes.types(row)
+    for name in g.values("--type") { if name == "normal" && !types.is_empty() || name != "normal" && !types.contains(name) { return false } }
+    let state = last(g, "--state")
+    if state == Option.Some("claimed") { state = .Some("fixing") }
+    if !is_named(state, notes.state_name(row)) { return false }
+    if !is_score(last(g, "--shot"), js.json.number(row, "shot")) || !is_score(last(g, "--rating"), js.json.number(row, "rating")) { return false }
+    if !is_score(last(g, "--ai-rating"), newest_score(row, false)) || !is_score(last(g, "--review-rating"), newest_score(row, true)) { return false }
+    if !is_named(last(g, "--purpose"), js.json.str(row, "purpose") ?? "feedback") || !is_named(last(g, "--ref-template"), js.json.text(row, "refTemplate")) { return false }
+    if !is_named(last(g, "--ref-direction"), js.json.str(row, "refDirection") ?? "none") { return false }
+    if !is_named(last(g, "--key-action"), if js.json.get(row, "keyAction") is .Bool(true) { "yes" } else { "no" }) { return false }
+    if last(g, "--video") is .Some(path) && js.path.posix(path) != js.json.text(js.json.get(row, "compareVideo"), "path") { return false }
+    if last(g, "--grep") is .Some(text) && !std.text.lower(haystack(one)).contains(std.text.lower(text)) { return false }
+    if t < w.from || t > w.to { return false }
+    if w.near is .Some(x) && (t - x).abs() > w.within + 0.000000001 { return false }
+    if w.since is .None && w.until is .None { return true }
+    let at = notes.moment(js.json.text(row, "at")) ?? (notes.moment("${js.json.text(row, "at")}T00:00:00Z") ?? return false)
+    (if w.since is .Some(a) { at >= a } else { true }) && (if w.until is .Some(b) { at <= b } else { true })
+}
+
+/// Back to the AI, being fixed, open, waiting, done.
+priv fn rank(row: std.json.Value) -> u64 {
+    if notes.is_back(row) { return 0 }
+    match notes.state_of(row) { .Fixing => 1, .Open => 2, .Choosing | .Asking => 3, .Done => 4 }
+}
+
+priv fn by_written(a: Listed, b: Listed) -> std.Ordering {
+    let order = js.json.text(a.row, "at").cmp(js.json.text(b.row, "at"))
+    if order == .Equal { (a.n ?? 0).cmp(b.n ?? 0) } else { order }
+}
+
+priv fn then(first: std.Ordering, second: std.Ordering) -> std.Ordering { if first == .Equal { second } else { first } }
+
+priv fn film_time(one: Listed) -> f64 { js.json.number(one.row, "t") ?? 0.0 }
+
+priv fn sorted(all: Vec<Listed>, sort: str) -> Vec<Listed> {
+    let out = all.clone()
+    out.sort_by { (a: Listed, b: Listed) -> std.Ordering =>
+        match sort {
+            "back" => then(rank(a.row).cmp(rank(b.row)), by_written(a, b))
+            "film" => then(film_time(a).cmp(film_time(b)), by_written(a, b))
+            "film-reverse" => then(film_time(b).cmp(film_time(a)), by_written(a, b))
+            "newest" => by_written(b, a)
+            _ => by_written(a, b)
+        }
+    }
+    out
+}
+
+priv fn digits_of(text: str) -> Option<u64> {
+    let bare = text.trim()
+    let digits = if bare.starts_with("#") { bare[1..].clone() } else { bare.clone() }
+    if digits.starts_with("+") { return .None }
+    (try std.num.parse_u64(digits)).ok()
+}
+
+/// The places in `all` of the notes that `words` name: ids, the start of one, numbers, and numbers from one to another.
+priv fn named(all: Vec<Listed>, words: Vec<str>, called: Vec<films.Called>, is_deleted: bool) -> Set<u64> fails { args.Halt } {
+    let out: Set<u64> = Set.new()
+    let (missing, said): (Vec<str>, Vec<str>) = ([], [])
+    for key in keys_in(words) {
+        let by_id = all.find_index({ one => js.json.text(one.row, "id") == key })
+        if by_id is .Some(i) { out.insert(i); continue }
+        let ends = key.split("-")
+        if ends.len() == 2 && digits_of(ends[0]) is .Some(low) && digits_of(ends[1]) is .Some(high) {
+            if low > high || high - low > 500 { fail args.Halt { code: 2, err: "invalid note range $key: expected low-high (e.g. 7-11)\n" } }
+            let before = out.len()
+            for i in 0..all.len() { if all[i].n is .Some(n) && n >= low && n <= high { out.insert(i) } }
+            if out.len() == before { missing.push(key.clone()) }
+            continue
+        }
+        if digits_of(key) is .Some(number) {
+            if all.find_index({ one => one.n == Option.Some(number) }) is .Some(i) { out.insert(i); continue }
+        } else if key.len() >= 4 {
+            let hits = [i for i in 0..all.len() if js.json.text(all[i].row, "id").starts_with(key)]
+            if hits.len() == 1 { out.insert(hits[0]); continue }
+            if hits.len() > 1 {
+                let ids = [js.json.text(all[i].row, "id") for i in hits]
+                said.push("ambiguous note prefix \"$key\": matches ${std.text.join(ids.slice(0, std.num.min(ids.len(), 6)), ", ")}${if ids.len() > 6 { " (+${ids.len() - 6} more)" } else { "" }}")
+                continue
+            }
+        }
+        if films.called(called, key) is .Some(one) && one.is_gone && !is_deleted { said.push(deleted_said(one)) } else { missing.push(key.clone()) }
+    }
+    if !missing.is_empty() { said.push("no such note: ${std.text.join(missing, ", ")} (the ids: bun run notes)") }
+    if !said.is_empty() { fail args.Halt { code: 2, err: "${std.text.join(said, "\n")}\n" } }
+    out
+}

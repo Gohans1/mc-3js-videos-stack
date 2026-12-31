@@ -5,16 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { createActivity } from "../src/activity.mjs";
 import { createApi } from "../src/api.mjs";
 import { openEditProtection, warnProtectedEdits } from "../src/edit-protection.mjs";
 import { filmVersion, filmVersionAsync } from "../src/film-version.mjs";
 import { openFilm } from "../src/film.mjs";
-import { markDone, sendChange } from "../src/note-cli.mjs";
 import { noteDetailFormat } from "../src/note-detail.mjs";
 import { createNotes } from "../src/notes.mjs";
 
-const NOTES_SCRIPT = join(import.meta.dirname, "../notes.mjs");
 const COLLAB = join(import.meta.dirname, "../collab.mjs");
 
 const makeDir = (t, prefix = "npc-") => {
@@ -179,7 +178,7 @@ test("POST /api/notes persists staleBuild:true with local-<8hex> version, and no
 
     const env = { ...process.env, MC_LESSONS: join(dir, "no-lessons") };
     const runNotes = (...args) =>
-      execFileSync(process.execPath, [NOTES_SCRIPT, ...args], { cwd: dir, encoding: "utf8", env });
+      execFileSync(MC, ["notes", ...args], { cwd: dir, encoding: "utf8", env });
     const listOut = runNotes();
     assert.ok(listOut.includes(`Film now: ${v2}.`) && listOut.includes("[older build]"));
     const detailOut = runNotes("st1");
@@ -187,8 +186,8 @@ test("POST /api/notes persists staleBuild:true with local-<8hex> version, and no
     assert.ok(detailOut.includes("2026-11-19T18:22:10Z"));
     assert.ok(detailOut.includes("⚠ captured on an older Studio build before reload"));
 
-    await sendChange(dir, "cl1", { claim: true });
-    await markDone(dir, "cl1", "widened shot", { noAfterReason: "unit test" });
+    for (const args of [["claim", "cl1"], ["done", "cl1", "widened shot", "--no-after", "unit test"]])
+      execFileSync(MC, ["note", ...args], { cwd: dir });
     const cl1 = createNotes(dir)
       .read()
       .find((n) => n.id === "cl1");

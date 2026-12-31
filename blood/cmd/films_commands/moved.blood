@@ -13,6 +13,8 @@ priv struct Moved {
 /// Sorted by `old`.
 priv fn moved() -> Vec<Moved> {
     [
+        Moved { old: "packages/live-studio/note.mjs", name: "note" },
+        Moved { old: "packages/live-studio/notes.mjs", name: "notes" },
         Moved { old: "packages/live-studio/skills.mjs", name: "skills" },
         Moved { old: "packages/live-studio/src/lite.mjs", name: "studio:lite" },
         Moved { old: "packages/real-actor/scripts/render-preview-dance.ts", name: "dance:render" },

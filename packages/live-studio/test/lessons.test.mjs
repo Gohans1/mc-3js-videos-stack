@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { lessonsFor, lessonTopics } from "../src/lessons.mjs";
 
 const lessons = (files) => {
@@ -410,8 +410,7 @@ test("lessonsFor runs uncached note lookups concurrently with bounded pool, dedu
   assert.equal(saved.n3, undefined);
 });
 
-test("notes CLI --no-lessons skips Jev lookup in text mode while printing full note detail", () => {
-  const notesCli = join(dirname(fileURLToPath(import.meta.url)), "../notes.mjs");
+test("notes CLI --no-lessons leaves the lessons out while printing full note detail", async () => {
   const root = mkdtempSync(join(tmpdir(), "notes-nolessons-"));
   try {
     mkdirSync(join(root, "notes"), { recursive: true });
@@ -427,11 +426,17 @@ test("notes CLI --no-lessons skips Jev lookup in text mode while printing full n
       join(root, "notes/notes.jsonl"),
       `${JSON.stringify({ id: "n1", n: 1, t: 2, time: "0:02.0", shot: 0, text: "hands clip desk", at: "2026-11-20T00:00:00Z" })}\n`,
     );
-    writeFileSync(join(root, "notes/lessons-config.json"), JSON.stringify({ enabled: false }));
+    await lessonsFor([{ id: "n1", text: "hands clip desk" }], {
+      dir: join(root, "none"),
+      projectDir: join(root, "lessons"),
+      cache: join(root, "notes/lessons-cache.json"),
+      judge: async (_, pool) => pool.map((x) => [1, x, 1]),
+    });
     const cleanEnv = Object.fromEntries(
       Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "LIVE_PROJECT"),
     );
-    const withLessons = spawnSync(process.execPath, [notesCli, "n1"], {
+    cleanEnv.MC_LESSONS = join(root, "none");
+    const withLessons = spawnSync(MC, ["notes", "n1"], {
       cwd: root,
       env: cleanEnv,
       encoding: "utf8",
@@ -439,9 +444,9 @@ test("notes CLI --no-lessons skips Jev lookup in text mode while printing full n
       windowsHide: true,
     });
     assert.equal(withLessons.status, 0, withLessons.stderr);
-    assert.match(withLessons.stdout, /Jev disabled/);
+    assert.match(withLessons.stdout, /lesson \(this film\): lessons\/hands\.md/);
 
-    const withoutLessons = spawnSync(process.execPath, [notesCli, "n1", "--no-lessons"], {
+    const withoutLessons = spawnSync(MC, ["notes", "n1", "--no-lessons"], {
       cwd: root,
       env: cleanEnv,
       encoding: "utf8",
@@ -450,7 +455,7 @@ test("notes CLI --no-lessons skips Jev lookup in text mode while printing full n
     });
     assert.equal(withoutLessons.status, 0, withoutLessons.stderr);
     assert.match(withoutLessons.stdout, /hands clip desk/);
-    assert.doesNotMatch(withoutLessons.stdout, /Jev disabled|lessons:/);
+    assert.doesNotMatch(withoutLessons.stdout, /lessons\/hands\.md/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

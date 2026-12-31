@@ -3,16 +3,15 @@ import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { feedbackForSave, hasFeedback, withFeedbackShortcut } from "../app/notes/feedback.ts";
 import { lessonsFor } from "../src/lessons.mjs";
 import { NoteIn } from "../src/note-input.mjs";
 
-const REPORT = join(dirname(fileURLToPath(import.meta.url)), "../notes.mjs");
 const note = (id, t, at, extra = {}) => ({
   id,
   t,
@@ -32,7 +31,7 @@ const film = (notes) => {
   return dir;
 };
 const report = (dir, ...args) =>
-  execFileSync("bun", [REPORT, ...args], {
+  execFileSync(MC, ["notes", ...args], {
     cwd: dir,
     encoding: "utf8",
     env: { ...process.env, MC_LESSONS: join(dir, "no-lessons") },
@@ -56,7 +55,7 @@ test("deleted notes preserve subsequent note numbers and reject querying deleted
     ["#2 b", "#3 c"],
   );
   assert.match(report(dir, "#3"), /^## #3 c /m);
-  const r = spawnSync("bun", [REPORT, "#1"], { cwd: dir, encoding: "utf8" });
+  const r = spawnSync(MC, ["notes", "#1"], { cwd: dir, encoding: "utf8" });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /note #1 \(a\) was deleted by the creator/);
 });
@@ -190,7 +189,7 @@ test("--limit, --sort, and invalid flags validate before touching film files", (
     ["a", "--shot", "1"],
     ["-1"],
   ]) {
-    const r = spawnSync("bun", [REPORT, ...args], { cwd: tmpdir(), encoding: "utf8" });
+    const r = spawnSync(MC, ["notes", ...args], { cwd: tmpdir(), encoding: "utf8" });
     assert.equal(r.status, 2, args.join(" "));
   }
 });
@@ -293,7 +292,7 @@ test("notes CLI surfaces project, global, and nested subfolder lessons with acti
       join(filmDir, "renders/live/studio.json"),
       JSON.stringify({ port: server.address().port }),
     );
-    const { stdout: out } = await execFileAsync("bun", [REPORT, "a"], {
+    const { stdout: out } = await execFileAsync(MC, ["notes", "a"], {
       cwd: filmDir,
       encoding: "utf8",
       env: { ...process.env, MC_LESSONS: globalDir },

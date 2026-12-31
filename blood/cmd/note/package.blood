@@ -1,0 +1,18 @@
+/// `mc notes` shows the creator's notes to the AI, `mc note` is what the AI does with one.
+Package {
+    name: "note"
+    entry: "note.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "film", source: .Path { path: "../../lib/film" } },
+        Dep { name: "films", source: .Path { path: "../../../packages/blood-studio/films" }, allow_ffi: true },
+        Dep { name: "jev", source: .Path { path: "../../lib/jev" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "notes", source: .Path { path: "../../lib/notes" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "studio", source: .Path { path: "../../lib/studio" }, allow_ffi: true },
+        Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
+        Dep { name: "web", source: .Path { path: "../../lib/web" } },
+    ]
+}

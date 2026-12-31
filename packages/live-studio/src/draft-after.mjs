@@ -121,3 +121,33 @@ export const draftFrame = (project, second, out) => {
     `${why}, and no current renders/span_*.mp4 shows ${at} s: run bun run render clip --span ${around}, then this command again`,
   );
 };
+
+if (import.meta.main) {
+  const [question, id, claimedAt, out] = process.argv.slice(2);
+  const project = process.cwd();
+  const heardSecond = async () => {
+    const { noteMoment } = await import("../../../scripts/at.ts");
+    const second = noteMoment(project, id)?.heard;
+    return second >= 0 ? second : undefined;
+  };
+  const span = async () => {
+    try {
+      const second = await heardSecond();
+      return { second, span: second === undefined ? null : spanAround(project, second) };
+    } catch (e) {
+      return { broken: e.message };
+    }
+  };
+  const frame = async () => {
+    const sounds = claimedAt && soundOnlyChange(project, claimedAt);
+    if (sounds) return { sounds };
+    const second = await heardSecond();
+    if (second === undefined) return { noSecond: true };
+    try {
+      return { source: draftFrame(project, second, out) };
+    } catch (e) {
+      return { missing: e.message };
+    }
+  };
+  console.log(JSON.stringify(question === "span" ? await span() : await frame()));
+}

@@ -1,0 +1,272 @@
+/// `mc notes`: the creator's notes for the AI about to act on them.
+namespace note
+
+const LOOK_SECONDS: i64 = 2
+
+/// The active notes, or the deleted ones that can come back, each with its number.
+priv fn load(dir: str, called: Vec<films.Called>, is_deleted: bool) -> Vec<Listed> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let active = films.rows(dir)?
+    let whole = if is_deleted { films.deleted(dir)? } else { [row.clone() for row in active if notes.is_note(row)] }
+    let broken = if is_deleted { films.broken_deleted(dir)? } else { active.len() - whole.len() }
+    if broken > 0 { std.sys.Stdio.eprintln("$broken malformed notes skipped: see notes/${if is_deleted { "deleted" } else { "notes" }}.jsonl") }
+    let there: Set<str> = Set.new()
+    if is_deleted { for row in active { there.insert(js.json.text(row, "id")) } }
+    let out: Vec<Listed> = []
+    // The newest line of a note deleted twice counts.
+    for i in 0..whole.len() {
+        let id = js.json.text(whole[whole.len() - 1 - i], "id")
+        if is_deleted && !there.insert(id.clone()) { continue }
+        let n = if called.find_index({ one => one.id == id }) is .Some(at) { Option.Some(called[at].n) } else { Option<u64>.None }
+        out.push(Listed { row: notes.shown(whole[whole.len() - 1 - i]), n })
+    }
+    out.reverse()
+    out
+}
+
+/// What of a note changes when somebody acts on it.
+priv fn mark_of(row: std.json.Value) -> str { "${notes.state_name(row)}|${js.json.text(row, "text")}|${js.json.list(js.json.get(row, "fixes")).len()}" }
+
+/// Of the notes `now`, those the creator wrote or gave back since `before`, and those whose first option they kept.
+priv fn fresh(before: Vec<std.json.Value>, now: Vec<std.json.Value>) -> Vec<std.json.Value> {
+    let marks: Map<str, str> = Map.new()
+    let offered: Set<str> = Set.new()
+    for row in before {
+        marks.insert(js.json.text(row, "id"), mark_of(row))
+        if notes.state_of(row) == .Choosing { offered.insert(js.json.text(row, "id")) }
+    }
+    [row.clone() for row in now if marks.lookup(js.json.text(row, "id")) != Option.Some(mark_of(row)) && (notes.state_of(row) == .Open && js.json.text(row, "purpose") != "reference" || notes.state_of(row) == .Done && offered.contains(js.json.text(row, "id")))]
+}
+
+priv fn names(all: Vec<std.json.Value>, called: Vec<films.Called>) -> str {
+    let each: Vec<str> = []
+    for row in all {
+        let id = js.json.text(row, "id")
+        let name = if films.called(called, id) is .Some(one) { "#${one.n}" } else { id }
+        each.push("$name \"${js.text.take(js.json.text(row, "text").trim(), 60)}\"")
+    }
+    std.text.join(each, "; ")
+}
+
+priv fn wait(dir: str, minutes: f64) -> str needs { std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    let before = [row.clone() for row in films.rows(dir)? if notes.is_note(row)]
+    let until = std.sys.Clock.now() + (minutes * 60000000000.0).to_u64()
+    let found: Vec<std.json.Value> = []
+    while found.is_empty() && std.sys.Clock.now() < until {
+        std.sys.Clock.sleep(std.time.seconds(LOOK_SECONDS))
+        found = fresh(before, [row.clone() for row in films.rows(dir)? if notes.is_note(row)])
+    }
+    let called = films.numbers(dir)?
+    let kept = [row.clone() for row in found if notes.state_of(row) == .Done]
+    let open = [row.clone() for row in found if notes.state_of(row) != .Done]
+    let out = ""
+    if !kept.is_empty() { out.push("the creator kept option 1, so nothing is left to do: ${names(kept, called)}\n") }
+    if !open.is_empty() { out.push("${open.len()} note${if open.len() > 1 { "s" } else { "" }} to answer: ${names(open, called)}\n") }
+    if found.is_empty() { out.push("no new or reopened note in ${js.number(minutes)} min\n") }
+    out.push(if !open.is_empty() { "next: bun run notes --state open\n" } else { "next: bun run notes --wait ${js.number(minutes)} waits ${if found.is_empty() { "again" } else { "for more" }}\n" })
+    out
+}
+
+/// The part of the matching notes on this page.
+priv struct Page { shown: Vec<Listed>, total: u64, page: u64, pages: u64 }
+
+priv fn Page.info(p: Page) -> str { "Page ${p.page}/${p.pages}, ${p.shown.len()} of ${p.total} matching ${if p.total == 1 { "note" } else { "notes" }}" }
+
+/// Whether a shell takes `word` without quotes.
+priv fn is_plain(word: str) -> bool {
+    for i in 0..word.len() {
+        let c = word.byte(i)
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '/' || c == ':' || c == '+' || c == '-') { return false }
+    }
+    !word.is_empty()
+}
+
+/// The commands for the page before and the one after.
+priv fn turns_of(p: Page, argv: Vec<str>) -> str {
+    let words: Vec<str> = []
+    for i in 0..argv.len() {
+        let word = argv[i].clone()
+        if word == "--page" || i > 0 && argv[i - 1] == "--page" { continue }
+        words.push(if is_plain(word) { word.clone() } else { "'${word.replace("'", "''")}'" })
+    }
+    let command = "bun run notes${if words.is_empty() { "" } else { " " }}${std.text.join(words, " ")} --page"
+    let out = ""
+    if p.page > 1 { out.push("Previous page: $command ${std.num.min(p.page - 1, p.pages)}\n") }
+    if p.page < p.pages { out.push("Next page: $command ${p.page + 1}\n") }
+    out
+}
+
+priv fn as_json(p: Page, is_paged: bool, limit: u64, shows_camera: bool, now: i64) -> str {
+    let rows: Vec<std.json.Value> = []
+    for one in p.shown {
+        let (row, types) = (one.row.clone(), notes.types(one.row))
+        let out = js.json.without(row, ["t", "time", "cam"])
+        out = js.json.set(out, "number", if one.n is .Some(n) { js.json.of(n) } else { std.json.Value.Null })
+        out = js.json.set(out, "type", .Str(types.get_cloned(0) ?? "normal"))
+        out = js.json.set(out, "types", js.json.of(types))
+        out = js.json.set(out, "state", .Str(notes.state_name(row)))
+        out = js.json.set(out, "recordedTime", js.json.get(row, "t"))
+        if js.json.has(row, "time") { out = js.json.set(out, "recordedTimecode", js.json.get(row, "time")) }
+        if on_it(row, now) is .Some(ms) { out = js.json.set(out, "elapsedMs", js.json.of(ms)) }
+        if js.json.has(row, "cam") && (shows_camera || js.json.truthy(js.json.get(row, "freeCam"))) { out = js.json.set(out, "cam", js.json.get(row, "cam")) }
+        rows.push(out)
+    }
+    let out = std.json.object()
+    out.push("notes", js.json.array(rows))
+    out.push("total", js.json.of(p.total))
+    if is_paged {
+        out.push("page", js.json.of(p.page))
+        out.push("limit", js.json.of(limit))
+        out.push("pages", js.json.of(p.pages))
+        out.push("nextPage", if p.page < p.pages { js.json.of(p.page + 1) } else { std.json.Value.Null })
+        out.push("previousPage", if p.page > 1 { js.json.of(std.num.min(p.page - 1, p.pages)) } else { std.json.Value.Null })
+    }
+    "${js.stringify(out.finish(), 0) ?? "{}"}\n"
+}
+
+/// How the fix of a claimed note is handed in: with the frame of a span to render, or without one.
+priv fn after_the_fix(dir: str, row: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let id = js.json.text(row, "id")
+    let done = "bun run note done $id"
+    let doc = ask_renderer(dir, ["span", id.clone()])
+    if js.json.str(doc, "broken") is .Some(why) { return "bun run check, then bun run notes $id again for the span to render: the film does not read now ($why)" }
+    let is_free = js.json.truthy(js.json.get(row, "freeCam"))
+    if js.json.str(doc, "span") is .Some(span) && !is_free {
+        return "bun run render clip --span $span, then $done (the After picture comes from the draft or that span; a sound-only fix needs no render, add --no-after \"<reason>\")"
+    }
+    let why = if is_free { "it was written through the free camera, which no render shows" } else if js.json.number(doc, "second") is .Some(t) { "its ${js.fixed(t, 2)} s is past the film's end" } else { "it has no second" }
+    "$done --after <a picture you draw> or --no-after \"<reason>\", since $why"
+}
+
+priv fn is_to_fix(row: std.json.Value) -> bool { notes.state_of(row) == .Fixing || notes.state_of(row) == .Open && js.json.text(row, "purpose") != "reference" }
+
+/// What to do next about the notes shown in full.
+priv fn next_step(dir: str, shown: Vec<Listed>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if shown.find_index({ one => is_to_fix(one.row) }) is .Some(i) {
+        let row = shown[i].row.clone()
+        let id = js.json.text(row, "id")
+        if notes.state_of(row) == .Open { return "next: bun run note claim $id before working. bun run at $id locates the feedback." }
+        if wanted_now(row).is_some() { return "next: make the pictures (bun run at $id locates the feedback), then bun run options $id <list.json>. Option 1 is the one you would take: build it into the film first." }
+        return "next: bun run at $id locates the feedback. After the fix, ${after_the_fix(dir, row)}."
+    }
+    if shown.find_index({ one => notes.is_to_learn(one.row) }) is .Some(i) { return "next: keep the rule as said above, then bun run note learned ${js.json.text(shown[i].row, "id")} \"the rule, where\"" }
+    let what = if shown.any({ one => notes.state_name(one.row) == "check" }) { "these notes wait for the creator" } else if shown.all({ one => js.json.text(one.row, "purpose") == "reference" }) { "these notes describe the reference" } else { "these notes are done" }
+    "next: $what; to-fix notes: bun run notes --purpose feedback --state open"
+}
+
+/// How many shots the film has, when it says so.
+priv fn shot_count(dir: str) -> Option<u64> needs { std.sys.Fs } {
+    let path = js.json.text(js.json.get(films.json_at(js.path.join(dir, "package.json")), "live-studio"), "shotsTimeline")
+    let shots = if path.is_empty() { std.json.Value.Null } else { films.json_at(js.path.join(dir, path)) }
+    if shots is .List { items } { .Some(items.len()) } else { .None }
+}
+
+/// Prints the notes in full with their lessons.
+priv fn show_whole(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64) needs { Work, std.tasks.Tasks, web.Net } fails { std.sys.IoError } {
+    let is_paged = w.given.words.is_empty()
+    if is_paged && p.total == 0 {
+        let shot = w.given.value("--shot") ?? ""
+        let count = shot_count(dir) ?? 0
+        std.sys.Stdio.write_out("no matching notes on shot $shot${if count > 0 && js.parse_number(shot) >= count.to_f64() { "; the film has shots 0-${count - 1}" } else { "" }}\n")?
+    }
+    if is_paged { std.sys.Stdio.write_out("${p.info()}\n")? }
+    let shared = std.sys.Env.var("MC_LESSONS") ?? js.path.join((try repo.root()).ok() ?? "", "lessons")
+    let pool = all_lessons(dir, shared)?
+    let asked = [one.row.clone() for one in p.shown if !w.given.has("--no-lessons") && (notes.state_of(one.row) == .Open || notes.state_of(one.row) == .Fixing || notes.is_to_learn(one.row))]
+    let found = lessons_for(dir, asked, pool)?
+    let (version, learn) = (films.made_from(dir), how_to_keep(pool))
+    let picked: Vec<u64> = []
+    let with_picks: Vec<str> = []
+    for one in p.shown {
+        let id = js.json.text(one.row, "id")
+        let lines: Vec<str> = []
+        if asked.find_index({ row => js.json.text(row, "id") == id }) is .Some(i) {
+            lines = lesson_lines(dir, found[i], pool)
+            if !found[i].picks.is_empty() { with_picks.push(id.clone()) }
+            for pick in found[i].picks { if !picked.contains(pick.at) { picked.push(pick.at) } }
+        }
+        std.sys.Stdio.write_out(detail(dir, one, version, w.given.has("--cam"), now, lines, learn))?
+    }
+    if is_paged { std.sys.Stdio.write_out(turns_of(p, argv))? }
+    if p.shown.is_empty() { return }
+    let ids = [js.json.text(one.row, "id") for one in p.shown]
+    let numbers = std.text.join([number_of(one) for one in p.shown], ", ")
+    let say = if is_paged { "Reading the notes on shot ${w.given.value("--shot") ?? ""} (${p.shown.len()} of ${p.total}): $numbers" } else if ids.len() == 1 { "Reading note $numbers: \"${js.json.text(p.shown[0].row, "text")}\"" } else { "Reading notes $numbers" }
+    let _ = studio.tell(dir, say, studio.About { notes: ids })
+    if !picked.is_empty() {
+        let names = ["${pool[at].rel} (${if pool[at].is_film { "this film" } else { "every film" }})" for at in picked]
+        let _ = studio.tell(dir, "Jev picked the lessons ${std.text.join(names, ", ")}", studio.About { lessons: [key_of(pool[at]) for at in picked], notes: with_picks })
+    }
+    std.sys.Stdio.write_out("\n${next_step(dir, p.shown)}\n")?
+}
+
+/// Prints one entry for each note.
+priv fn show_list(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64, all: u64, gone: u64) needs { Work } fails { std.sys.IoError } {
+    let order = [pair.1.clone() for pair in SORTS if pair.0 == w.sort]
+    let kept = if gone == 0 { "" } else { " (#N counts the $gone the creator deleted too, so a number never moves to another note)" }
+    std.sys.Stdio.write_out("${p.total} ${if p.total == 1 { "note" } else { "notes" }} of $all$kept, ${order[0]}. Film now: ${films.made_from(dir)}. Detail: bun run notes ID ...\n${p.info()}\n\n")?
+    for one in p.shown { std.sys.Stdio.write_out(entry(one, now))? }
+    std.sys.Stdio.write_out(turns_of(p, argv))?
+    let _ = studio.tell(dir, "Reading notes: ${p.shown.len()} of ${p.total} matching")
+    let learn = [one.clone() for one in p.shown if notes.is_to_learn(one.row)]
+    if !learn.is_empty() {
+        let shared = std.sys.Env.var("MC_LESSONS") ?? js.path.join((try repo.root()).ok() ?? "", "lessons")
+        std.sys.Stdio.write_out("\nThe creator asked you to remember these: ${how_to_keep(all_lessons(dir, shared)?)} bun run note learned ID \"the rule, where\"\n")?
+        for one in learn { std.sys.Stdio.write_out("${number_of(one)} (${scope_name(js.json.text(js.json.get(one.row, "remember"), "scope"))})\n")? }
+    }
+    if p.shown.is_empty() { return }
+    let next = if p.shown.find_index({ one => is_to_fix(one.row) }) is .Some(i) {
+        "bun run notes ${js.json.text(p.shown[i].row, "id")} (${number_of(p.shown[i])} in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    } else if !learn.is_empty() { "keep the rule as said above, then bun run note learned ${js.json.text(learn[0].row, "id")} \"the rule, where\"" } else { "no notes to fix on this page" }
+    std.sys.Stdio.write_out("\nnext: $next\n")?
+}
+
+/// `before` is the film that stood before the word `list`.
+priv fn list(argv: Vec<str>, before: Option<str>) needs { Work, std.tasks.Tasks, web.Net } fails { args.Halt, std.sys.IoError } {
+    let w = read_wanted(argv)?
+    let asked = if before is .Some(_) { before.clone() } else { w.given.film.clone() }
+    let dir = asked ?? (std.sys.Env.var("LIVE_PROJECT") ?? std.sys.Fs.resolve(".")?)
+    if !files.exists(js.path.join(dir, "notes/notes.jsonl")) {
+        dir = film.need(asked) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
+    }
+    if w.given.has("--wait") {
+        let minutes = args.number("--wait", w.given.value("--wait") ?? "", args.Range { min: 0.1, max: 60.0 })?
+        std.sys.Stdio.write_out(wait(dir, minutes)?)?
+        return
+    }
+    let now = std.sys.Clock.wall().ns / 1000000
+    let is_deleted = w.given.has("--deleted")
+    let called = films.numbers(dir)?
+    let all = load(dir, called, is_deleted)?
+    let is_paged = w.given.words.is_empty()
+    let matching = if is_paged { [one.clone() for one in all if takes(w, one)] } else {
+        let hits = named(all, w.given.words, called, is_deleted)?
+        [all[i].clone() for i in 0..all.len() if hits.contains(i)]
+    }
+    let order = sorted(matching, w.sort)
+    let total = order.len()
+    let pages = if is_paged { std.num.max((total + w.limit - 1) / w.limit, 1) } else { 1 }
+    let from = if is_paged { std.num.min((w.page - 1) * w.limit, total) } else { 0 }
+    let shown = if is_paged { order.slice(from, std.num.min(from + w.limit, total)) } else { order }
+    let p = Page { shown, total, page: w.page, pages }
+    if w.given.has("--json") { std.sys.Stdio.write_out(as_json(p, is_paged, w.limit, w.given.has("--cam"), now))?; return }
+    if is_deleted {
+        std.sys.Stdio.write_out("$total deleted notes. Restore one: bun run note restore ID\n${if is_paged { "${p.info()}\n" } else { "" }}")?
+        for one in p.shown { std.sys.Stdio.write_out(entry(one, now))? }
+        if is_paged { std.sys.Stdio.write_out(turns_of(p, argv))? }
+        return
+    }
+    if !is_paged || w.given.has("--shot") { show_whole(dir, w, p, argv, now)?; return }
+    show_list(dir, w, p, argv, now, all.len(), [one.id.clone() for one in called if one.is_gone].len())?
+}
+
+test "the wait ends with what the creator wrote, gave back or kept, not with a note done another way" {
+    let row: fn(str, str, str) -> std.json.Value = { (id: str, state: str, more: str) -> std.json.Value => std.json.Value.parse("{\"id\":\"$id\",\"t\":1,\"time\":\"0:01\",\"shot\":1,\"text\":\"$id\",\"state\":\"$state\"$more}") ?? .Null }
+    let ids: fn(Vec<std.json.Value>) -> Vec<str> = { (all: Vec<std.json.Value>) -> Vec<str> => [js.json.text(one, "id") for one in all] }
+    let options = ",\"done\":true,\"rounds\":[{\"at\":\"t1\",\"options\":[]}]"
+    let answered = ",\"rounds\":[{\"at\":\"t1\",\"options\":[],\"picked\":[1],\"answeredAt\":\"t2\"}]"
+    let before: Vec<std.json.Value> = [row("old", "open", ""), row("a", "check", options), row("b", "open", "")]
+    assert fresh(before, before).is_empty()
+    assert ids(fresh(before, [row("old", "open", ""), row("new", "open", "")])) == ["new"]
+    assert ids(fresh(before, [row("a", "open", answered), row("ref", "open", ",\"purpose\":\"reference\"")])) == ["a"]
+    assert ids(fresh(before, [row("a", "done", answered), row("b", "done", "")])) == ["a"]
+}

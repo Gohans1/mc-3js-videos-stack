@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { markDone, resolveNote, sendChange } from "../src/note-cli.mjs";
+import { MC } from "../../../scripts/test/mc.ts";
 import { createNotes } from "../src/notes.mjs";
 
 const note = (id, text, extra = {}) => ({ id, t: 10, time: "0:10.000", shot: 2, text, ...extra });
@@ -31,15 +30,23 @@ const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
   "base64",
 );
+const list = (dir, ...args) => spawnSync(MC, ["notes", ...args], { cwd: dir, encoding: "utf8" });
+const answer = (dir, ...args) => {
+  mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), "");
+  return spawnSync(MC, ["note", ...args], { cwd: dir, encoding: "utf8" });
+};
+const idOf = (dir, key) => JSON.parse(list(dir, key, "--json").stdout).notes[0].id;
 const writePng = (dir, name = "after.png") => {
   writeFileSync(join(dir, name), PNG_1X1);
   return name;
 };
 
-test("done with no studio running writes the fix into the notes itself, which closes the note", async () => {
+test("done writes the fix into the notes itself, which closes the note", () => {
   const dir = film([note("a", "x", fixing), note("b", "y")]);
   const pic = writePng(dir);
-  await markDone(dir, "a", "moved the chair", { after: pic });
+  const run = answer(dir, "done", "a", "moved the chair", "--after", pic);
+  assert.equal(run.status, 0, run.stderr);
   const [a, b] = readNotes(dir);
   assert.equal(a.state, "done");
   assert.equal(a.fixes[0].what, "moved the chair");
@@ -48,12 +55,12 @@ test("done with no studio running writes the fix into the notes itself, which cl
   assert.ok(!b.done);
 });
 
-test("a question goes on the note as one from the AI, and learned is refused until the creator asks to remember", async () => {
+test("a question goes on the note as one from the AI, and learned is refused until the creator asks to remember", () => {
   const dir = film([note("a", "x"), note("b", "y", { remember: { scope: "film", at: "t" } })]);
-  await sendChange(dir, "a", { fix: { what: "iron door or wooden?", ask: true } });
+  assert.equal(answer(dir, "ask", "a", "iron door or wooden?").status, 0);
   assert.equal(readNotes(dir)[0].fixes[0].ask, true);
-  await assert.rejects(sendChange(dir, "a", { learned: { what: "x" } }), /never asked to remember/);
-  await sendChange(dir, "b", { learned: { what: "slams on the shut frame: src/scene.ts" } });
+  assert.match(answer(dir, "learned", "a", "x").stderr, /never asked to remember/);
+  assert.equal(answer(dir, "learned", "b", "slams on the shut frame: src/scene.ts").status, 0);
   assert.equal(readNotes(dir)[1].learned.scope, "film");
 });
 
@@ -62,13 +69,10 @@ test("a note named by the number bun run notes shows is the one written that man
     note("late", "x", { at: "2026-11-02" }),
     note("first", "y", { at: "2026-11-01", done: true }),
   ]);
-  assert.equal(resolveNote(dir, "2"), "late");
-  assert.equal(resolveNote(dir, "#1"), "first");
-  assert.equal(resolveNote(dir, "late"), "late");
-  assert.throws(
-    () => resolveNote(dir, "3"),
-    /no such note: 3 \(the ids and #numbers: bun run notes/,
-  );
+  assert.match(answer(dir, "claim", "2").stdout, /^#2 late: fixing/);
+  assert.match(answer(dir, "claim", "#1").stderr, /only an open note/);
+  assert.match(answer(dir, "claim", "late").stderr, /already being fixed/);
+  assert.match(answer(dir, "claim", "3").stderr, /no such note: 3 \(the ids and #numbers: bun run notes/);
 });
 
 test("a note the creator deleted keeps its number, so the numbers read before it never move to another note", () => {
@@ -77,73 +81,10 @@ test("a note the creator deleted keeps its number, so the numbers read before it
     join(dir, "notes/deleted.jsonl"),
     JSON.stringify(note("a", "x", { at: "2026-11-01" })) + "\n",
   );
-  assert.equal(resolveNote(dir, "2"), "b");
-  assert.equal(resolveNote(dir, "#3"), "c");
-  assert.throws(() => resolveNote(dir, "1"), /note #1 \(a\) was deleted by the creator/);
-  assert.throws(() => resolveNote(dir, "a"), /note #1 \(a\) was deleted by the creator/);
+  assert.match(answer(dir, "claim", "2,#3").stdout, /^#2 b: .*\n#3 c: /);
+  for (const key of ["1", "a"])
+    assert.match(answer(dir, "claim", key).stderr, /note #1 \(a\) was deleted by the creator/);
 });
-
-test("a studio too busy to answer in time is no stopped one: nothing goes into the file behind its back", async () => {
-  const dir = film([note("a", "x", fixing)]);
-  const server = createServer(() => {});
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  writeFileSync(
-    join(dir, "renders/live/studio.json"),
-    JSON.stringify({ port: server.address().port }),
-  );
-  try {
-    await assert.rejects(
-      markDone(dir, "a", "fixed", { noAfterReason: "Non-visual tweak" }),
-      /studio did not answer in 3 s/,
-    );
-  } finally {
-    server.closeAllConnections();
-    server.close();
-  }
-  assert.deepEqual(readNotes(dir)[0], note("a", "x", fixing));
-});
-
-test("done goes through the running studio, and leaves the file to it", async () => {
-  const dir = film([note("a", "x", fixing)]);
-  const got = [];
-  const server = createServer((req, res) => {
-    let body = "";
-    req.on("data", (d) => {
-      body += d;
-    });
-    req.on("end", () => {
-      got.push({ url: req.url, body: JSON.parse(body) });
-      res.end("ok");
-    });
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  writeFileSync(
-    join(dir, "renders/live/studio.json"),
-    JSON.stringify({ port: server.address().port }),
-  );
-  try {
-    await markDone(dir, "a", "moved the chair", {
-      noAfterReason: "Verified framing numerically",
-    });
-  } finally {
-    server.close();
-  }
-  assert.equal(got.length, 1);
-  assert.equal(got[0].url, "/api/notes/a");
-  assert.equal(got[0].body.fix.what, "moved the chair");
-  assert.equal(got[0].body.fix.claimedAt, fixing.claimedAt);
-  assert.ok(!readNotes(dir)[0].done);
-});
-
-test("a studio that has stopped since is passed over for the file", async () => {
-  const dir = film([note("a", "x", fixing)]);
-  writeFileSync(join(dir, "renders/live/studio.json"), JSON.stringify({ port: 1 }));
-  await markDone(dir, "a", "fixed", { noAfterReason: "Verified headless timing" });
-  assert.equal(readNotes(dir)[0].state, "done");
-});
-
-const NOTES = join(import.meta.dirname, "../notes.mjs");
-const list = (dir, ...args) => spawnSync("bun", [NOTES, ...args], { cwd: dir, encoding: "utf8" });
 
 test("JSON exposes filtered notes in order with stable numbers and recorded coordinates", () => {
   const dir = film([
@@ -197,13 +138,6 @@ test("JSON exposes filtered notes in order with stable numbers and recorded coor
   assert.equal(unknown.stdout, "");
 });
 
-const NOTE = join(import.meta.dirname, "../note.mjs");
-const answer = (dir, ...args) => {
-  mkdirSync(join(dir, "src"), { recursive: true });
-  writeFileSync(join(dir, "src/scene.ts"), "");
-  return spawnSync("bun", [NOTE, ...args], { cwd: dir, encoding: "utf8" });
-};
-
 test("deleted notes can be listed and restored by ID without losing evidence or other archive lines", () => {
   const dir = film([note("b", "active", { at: "2026-11-02" })]);
   const archived = note("a", "old shot", {
@@ -243,8 +177,8 @@ test("deleted notes can be listed and restored by ID without losing evidence or 
   assert.equal(restored.status, 0, restored.stderr);
   assert.deepEqual(readNotes(dir)[1], archived);
   assert.deepEqual(readFileSync(archive), badLines);
-  assert.equal(resolveNote(dir, "#2"), "a");
-  assert.equal(resolveNote(dir, "#3"), "b");
+  assert.equal(idOf(dir, "#2"), "a");
+  assert.equal(idOf(dir, "#3"), "b");
   assert.equal(answer(dir, "restore", "a").status, 0);
   assert.equal(answer(dir, "restore", "#2").status, 2);
   assert.equal(readNotes(dir).length, 2);
@@ -318,36 +252,6 @@ test("a restore retry removes the stale archive entry without overwriting a newe
   assert.equal(restored.status, 0, restored.stderr);
   assert.deepEqual(readNotes(dir), [latest]);
   assert.equal(readFileSync(archive, "utf8"), other);
-});
-
-test("a restore sends the existing Studio operation when the server owns the note files", async () => {
-  const dir = film([note("b", "active", { at: "2026-11-02" })]);
-  const archive = join(dir, "notes/deleted.jsonl");
-  const archived = JSON.stringify(note("a", "deleted", { at: "2026-11-01" })) + "\n";
-  writeFileSync(archive, archived);
-  const got = [];
-  const server = createServer(async (req, res) => {
-    const body = await new Response(req).json();
-    got.push({ url: req.url, body });
-    res.end("ok");
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  writeFileSync(
-    join(dir, "renders/live/studio.json"),
-    JSON.stringify({ port: server.address().port }),
-  );
-  try {
-    assert.equal(await sendChange(dir, "a", { restore: true }), "studio");
-  } finally {
-    server.closeAllConnections();
-    server.close();
-  }
-  assert.deepEqual(got, [{ url: "/api/notes/a", body: { restore: true } }]);
-  assert.deepEqual(
-    readNotes(dir).map((row) => row.id),
-    ["b"],
-  );
-  assert.equal(readFileSync(archive, "utf8"), archived);
 });
 
 test("done enforces --after <image> or --no-after <reason>, stores custom cam/t, and rejects missing or conflicting proof", async () => {

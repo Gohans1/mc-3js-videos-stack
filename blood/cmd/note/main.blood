@@ -1,0 +1,214 @@
+/// `mc note`: the AI claims a creator's note, hands in the fix, asks, and says what it learned. It writes the notes
+/// themselves, which every Studio open on the film reads again.
+namespace note
+
+const HOW: str = "written to notes/notes.jsonl"
+const YOURS: str = ". The notes yours to answer: bun run notes"
+
+bundle Work = { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio }
+
+/// `{ key: value }`
+priv fn member(key: str, value: std.json.Value) -> std.json.Value {
+    let out = std.json.object()
+    out.push(key, value)
+    out.finish()
+}
+
+priv fn disk(kind: std.sys.IoKind, path: str) -> Refused { Refused { why: "$path: ${kind.message()}" } }
+
+priv fn change(dir: str, id: str, asked: std.json.Value) needs { Work } fails { Refused } {
+    films.change(dir, id, asked, "") catch {
+        films.Trouble.Refused { why } => fail Refused { why: why.clone() },
+        films.Trouble.Disk { why } => fail Refused { why: why.clone() },
+        films.Trouble.Busy => fail Refused { why: "another program is writing the notes: try again" },
+        std.sys.IoError { kind, path } => fail disk(kind, path),
+    }
+}
+
+priv fn row_of(dir: str, id: str) -> std.json.Value needs { std.sys.Fs } fails { Refused } {
+    let all = films.rows(dir) catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    for row in all { if js.json.text(row, "id") == id { return row.clone() } }
+    .Null
+}
+
+priv fn deleted_said(one: films.Called) -> str { "note #${one.n} (${one.id}) was deleted by the creator: nothing to answer there (bun run notes --deleted)" }
+
+/// The note called `key` with its row.
+priv fn find(dir: str, key: str) -> (films.Called, std.json.Value) needs { std.sys.Fs } fails { Refused } {
+    let all = films.numbers(dir) catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    let one = films.called(all, key) ?? fail Refused { why: "no such note: $key (the ids and #numbers: bun run notes)" }
+    if one.is_gone { fail Refused { why: deleted_said(one) } }
+    let row = row_of(dir, one.id)?
+    (one, row)
+}
+
+/// `#3 mw6hr1fm [SFX] "the words of the note"`
+priv fn label(one: films.Called, row: std.json.Value) -> str {
+    let words = std.text.join([word.clone() for word in js.json.text(row, "text").split_whitespace()], " ")
+    let tags = notes.tags(row)
+    let shown = if js.text.length(words) > 60 { "${js.text.take(words, 59)}…" } else { words }
+    "#${one.n} ${one.id}${if tags.is_empty() { "" } else { " [${std.text.join(tags, ", ")}]" }} \"$shown\""
+}
+
+/// Prints why a note was refused, with its key when there are several.
+priv fn complain(key: str, many: bool, why: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln("${if many { "$key: " } else { "" }}$why") }
+
+priv fn with_way_on(why: str) -> str { if why.starts_with("this note is done") || why.starts_with("no such note") || why.starts_with("note #") { "$why$YOURS" } else { why.clone() } }
+
+priv fn restore(dir: str, asked: Asked) needs { Work } fails { args.Halt, std.sys.IoError } {
+    let id = if asked.words.len() == 2 { asked.words[1].clone() } else { "" }
+    if has_options(asked) || !notes.is_id(id) { fail wrong("Use the note ID shown by bun run notes --deleted (restore takes no --after/--cam options)") }
+    let is_deleted = films.deleted(dir)?.any({ row => js.json.text(row, "id") == id })
+    try {
+        if is_deleted { change(dir, id, member("restore", .Bool(true)))? } else if row_of(dir, id)? is .Null { fail Refused { why: "Use the note ID shown by bun run notes --deleted" } }
+    } catch { Refused { why } => fail wrong(why) }
+    std.sys.Stdio.write_out("$id: ${if is_deleted { "restored ($HOW)" } else { "already in Notes" }}\n")?
+}
+
+priv fn claim_or_release(dir: str, asked: Asked) -> u8 needs { Work } fails { args.Halt, std.sys.IoError } {
+    let step = asked.words[0].clone()
+    let keys = keys_in(asked.words.slice(1, asked.words.len()))
+    if keys.is_empty() || has_options(asked) { fail wrong("Usage: bun run note $step ID [ID ...] (takes note IDs or numbers only)") }
+    let code: u8 = 0
+    for key in keys {
+        let (one, row) = try {
+            let hit = find(dir, key)?
+            change(dir, hit.0.id, member(step, .Bool(true)))?
+            hit
+        } catch { Refused { why } => { complain(key, keys.len() > 1, why); code = 2; continue } }
+        std.sys.Stdio.write_out("#${one.n} ${one.id}: ${if step == "claim" { "fixing (timer started)" } else { "released to open" }}\n")?
+        if step == "claim" && notes.wanted(row) is .Some(count) {
+            std.sys.Stdio.write_out("  the creator wants ${if count == 0 { "several" } else { "$count" }} pictures to choose from: build the one you would take into the film, then bun run options ${one.id} <list.json> (bun run options --help)\n")?
+        }
+    }
+    code
+}
+
+/// What `done`, `edit` and `ask` hand in; `after` is the picture that proves it, or empty.
+priv fn fix_of(dir: str, asked: Asked, row: std.json.Value, words: str, kind: str, after: str) -> std.json.Value needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    let out = std.json.object()
+    let reason = (asked.options.lookup("--no-after") ?? "").trim()
+    if kind != "edit" || !words.is_empty() { out.push("what", .Str(words.clone())) }
+    if kind == "ask" { out.push("ask", .Bool(true)) }
+    if kind == "edit" { out.push("amend", .Bool(true)) }
+    if kind != "ask" {
+        if !after.is_empty() && !reason.is_empty() { fail Refused { why: "pass either --after <image> or --no-after \"<reason>\", not both" } }
+        let is_nothing = after.is_empty() && reason.is_empty()
+        if kind == "edit" && is_nothing && words.is_empty() && !asked.options.contains("--cam") && !asked.options.contains("--t") {
+            fail Refused { why: "amend needs at least one change (--after, --no-after, --cam, --t, or description)" }
+        }
+        if kind == "done" && is_nothing {
+            fail Refused { why: "done needs --after <image> or --no-after \"<reason>\" (if the subject moved or the note view no longer fits, capture a custom frame via bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s> and pass --cam px,py,pz,lx,ly,lz,fov --t <s>)" }
+        }
+    }
+    let issue = notes.fix_issue(row, out.clone().finish())
+    if !issue.is_empty() { fail Refused { why: issue } }
+    if !after.is_empty() { out.push("afterData", .Str(picture(dir, after)?)) }
+    if asked.options.lookup("--cam") is .Some(text) { out.push("cam", camera(text)?) }
+    if asked.options.lookup("--t") is .Some(text) { out.push("t", js.json.of(second(text)?)) }
+    if kind == "done" { out.push("claimedAt", js.json.get(row, "claimedAt")) }
+    if !reason.is_empty() { out.push("noAfterReason", .Str(reason)) }
+    out.push("checkpoint", .Str(films.made_from(dir)))
+    out.finish()
+}
+
+/// Hands in one fix and answers the lines about it.
+priv fn hand_in(dir: str, asked: Asked, key: str, words: str, is_edit: bool, shots: Option<str>) -> str needs { Work } fails { Refused } {
+    let (one, row) = find(dir, key)?
+    let issue = if is_edit { "" } else { notes.fix_issue(row, std.json.object().finish()) }
+    if !issue.is_empty() { fail Refused { why: issue } }
+    let (after, source) = if shots is .Some(folder) {
+        let shot = "$folder/${one.id}.jpg"
+        let from = take_frame(dir, row, shot)?
+        (shot, from)
+    } else { (asked.options.lookup("--after") ?? "", "") }
+    let fix = fix_of(dir, asked, row, words, if is_edit { "edit" } else { "done" }, after)?
+    change(dir, one.id, member("fix", fix))?
+    let _ = studio.tell(dir, "${if is_edit { "Changed the fix of" } else { "Fixed" }} note #${one.n}${if words.is_empty() { "" } else { ": $words" }}", studio.About { notes: [one.id.clone()] })
+    if is_edit { return "${label(one, row)}: changed the fix ($HOW)\n" }
+    let kept = notes.Note.read(row_of(dir, one.id)?)
+    let last = if kept is .Some(n) { n.fixes.get_cloned(n.fixes.len() - 1) } else { Option<notes.Fix>.None }
+    let reason = (asked.options.lookup("--no-after") ?? "").trim()
+    let said = if reason.is_empty() { "with after picture" } else { "no after picture ($reason)" }
+    if asked.options.contains("--cam") || asked.options.contains("--t") { said.push("; custom after view saved") }
+    if last is .Some(f) && f.worked is .Some(ms) { said.push("; work ${notes.lasting(ms)}") }
+    let out = "${label(one, row)}: done ($HOW; $said)\n"
+    if last is .Some(f) && !source.is_empty() { out.push("After picture from $source: ${js.path.resolve(dir, f.after)} (open it to check the fix)\n") }
+    out
+}
+
+priv fn done(dir: str, asked: Asked) -> u8 needs { Work } fails { args.Halt, std.sys.IoError } {
+    let is_edit = asked.words[0] == "edit" || asked.amend
+    let all = films.numbers(dir)?
+    let i: u64 = 2
+    while i < asked.words.len() && names_notes(asked.words[i], all) { i += 1 }
+    let keys = keys_in(asked.words.slice(1, std.num.min(i, asked.words.len())))
+    if keys.is_empty() { fail wrong("which note? its id or number: bun run note ${asked.words[0]} ID [--after <image> | --no-after \"<reason>\"] (--help for all)") }
+    let words = std.text.join(asked.words.slice(std.num.min(i, asked.words.len()), asked.words.len()), " ").trim()
+    let from_draft = !is_edit && !asked.options.contains("--after") && !asked.options.contains("--no-after")
+    if from_draft && has_options(asked) { fail wrong("--cam and --t describe your own picture: pass it with --after <image>") }
+    let shots = if from_draft { Option.Some(files.fresh_folder(std.sys.Env.var("TEMP") ?? ".", "note-after-")?) } else { Option<str>.None }
+    defer if shots is .Some(folder) { std.sys.Fs.remove_tree(folder) ?? () }
+    let (code, handed): (u8, bool) = (0, false)
+    for key in keys {
+        let said = try { hand_in(dir, asked, key, words, is_edit, shots)? } catch { Refused { why } => { complain(key, keys.len() > 1, with_way_on(why)); code = 2; continue } }
+        std.sys.Stdio.write_out(said)?
+        handed = true
+    }
+    if handed && !is_edit {
+        let left = [row.clone() for row in films.rows(dir)? if notes.is_note(row) && js.json.text(row, "purpose") != "reference" && notes.state_of(row) == .Open].len()
+        if left > 0 { std.sys.Stdio.eprintln("note: $left open note${if left == 1 { "" } else { "s" }} remaining (run \"bun run notes --state open\")") }
+    }
+    code
+}
+
+/// `ask` and `learned`: a sentence that goes on the note.
+priv fn say_on(dir: str, asked: Asked) needs { Work } fails { args.Halt, std.sys.IoError } {
+    let is_question = asked.words[0] == "ask"
+    if !is_question && has_options(asked) { fail wrong("learned takes no options") }
+    if is_question && (asked.amend || asked.options.contains("--no-after")) { fail wrong("ask takes only --after, --cam and --t options") }
+    let wants = if is_question { "your question" } else { "the rule, where you kept it" }
+    let how = "bun run note ${asked.words[0]} ID \"$wants\" (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)"
+    if asked.words.len() < 2 { fail wrong("which note? its id or number: $how") }
+    let words = std.text.join(asked.words.slice(2, asked.words.len()), " ").trim()
+    if words.is_empty() { fail wrong("$wants? a few words after the id, not empty: $how") }
+    let (one, row) = try {
+        let hit = find(dir, asked.words[1])?
+        let step = if is_question {
+            member("fix", fix_of(dir, asked, hit.1, words, "ask", asked.options.lookup("--after") ?? "")?)
+        } else { member("learned", member("what", .Str(words.clone()))) }
+        change(dir, hit.0.id, step)?
+        hit
+    } catch { Refused { why } => fail wrong(with_way_on(why)) }
+    let said = if is_question { "your question waits for the creator's answer ($HOW); it comes back in bun run notes with it" } else { "kept as learned ($HOW); the creator sees it on the note" }
+    std.sys.Stdio.write_out("${label(one, row)}: $said\n")?
+    let _ = studio.tell(dir, "${if is_question { "Asked about" } else { "Learned from" }} note #${one.n}: $words", studio.About { notes: [one.id.clone()] })
+}
+
+/// `mc notes` comes here as `list`.
+priv fn run(argv: Vec<str>) -> u8 needs { Work, std.tasks.Tasks, web.Net } fails { args.Halt, std.sys.IoError } {
+    let first = argv.get_cloned(0) ?? ""
+    if first == "list" || first == "ls" { list(argv.slice(1, argv.len()), .None)?; return 0 }
+    let given = args.take_film(HELP, argv)?
+    let dir = film.need(given.film) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
+    let after = given.argv.get_cloned(0) ?? ""
+    if after == "list" || after == "ls" { list(given.argv.slice(1, given.argv.len()), given.film)?; return 0 }
+    let asked = read_words(given.argv)?
+    match asked.words.get_cloned(0) ?? "" {
+        "restore" => { restore(dir, asked)?; 0 }
+        "claim" | "release" => claim_or_release(dir, asked)?
+        "done" | "edit" => done(dir, asked)?
+        "ask" | "learned" => { say_on(dir, asked)?; 0 }
+        "" => fail wrong("say list, claim, release, done, edit, ask or learned: bun run note done ID [--after <image> | --no-after \"<reason>\"] (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)")
+        other => fail wrong("\"$other\" is no command here: list, claim, release, done, edit, ask, learned or restore (--help for all)")
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    provide { std.tasks.PoolTasks, web.Net.Curl } {
+        try { run(std.os.args())? } catch {
+            args.Halt { code, out, err } => args.halted(code, out, err),
+            std.sys.IoError { kind, path } => args.io_failed(kind, path),
+        }
+    }
+}

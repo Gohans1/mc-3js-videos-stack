@@ -1,0 +1,89 @@
+/// The After picture of a fix, and the view it shows.
+namespace note
+
+const MOST_BYTES: u64 = 15728640
+const MIN_FOV: f64 = 0.1
+const MAX_FOV: f64 = 179.0
+const FRAME_NS: u64 = 180_000_000_000
+
+/// Why one note could not be worked on; the others still are.
+priv struct Refused { why: str }
+
+priv fn has_at(bytes: Vec<u8>, at: u64, part: [u8]) -> bool { bytes.len() >= at + part.len() && bytes[at..at + part.len()] == part }
+
+/// The picture as `films.change` stores it.
+priv fn picture(dir: str, path: str) -> str needs { std.sys.Fs } fails { Refused } {
+    if path.trim().is_empty() { fail Refused { why: "--after needs an image file path" } }
+    let full = js.path.resolve(dir, path)
+    if !files.exists(full) { fail Refused { why: "after image not found: $path" } }
+    if !files.is_file(full) { fail Refused { why: "after image is not a file: $path" } }
+    let bytes = std.sys.Fs.read(full) catch { std.sys.IoError { kind, path: at } => fail disk(kind, at) }
+    let size = bytes.len()
+    if size == 0 { fail Refused { why: "after image is empty: $path" } }
+    if size > MOST_BYTES { fail Refused { why: "after image exceeds 15 MB (${js.number(js.rounded(size.to_f64() / 1048576.0, 1))} MB): $path" } }
+    let mime = if has_at(bytes, 0, [137, 80, 78, 71, 13, 10, 26, 10]) { "png" } else if has_at(bytes, 0, [255, 216, 255]) { "jpeg" } else if has_at(bytes, 0, "RIFF") && has_at(bytes, 8, "WEBP") { "webp" } else { "" }
+    if mime.is_empty() { fail Refused { why: "--after must be a PNG, JPEG, or WebP image: $path" } }
+    let out = "data:image/$mime;base64,"
+    out.push(std.enc.base64_str(bytes, .Standard))
+    out
+}
+
+/// `px,py,pz,lx,ly,lz[,fov[,roll]]` as the note keeps a camera.
+priv fn camera(text: str) -> std.json.Value fails { Refused } {
+    let all: Vec<f64> = [if part.trim().is_empty() { std.f64.NAN } else { js.parse_number(part.trim()) } for part in text.split(",")]
+    if all.len() < 6 || all.len() > 8 || all.any({ n => !n.is_finite() }) { fail Refused { why: "--cam takes 6-8 numbers: px,py,pz,lx,ly,lz[,fov[,roll]]" } }
+    let (x, y, z) = (all[0] - all[3], all[1] - all[4], all[2] - all[5])
+    if (x * x + y * y + z * z).sqrt() <= 0.0001 { fail Refused { why: "--cam position p and look-at l must differ" } }
+    let out = std.json.object()
+    out.push("p", js.json.array([js.json.of(n) for n in all[0..3]]))
+    out.push("l", js.json.array([js.json.of(n) for n in all[3..6]]))
+    if all.len() > 6 {
+        if all[6] < MIN_FOV || all[6] > MAX_FOV { fail Refused { why: "--cam fov must be in ${js.number(MIN_FOV)}..${js.number(MAX_FOV)}, got ${js.number(all[6])}" } }
+        out.push("fov", js.json.of(all[6]))
+    }
+    if all.len() > 7 {
+        if all[7].abs() > std.f64.PI + 0.0001 { fail Refused { why: "--cam roll (radians) must stay within +/-pi, got ${js.number(all[7])}" } }
+        out.push("roll", js.json.of(all[7]))
+    }
+    out.finish()
+}
+
+/// `72.5` or `1:12.5` in seconds.
+priv fn second(text: str) -> f64 fails { Refused } {
+    let parts = text.trim().split(":")
+    let t = if parts.len() == 2 { js.parse_number(parts[0]) * 60.0 + js.parse_number(parts[1]) } else if parts.len() == 1 { js.parse_number(parts[0]) } else { std.f64.NAN }
+    if !t.is_finite() || t < 0.0 || text.trim().is_empty() || text.contains("-") { fail Refused { why: "--t expects seconds or m:ss (non-negative), got ${std.json.encode(text)}" } }
+    t
+}
+
+priv fn broken(why: str) -> std.json.Value { member("broken", .Str(why.clone())) }
+
+/// What `draft-after.mjs` answers: which render still shows the film, and where a note is in it, are known to the renderer.
+priv fn ask_renderer(dir: str, words: Vec<str>) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let root = (try repo.root()).ok() ?? return broken("this repository was not found")
+    let cmd = std.sys.command("bun")
+    cmd.args = [js.path.resolve(root, "packages/live-studio/src/draft-after.mjs")]
+    cmd.args.append_cloned(words)
+    cmd.cwd = dir.clone()
+    cmd.env = studio.environment()
+    cmd.timeout_ns = FRAME_NS
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => return broken("bun: ${kind.message()}") }
+    if (try std.json.Value.parse(done.stdout)).ok() is .Some(doc) { return doc }
+    broken(if done.timed_out { "the renderer took more than 3 minutes" } else { done.stderr.trim().clone() })
+}
+
+/// Takes the frame of the draft, or of a span, at the note's second into `out` and answers which video it came from.
+priv fn take_frame(dir: str, row: std.json.Value, out: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refused } {
+    let id = js.json.text(row, "id")
+    if js.json.truthy(js.json.get(row, "freeCam")) {
+        fail Refused { why: "written through the free camera, which the draft does not show: take that view (bun run notes $id, bun run render stills --inspect ...) and pass --after <image> --cam ... --t ..." }
+    }
+    let doc = ask_renderer(dir, ["frame", id, js.json.text(row, "claimedAt"), out.clone()])
+    if js.json.str(doc, "source") is .Some(source) { return source }
+    if js.json.str(doc, "sounds") is .Some(sounds) {
+        fail Refused { why: "only sound changed since the claim ($sounds), which a picture cannot show: pass --no-after \"<reason>\", or --after <image>" }
+    }
+    if js.json.has(doc, "noSecond") { fail Refused { why: "the note has no second to take a frame at: pass --after <image>" } }
+    let why = js.json.str(doc, "missing") ?? js.json.text(doc, "broken")
+    fail Refused { why: "$why; or pass --after <image> or --no-after \"<reason>\"" }
+}

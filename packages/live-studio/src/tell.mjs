@@ -45,7 +45,6 @@ export const studioInfo = (project) => readValidStudioInfo(project, "renders/liv
 
 export const studioPort = (project) => studioInfo(project)?.port ?? null;
 
-export const isSameProjectPath = sameProjectPath;
 
 const WAIT_MS = 2000;
 const cut = (s, n) => {

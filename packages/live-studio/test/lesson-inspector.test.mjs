@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { DEFAULT_LESSON_JEV_CONFIG, LessonJevConfigSchema } from "../src/lesson-config";
 import { inspectLessons } from "../src/lesson-inspector.mjs";
 import { lessonsFor } from "../src/lessons.mjs";
@@ -155,7 +156,7 @@ test("full note preview is verbatim CLI detail and a valid CLI cache prevents li
       },
     );
     expect(result.status).toBe("cached");
-    const cli = execFileSync("bun", [resolve(import.meta.dir, "../notes.mjs"), "a"], {
+    const cli = execFileSync(MC, ["notes", "a"], {
       cwd: root,
       encoding: "utf8",
       timeout: 10000,

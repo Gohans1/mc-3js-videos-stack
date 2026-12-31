@@ -16,13 +16,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import * as THREE from "three";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { acquireGpuRenderLock } from "../src/gpu-lock.mjs";
 import { readFaults, sizeFaults } from "../src/readable.mjs";
 import { runWithGpuRetries } from "../src/render-retry.mjs";
 
 const STUDIO_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
-const NOTES_CLI = join(STUDIO_DIR, "notes.mjs");
-const NOTE_CLI = join(STUDIO_DIR, "note.mjs");
 const RENDER_CLI = join(STUDIO_DIR, "render.mjs");
 const CHECK_CLI = join(STUDIO_DIR, "check.mjs");
 
@@ -39,8 +38,8 @@ const makeFilm = (t, notes) => {
   return dir;
 };
 
-const runCli = (script, dir, args) =>
-  spawnSync("bun", [script, ...args], {
+const run = (program, dir, args) =>
+  spawnSync(program, args, {
     cwd: dir,
     encoding: "utf8",
     timeout: 20_000,
@@ -51,6 +50,9 @@ const runCli = (script, dir, args) =>
       MC_LESSONS: join(dir, "no-lessons"),
     },
   });
+const runCli = (script, dir, args) => run("bun", dir, [script, ...args]);
+const runNote = (dir, args) => run(MC, dir, ["note", ...args]);
+const runNotes = (dir, args) => run(MC, dir, ["notes", ...args]);
 
 test("acquireGpuRenderLock writes metadata, supports bypass and LIVE_NO_GPU_LOCK, recovers dead-PID locks, and serializes holders", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gpu-lock-"));
@@ -178,44 +180,44 @@ test("notes CLI supports --grep and --state claimed, and note CLI supports multi
     },
   ]);
 
-  const listAlias = runCli(NOTE_CLI, dir, ["list", "--json"]);
+  const listAlias = runNote(dir, ["list", "--json"]);
   assert.equal(listAlias.status, 0, listAlias.stderr);
   assert.deepEqual(
     JSON.parse(listAlias.stdout).notes.map((n) => n.id),
     ["alpha1", "beta2", "gamma3"],
   );
 
-  const grepHit = runCli(NOTES_CLI, dir, ["--grep", "GLARE", "--json"]);
+  const grepHit = runNotes(dir, ["--grep", "GLARE", "--json"]);
   assert.equal(grepHit.status, 0, grepHit.stderr);
   assert.deepEqual(
     JSON.parse(grepHit.stdout).notes.map((n) => n.id),
     ["alpha1"],
   );
 
-  const grepFixHit = runCli(NOTES_CLI, dir, ["--grep", "matched sparks", "--json"]);
+  const grepFixHit = runNotes(dir, ["--grep", "matched sparks", "--json"]);
   assert.equal(grepFixHit.status, 0, grepFixHit.stderr);
   assert.deepEqual(
     JSON.parse(grepFixHit.stdout).notes.map((n) => n.id),
     ["gamma3"],
   );
 
-  const claimed = runCli(NOTES_CLI, dir, ["--state", "claimed", "--json"]);
+  const claimed = runNotes(dir, ["--state", "claimed", "--json"]);
   assert.equal(claimed.status, 0, claimed.stderr);
   assert.deepEqual(
     JSON.parse(claimed.stdout).notes.map((n) => n.id),
     ["beta2"],
   );
 
-  const multiClaim = runCli(NOTE_CLI, dir, ["claim", "1", "#3"]);
+  const multiClaim = runNote(dir, ["claim", "1", "#3"]);
   assert.equal(multiClaim.status, 0, multiClaim.stdout + multiClaim.stderr);
-  const afterClaim = JSON.parse(runCli(NOTES_CLI, dir, ["--state", "claimed", "--json"]).stdout).notes.map(
+  const afterClaim = JSON.parse(runNotes(dir, ["--state", "claimed", "--json"]).stdout).notes.map(
     (n) => n.id,
   );
   assert.deepEqual(afterClaim, ["alpha1", "beta2", "gamma3"]);
 
-  const multiRelease = runCli(NOTE_CLI, dir, ["release", "alpha1", "2"]);
+  const multiRelease = runNote(dir, ["release", "alpha1", "2"]);
   assert.equal(multiRelease.status, 0, multiRelease.stdout + multiRelease.stderr);
-  const stillClaimed = JSON.parse(runCli(NOTES_CLI, dir, ["--state", "claimed", "--json"]).stdout).notes.map(
+  const stillClaimed = JSON.parse(runNotes(dir, ["--state", "claimed", "--json"]).stdout).notes.map(
     (n) => n.id,
   );
   assert.deepEqual(stillClaimed, ["gamma3"]);

@@ -1,0 +1,87 @@
+/// A note as one entry of the list.
+namespace note
+
+priv struct Listed {
+    row: std.json.Value
+    /// The number people call it by.
+    n: Option<u64>
+}
+
+priv fn number_of(one: Listed) -> str { if one.n is .Some(n) { "#$n" } else { js.json.text(one.row, "id") } }
+
+/// How long the AI has been on it, while it is.
+priv fn on_it(row: std.json.Value, now: i64) -> Option<i64> {
+    if notes.state_of(row) != .Fixing { return .None }
+    if notes.moment(js.json.text(row, "claimedAt")) is .Some(from) { .Some(std.num.max(now - from, 0)) } else { .None }
+}
+
+/// How many pictures the creator waits for, in words, when it is the AI's turn to send them.
+priv fn wanted_now(row: std.json.Value) -> Option<str> {
+    let state = notes.state_of(row)
+    if state != .Open && state != .Fixing { return .None }
+    if notes.wanted(row) is .Some(n) { .Some(if n == 0 { "several" } else { "$n" }) } else { .None }
+}
+
+priv fn scope_name(scope: str) -> str { if scope == "film" { "this film" } else { "every film" } }
+
+priv fn state_tag(row: std.json.Value, now: i64) -> str {
+    if notes.is_back(row) { return if notes.came_back(row) == Option.Some(true) { "back to you: reworded" } else { "back to you" } }
+    match notes.state_of(row) {
+        .Open => ""
+        .Fixing => if on_it(row, now) is .Some(ms) { "fixing · ${notes.lasting(ms)}" } else { "fixing" }
+        .Choosing => {
+            let rounds = js.json.list(js.json.get(row, "rounds"))
+            "waits for the creator's choice among ${js.json.list(js.json.get(rounds[rounds.len() - 1], "options")).len()} options"
+        }
+        .Asking => "waits for the creator's answer"
+        .Done => "done"
+    }
+}
+
+priv fn entry_tags(row: std.json.Value, now: i64) -> Vec<str> {
+    let tags = notes.tags(row)
+    if js.json.get(row, "staleBuild") is .Bool(true) { tags.push("older build") }
+    let video = js.json.text(js.json.get(row, "compareVideo"), "path")
+    if !video.is_empty() { tags.push("compare ${js.path.name(video)}") }
+    let pin = js.json.get(row, "pin")
+    if !(pin is .Null) { tags.push("tap ${js.json.str(pin, "what") ?? "?"}") }
+    let marks = js.json.list(js.json.get(row, "marks")).len()
+    let range = js.json.list(js.json.get(row, "range"))
+    if marks > 0 { tags.push("drew $marks${if range.len() == 2 { " over ${js.json.shown(range[0])}-${js.json.shown(range[1])}s" } else { "" }}") }
+    let refs = js.json.list(js.json.get(row, "refs")).len()
+    if refs > 0 { tags.push("$refs reference picture${if refs > 1 { "s" } else { "" }}") }
+    if js.json.truthy(js.json.get(js.json.get(row, "context"), "playing")) { tags.push("while playing") }
+    let (tried, asked): (u64, u64) = (0, 0)
+    for fix in js.json.list(js.json.get(row, "fixes")) { if js.json.truthy(js.json.get(fix, "ask")) { asked += 1 } else { tried += 1 } }
+    if tried > 0 { tags.push("tried ${tried}x") }
+    if asked > 0 { tags.push("asked ${asked}x") }
+    let answers = js.json.list(js.json.get(row, "asks")).len()
+    if answers > 0 { tags.push("creator answered ${answers}x") }
+    if !(js.json.get(row, "remember") is .Null) { tags.push("remember") }
+    let state = state_tag(row, now)
+    if !state.is_empty() { tags.push(state) }
+    if wanted_now(row) is .Some(count) { tags.push("wants $count options to choose from") }
+    tags
+}
+
+priv fn entry(one: Listed, now: i64) -> str {
+    let row = one.row.clone()
+    let tags = entry_tags(row, now)
+    let number = if one.n is .Some(n) { "#$n " } else { "" }
+    let time = js.json.str(row, "time") ?? "${js.json.text(row, "t")}s"
+    let shot = if js.json.get(row, "shot") is .Null { "" } else { " shot ${js.json.text(row, "shot")}" }
+    let at = js.json.text(row, "at")
+    let out = "$number${js.json.text(row, "id")} $time$shot${if at.is_empty() { "" } else { " · written $at" }}${if tags.is_empty() { "" } else { " [${std.text.join(tags, ", ")}]" }} ${js.json.text(row, "text")}\n"
+    let turns = notes.turns(row)
+    for i in 1..turns.len() {
+        let turn: view notes.Turn = turns[i]
+        let label = if turn.reworded { "creator reworded it, it was" } else if !turn.by_ai { "creator answered" } else if turn.ask { "you asked" } else { "tried" }
+        let words = turn.text.clone()
+        if turn.by_ai && !turn.ask && js.json.has(turn.fix, "rating") { words = "AI ${js.json.text(turn.fix, "rating")}/10${if words.is_empty() { "" } else { " · $words" }}" }
+        out.push("  $label: $words${if notes.worked(turn.fix) is .Some(time) { " · work $time" } else { "" }}\n")
+        if notes.approval(turn.fix) is .Some(line) { out.push("  $line\n") }
+    }
+    let learned = js.json.get(row, "learned")
+    if !(learned is .Null) { out.push("  learned (${scope_name(js.json.text(learned, "scope"))}): ${js.json.text(learned, "what")}\n") }
+    out
+}

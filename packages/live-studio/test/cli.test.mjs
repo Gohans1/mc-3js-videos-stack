@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { MC } from "../../../scripts/test/mc.ts";
+
 const cli = pathToFileURL(join(import.meta.dir, "../src/cli.mjs")).href;
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
-const NOTES_BIN = join(import.meta.dir, "../notes.mjs");
-const NOTE_BIN = join(import.meta.dir, "../note.mjs");
 const run = (args) =>
   spawnSync(
     process.execPath,
@@ -141,7 +141,7 @@ test("a variable one letter off only in its first letter is the machine's own: a
   expect(r.stderr).toContain("did you mean RHUBARB?");
 });
 
-test("cliArgs(HELP, null) strips --film and needFilm() defaults to LIVE_PROJECT; notes.mjs and note.mjs work from repo root with --film", () => {
+test("cliArgs(HELP, null) strips --film and needFilm() defaults to LIVE_PROJECT; notes and note work from repo root with --film", () => {
   const filmDir = mkdtempSync(join(tmpdir(), "cli-film-flag-"));
   try {
     mkdirSync(join(filmDir, "src"), { recursive: true });
@@ -173,7 +173,7 @@ test("cliArgs(HELP, null) strips --film and needFilm() defaults to LIVE_PROJECT;
     const cleanEnv = { ...process.env };
     delete cleanEnv.LIVE_PROJECT;
 
-    const notesRun = spawnSync(process.execPath, [NOTES_BIN, "--film", filmDir, "--json"], {
+    const notesRun = spawnSync(MC, ["notes", "--film", filmDir, "--json"], {
       cwd: REPO_ROOT,
       env: cleanEnv,
       encoding: "utf8",
@@ -181,7 +181,7 @@ test("cliArgs(HELP, null) strips --film and needFilm() defaults to LIVE_PROJECT;
     expect(notesRun.status, notesRun.stderr).toBe(0);
     expect(JSON.parse(notesRun.stdout).notes.map((n) => n.id)).toEqual(["n1"]);
 
-    const noteListBefore = spawnSync(process.execPath, [NOTE_BIN, "--film", filmDir, "list", "--json"], {
+    const noteListBefore = spawnSync(MC, ["note", "--film", filmDir, "list", "--json"], {
       cwd: REPO_ROOT,
       env: cleanEnv,
       encoding: "utf8",
@@ -189,7 +189,7 @@ test("cliArgs(HELP, null) strips --film and needFilm() defaults to LIVE_PROJECT;
     expect(noteListBefore.status, noteListBefore.stderr).toBe(0);
     expect(JSON.parse(noteListBefore.stdout).total).toBe(1);
 
-    const noteListAfter = spawnSync(process.execPath, [NOTE_BIN, "list", `--film=${filmDir}`, "--json"], {
+    const noteListAfter = spawnSync(MC, ["note", "list", `--film=${filmDir}`, "--json"], {
       cwd: REPO_ROOT,
       env: cleanEnv,
       encoding: "utf8",
@@ -197,7 +197,7 @@ test("cliArgs(HELP, null) strips --film and needFilm() defaults to LIVE_PROJECT;
     expect(noteListAfter.status, noteListAfter.stderr).toBe(0);
     expect(JSON.parse(noteListAfter.stdout).total).toBe(1);
 
-    const noteClaim = spawnSync(process.execPath, [NOTE_BIN, "claim", "1", "--film", filmDir], {
+    const noteClaim = spawnSync(MC, ["note", "claim", "1", "--film", filmDir], {
       cwd: REPO_ROOT,
       env: cleanEnv,
       encoding: "utf8",

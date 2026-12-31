@@ -10,8 +10,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { releaseSceneDraw } from "../app/picture/release-scene";
 import { createApi } from "../src/api.mjs";
 import { scanCliContext } from "../src/cli-runner.ts";
@@ -22,8 +23,6 @@ import { pruneStaleStudioPageDirs } from "../src/page.mjs";
 import { parsePosixListeners, parseWindowsListeners, resolveStudioWorktree } from "../src/ports.mjs";
 import { studioPort } from "../src/tell.mjs";
 
-const STUDIO = resolve(import.meta.dir, "..");
-const NOTE_BIN = join(STUDIO, "note.mjs");
 const tempDirs: string[] = [];
 
 afterAll(() => {
@@ -171,7 +170,7 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
         .join("\n") + "\n",
     );
 
-    const listed = spawnSync(process.execPath, [NOTE_BIN, "list", "--json"], {
+    const listed = spawnSync(MC, ["note", "list", "--json"], {
       cwd: dir,
       encoding: "utf8",
     });
@@ -179,8 +178,8 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
     expect(JSON.parse(listed.stdout).total).toBe(3);
 
     const multi = spawnSync(
-      process.execPath,
-      [NOTE_BIN, "done", "1", "2", "--no-after", "Audio tweak", "Fixed both"],
+      MC,
+      ["note", "done", "1", "2", "--no-after", "Audio tweak", "Fixed both"],
       { cwd: dir, encoding: "utf8" },
     );
     expect(multi.status, multi.stderr).toBe(0);
@@ -197,8 +196,8 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
     const origWork = afterMulti[0].fixes[0].work;
 
     const amended = spawnSync(
-      process.execPath,
-      [NOTE_BIN, "edit", "1", "Clarified fix"],
+      MC,
+      ["note", "edit", "1", "Clarified fix"],
       { cwd: dir, encoding: "utf8" },
     );
     expect(amended.status, amended.stderr).toBe(0);

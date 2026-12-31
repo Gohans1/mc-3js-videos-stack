@@ -1,0 +1,58 @@
+/// The words after `mc note`.
+namespace note
+
+const VALUED: [str; 4] = ["--after", "--no-after", "--cam", "--t"]
+
+priv struct Asked {
+    /// The words that are no options.
+    words: Vec<str> = []
+    /// Each option at most once.
+    options: Map<str, str> = Map.new()
+    amend: bool = false
+}
+
+priv fn has_options(a: Asked) -> bool { a.amend || a.options.len() > 0 }
+
+priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+/// `-x` with one dash, or only `--x`: a value may begin with one dash.
+priv fn is_option(word: str, dashes: u64) -> bool {
+    let at: u64 = if word.starts_with("--") { 2 } else if word.starts_with("-") && dashes == 1 { 1 } else { return false }
+    word.len() > at && std.text.is_ascii_alpha(word.byte(at))
+}
+
+priv fn read_words(argv: Vec<str>) -> Asked fails { args.Halt } {
+    let out = Asked {}
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if !is_option(word, 1) { out.words.push(word); continue }
+        if word.contains("=") { fail wrong("write ${word.replace("=", " ")}: a space between an option and its value, not =") }
+        if word == "--rating" { fail wrong("fixes take no score any more: leave --rating out, done closes the note") }
+        if out.options.contains(word) || word == "--amend" && out.amend { fail wrong("$word passed more than once") }
+        if word == "--amend" { out.amend = true; continue }
+        if !VALUED.any({ one => one == word }) { fail wrong("unknown option $word: supported options are ${std.text.join(VALUED.to_vec(), ", ")}, --amend (--help for all)") }
+        if i >= argv.len() { fail wrong("$word needs a value (--help for all)") }
+        if is_option(argv[i], 2) { fail wrong("$word needs a value before ${argv[i]} (--help for all)") }
+        out.options.insert(word, argv[i].clone())
+        i += 1
+    }
+    out
+}
+
+/// `a, b` and `a` `b` name the same notes.
+priv fn keys_in(words: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for word in words { for part in word.split(",") { if !part.trim().is_empty() { out.push(part.trim().clone()) } } }
+    out
+}
+
+/// Whether a word after the first note names more notes: a sentence rarely begins with an id or a number.
+priv fn names_notes(word: str, all: Vec<films.Called>) -> bool {
+    let keys = keys_in([word.clone()])
+    !keys.is_empty() && keys.all({ key =>
+        let digits = if key.starts_with("#") { key[1..].clone() } else { key.clone() }
+        (std.num.parse_u64(digits) ?? 0) > 0 || all.any({ one => one.id == key })
+    })
+}

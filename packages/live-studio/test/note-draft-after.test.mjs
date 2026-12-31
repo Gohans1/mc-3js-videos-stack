@@ -4,12 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { MC } from "../../../scripts/test/mc.ts";
 import { writeRenderEvidence } from "../src/video.mjs";
 
-const NOTE = fileURLToPath(new URL("../note.mjs", import.meta.url));
-const NOTES = fileURLToPath(new URL("../notes.mjs", import.meta.url));
 const DRAFT = "renders/draft_video.mp4";
 
 const ffmpeg = (args) => {
@@ -53,7 +51,7 @@ const drawSpan = (dir, name, color, evidence) => {
 };
 
 const done = (dir, ...args) =>
-  spawnSync("bun", [NOTE, "done", ...args], { cwd: dir, encoding: "utf8" });
+  spawnSync(MC, ["note", "done", ...args], { cwd: dir, encoding: "utf8" });
 
 const saved = (dir) =>
   readFileSync(join(dir, "notes/notes.jsonl"), "utf8")
@@ -156,7 +154,7 @@ test("the next line of a claimed note names the span to render, or how to close 
   const next = (note, edit = JSON.stringify({ end: 10 })) => {
     const dir = film(t, [{ id: "a", ...note }]);
     writeFileSync(join(dir, "src/edit.json"), edit);
-    const run = spawnSync("bun", [NOTES, "a", "--no-lessons"], { cwd: dir, encoding: "utf8" });
+    const run = spawnSync(MC, ["notes", "a", "--no-lessons"], { cwd: dir, encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
     return run.stdout.slice(run.stdout.indexOf("next:"));
   };

@@ -1,0 +1,207 @@
+/// The lessons a note needs: Jev reads the path, the frontmatter and the headings of every lesson file and says which
+/// fit. What it said stays in `notes/lessons-cache.json` until the note's words or those headings change.
+namespace note
+
+const MOST_WORDS: u64 = 2000
+/// How many files Jev looks at closely, and how many notes are asked about at once.
+const SHOWN: u64 = 5
+const AT_ONCE: u64 = 4
+
+priv struct Lesson {
+    file: str
+    /// Inside its `lessons` folder.
+    rel: str
+    is_film: bool
+    /// `7 ## Match the block`, by its line.
+    heads: Vec<str>
+    /// What Jev reads.
+    words: str
+}
+
+/// A lesson that fits a note; one that is not sure may fit.
+@derive(Copy)
+priv struct Pick { at: u64, is_sure: bool }
+
+priv struct Found {
+    picks: Vec<Pick> = []
+    /// Why Jev did not answer.
+    why: str = ""
+}
+
+priv fn flat(text: str) -> str { std.text.join([word.clone() for word in text.split_whitespace()], " ") }
+
+/// How many of `mark` the line starts with, after at most three spaces.
+priv fn run_of(line: str, mark: u8) -> u64 {
+    let from: u64 = 0
+    while from < line.len() && line.byte(from) == ' ' { from += 1 }
+    if from > 3 { return 0 }
+    let to = from
+    while to < line.len() && line.byte(to) == mark { to += 1 }
+    to - from
+}
+
+/// The frontmatter on one line, and each heading behind the number of its line.
+priv fn outline(text: str) -> (str, Vec<(u64, str)>) {
+    let lines = text.replace("\u{feff}", "").lines()
+    let front: Vec<str> = []
+    let i: u64 = 0
+    if lines.len() > 0 && lines[0].trim() == "---" {
+        for k in 1..lines.len() {
+            if lines[k].starts_with("---") && lines[k].trim() == "---" || lines[k].starts_with("...") && lines[k].trim() == "..." {
+                front = [flat(line) for line in lines[1..k] if !line.trim().is_empty()]
+                i = k + 1
+                break
+            }
+        }
+    }
+    let heads: Vec<(u64, str)> = []
+    let (fence, long): (u8, u64) = (0, 0)
+    while i < lines.len() {
+        let line = lines[i].clone()
+        i += 1
+        let (ticks, waves) = (run_of(line, '`'), run_of(line, '~'))
+        if long > 0 {
+            let here = if fence == '`' { ticks } else { waves }
+            if here >= long && line.trim().len() == here { long = 0 }
+            continue
+        }
+        if ticks >= 3 || waves >= 3 { fence = if ticks >= 3 { '`' } else { '~' }; long = std.num.max(ticks, waves); continue }
+        let depth = run_of(line, '#')
+        let words = flat(line)
+        if depth >= 1 && depth <= 6 && (words.len() == depth || words.byte(depth) == ' ') { heads.push((i, words)) }
+    }
+    (std.text.join(front, " "), heads)
+}
+
+/// The lesson files of a folder and the folders in it, by path; hidden ones are left out.
+priv fn lessons_in(dir: str, is_film: bool) -> Vec<Lesson> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<Lesson> = []
+    if !files.is_folder(dir) { return out }
+    let all = [js.path.posix(js.path.relative(dir, path)) for path in files.walk(dir)?]
+    all.sort()
+    for rel in all {
+        if !rel.ends_with(".md") || rel.split("/").any({ part => part.starts_with(".") }) { continue }
+        let file = js.path.join(dir, rel)
+        let (front, heads) = outline(std.text.from_utf8_lossy(std.sys.Fs.read(file)?))
+        let parts = [part.clone() for part in [front, std.text.join([head.1.clone() for head in heads], " ")] if !part.is_empty()]
+        let words = js.text.take(std.text.join(parts, " | "), MOST_WORDS)
+        let name = "${if is_film { "[this film] " } else { "[every film] " }}lessons/$rel"
+        out.push(Lesson { file, rel: rel.clone(), is_film, heads: ["${head.0} ${head.1}" for head in heads], words: if words.is_empty() { name } else { "$name: $words" } })
+    }
+    out
+}
+
+/// The film's lessons, then those of every film.
+priv fn all_lessons(dir: str, shared: str) -> Vec<Lesson> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = lessons_in(js.path.join(dir, "lessons"), true)?
+    out.append_cloned(lessons_in(shared, false)?)
+    out
+}
+
+priv fn key_of(one: Lesson) -> str { "${if one.is_film { "film" } else { "all" }}:${one.rel}" }
+
+/// What Jev is asked about: the note and every answer to it.
+priv fn said_on(row: std.json.Value) -> str {
+    let all: Vec<str> = [js.json.text(row, "text")]
+    for ask in js.json.list(js.json.get(row, "asks")) { all.push(js.json.text(ask, "text")) }
+    std.text.join(all, "\n")
+}
+
+/// Names a question, so that an answer to the same one is found again. The archived Studio reads and writes the same file.
+priv fn question_key(words: str, pool: Vec<Lesson>) -> str {
+    let h = std.crypto.Sha1.new()
+    h.update(std.bytes.of_str("$words\n${std.text.join([one.words.clone() for one in pool], "\n")}"))
+    std.enc.hex_str_in(h.finish(), .Lower)
+}
+
+/// The kept answer to the question `key`; `None` when there is none, or one of another shape.
+priv fn kept_picks(kept: std.json.Value, key: str, pool: Vec<Lesson>) -> Option<Vec<Pick>> {
+    if js.json.text(kept, "key") != key || !(js.json.get(kept, "picks") is .List { .. }) { return .None }
+    let out: Vec<Pick> = []
+    for item in js.json.list(js.json.get(kept, "picks")) {
+        let name = js.json.str(item, "pick") ?? return .None
+        if pool.find_index({ one => key_of(one) == name }) is .Some(at) { out.push(Pick { at, is_sure: js.json.truthy(js.json.get(item, "sure")) }) }
+    }
+    .Some(out)
+}
+
+priv fn ask(j: jev.Jev, words: str, pool: Vec<Lesson>) -> Found needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks, web.Net } {
+    let wanted = "A creator's note on their film, for the AI about to fix what it says: $words"
+    let q = jev.Question {
+        vote: wanted.clone(), pick: "Which lesson file helps most to fix what the note says?", wish: wanted, fits_ask: "Is `entry_#` what `wanted` asks for?"
+        yes: "The file is about what the note asks for or complains of: reading it helps fix this note", no: "The file is about something else"
+    }
+    match try j.judge(q, [one.words.clone() for one in pool], SHOWN) {
+        .Ok(rows) => Found { picks: [Pick { at: row.at, is_sure: (row.fit ?? 0.0) >= jev.FIT_YES } for row in rows if (row.fit ?? 0.0) >= jev.FIT_NO] }
+        .Err(stopped) => Found { why: stopped.why }
+    }
+}
+
+priv fn pick_json(pick: Pick, pool: Vec<Lesson>) -> std.json.Value {
+    let out = std.json.object()
+    out.push("pick", .Str(key_of(pool[pick.at])))
+    out.push("sure", .Bool(pick.is_sure))
+    out.finish()
+}
+
+/// The lessons for each of `rows`, in their order. Notes that say the same are asked about once.
+priv fn lessons_for(dir: str, rows: Vec<std.json.Value>, pool: Vec<Lesson>) -> Vec<Found>
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks, web.Net } fails { std.sys.IoError }
+{
+    if pool.is_empty() { return [Found {} for _ in rows] }
+    let path = js.path.join(dir, "notes/lessons-cache.json")
+    let kept = (try std.json.Value.parse(std.text.from_utf8_lossy(std.sys.Fs.read(path) ?? []))).ok() ?? std.json.object().finish()
+    let keys = [question_key(said_on(row), pool) for row in rows]
+    let answers: Map<str, Found> = Map.new()
+    let open: Vec<(str, str)> = []
+    for i in 0..rows.len() {
+        if answers.contains(keys[i]) || open.any({ one => one.0 == keys[i] }) { continue }
+        if kept_picks(js.json.get(kept, js.json.text(rows[i], "id")), keys[i], pool) is .Some(picks) { answers.insert(keys[i].clone(), Found { picks }) } else { open.push((keys[i].clone(), said_on(rows[i]))) }
+    }
+    if !open.is_empty() {
+        let root = repo.root() catch { repo.Missing { .. } => return [Found { why: "this repository was not found" } for _ in rows] }
+        let v = vault.open(root) catch { vault.Broken { why } => return [Found { why: why.clone() } for _ in rows] }
+        let j = jev.open(v, jev.Options {})
+        defer j.close()
+        let heard = std.tasks.for_n_bounded<Found>(open.len(), AT_ONCE) { i => ask(j, open[i].1, pool) }
+        for i in 0..open.len() { answers.insert(open[i].0.clone(), heard[i].clone()) }
+    }
+    let out: Vec<Found> = []
+    for i in 0..rows.len() {
+        let found = answers.lookup(keys[i]) ?? Found {}
+        if found.why.is_empty() {
+            let entry = std.json.object()
+            entry.push("key", .Str(keys[i].clone()))
+            entry.push("picks", js.json.array([pick_json(pick, pool) for pick in found.picks]))
+            kept = js.json.set(kept, js.json.text(rows[i], "id"), entry.finish())
+        }
+        out.push(found)
+    }
+    if !open.is_empty() { files.write(path, js.stringify(kept, 1) ?? "{}")? }
+    out
+}
+
+/// What is printed under a note about its lessons.
+priv fn lesson_lines(dir: str, found: Found, pool: Vec<Lesson>) -> Vec<str> {
+    if !found.why.is_empty() { return ["lessons: Jev did not run (${found.why}); the files are in lessons/ (this film) and ../../lessons/ (every film)"] }
+    if found.picks.is_empty() { return [] }
+    let out: Vec<str> = []
+    for pick in found.picks {
+        let one: view Lesson = pool[pick.at]
+        let kind = "${if one.is_film { "this film" } else { "every film" }}${if pick.is_sure { "" } else { ", maybe" }}"
+        out.push("lesson ($kind): ${js.path.posix(js.path.relative(dir, one.file))}${if one.heads.is_empty() { "" } else { ", its headings by line:" }}")
+        for head in one.heads { out.push("  $head") }
+    }
+    out.push("lessons above return only the file name and headings by line — read those files directly for the full rules and details.")
+    out
+}
+
+priv fn topics(pool: Vec<Lesson>, is_film: bool) -> str {
+    std.text.join([one.rel[..one.rel.len() - 3].clone() for one in pool if one.is_film == is_film], ", ")
+}
+
+/// Where a rule the creator asked to remember is kept.
+priv fn how_to_keep(pool: Vec<Lesson>) -> str {
+    let (shared, own) = (topics(pool, false), topics(pool, true))
+    "keep it as a rule that outlives this chat: in code where you can (a default, or a check that fails); else, for every film, in ../../lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; ${if shared.is_empty() { "" } else { "topics now: $shared; " }}a rule joins its topic's file, a new file only for a new topic; to help Jev match it in headings mode, use a descriptive path, a \"when:\" frontmatter line naming the relevant notes, and a heading that states each rule with the details below); a this-film rule in this film's src, beside what it rules, or in lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; ${if own.is_empty() { "" } else { "this film's topics now: $own; " }}same frontmatter/heading format); then"
+}

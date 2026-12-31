@@ -60,8 +60,15 @@ priv fn deleted_file(dir: str) -> str { "$dir/notes/deleted.jsonl" }
 
 priv fn id_of(row: std.json.Value) -> str { js.json.str(row, "id") ?? "" }
 
-/// The ids of `all`, the notes there are, with the number each is called by: deleted ones keep theirs.
-priv fn numbered(dir: str, all: Vec<std.json.Value>) -> Vec<(str, u64)> needs { std.sys.Fs } fails { std.sys.IoError } {
+/// A note by its id, the number people call it by, and whether the creator deleted it.
+pub struct Called {
+    pub id: str
+    pub n: u64
+    pub is_gone: bool = false
+}
+
+/// The notes there are (`all`), then the deleted ones, which keep their numbers.
+priv fn numbered(dir: str, all: Vec<std.json.Value>) -> Vec<films.Called> needs { std.sys.Fs } fails { std.sys.IoError } {
     let ids: Vec<(str, str)> = [(id_of(row), js.json.text(row, "at")) for row in all if notes.is_note(row)]
     let kept = ids.len()
     for line in lines(deleted_file(dir))? {
@@ -69,21 +76,53 @@ priv fn numbered(dir: str, all: Vec<std.json.Value>) -> Vec<(str, u64)> needs { 
         if notes.is_note(row) { ids.push((id_of(row), js.json.text(row, "at"))) }
     }
     let by_id = notes.numbers(ids)
-    [(ids[i].0.clone(), by_id.lookup(ids[i].0) ?? 0) for i in 0..kept]
+    [Called { id: ids[i].0.clone(), n: by_id.lookup(ids[i].0) ?? 0, is_gone: i >= kept } for i in 0..ids.len()]
 }
 
-/// The note called `key`: its id, or its number as `3` or `#3`.
-pub fn note_id(dir: str, key: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn numbers(dir: str) -> Vec<films.Called> needs { std.sys.Fs } fails { std.sys.IoError } { numbered(dir, rows(dir)?)? }
+
+/// The note called `key`: its id, or its number as `3` or `#3`. An id comes before a number.
+pub fn called(all: Vec<films.Called>, key: str) -> Option<films.Called> {
     let number = std.num.parse_u64(if key.starts_with("#") { key[1..] } else { key }) ?? 0
-    for pair in numbered(dir, rows(dir)?)? { if pair.0 == key || pair.1 == number && number > 0 { return .Some(pair.0.clone()) } }
+    for one in all { if one.id == key { return .Some(one.clone()) } }
+    for one in all { if one.n == number && number > 0 { return .Some(one.clone()) } }
     .None
+}
+
+/// The id of the note called `key`, unless it was deleted.
+pub fn note_id(dir: str, key: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if called(numbers(dir)?, key) is .Some(one) && !one.is_gone { .Some(one.id.clone()) } else { .None }
+}
+
+priv fn is_thread(row: std.json.Value, key: str, words: str) -> bool {
+    let all = js.json.get(row, key)
+    if all is .Null { return true }
+    all is .List { .. } && js.json.list(all).all({ item => js.json.str(item, words).is_some() && (!js.json.has(item, "at") || js.json.get(item, "at") is .Null || js.json.str(item, "at").is_some()) })
+}
+
+/// How many lines of the deleted notes `deleted` leaves out.
+pub fn broken_deleted(dir: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let filled = [line.len() for line in lines(deleted_file(dir))? if !std.text.from_utf8_lossy(line).trim().is_empty()]
+    filled.len() - deleted(dir)?.len()
+}
+
+/// The deleted notes that can come back: whole lines of text with everything a note needs.
+pub fn deleted(dir: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<std.json.Value> = []
+    for line in lines(deleted_file(dir))? {
+        let text = std.text.from_utf8(line) ?? continue
+        let row = std.json.Value.parse(text.trim()) ?? continue
+        let is_whole = notes.is_id(id_of(row)) && js.json.str(row, "text").is_some() && js.json.number(row, "t").is_some()
+        if is_whole && is_thread(row, "fixes", "what") && is_thread(row, "asks", "text") && is_thread(row, "edits", "was") { out.push(row) }
+    }
+    out
 }
 
 /// `GET /api/films/{film}/notes`: the notes as people read them, and the number each is called by.
 pub fn notes_json(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let all = rows(dir)?
     let numbers = std.json.object()
-    for pair in numbered(dir, all)? { numbers.push(pair.0, js.json.of(pair.1)) }
+    for one in numbered(dir, all)? { if !one.is_gone { numbers.push(one.id, js.json.of(one.n)) } }
     let out = std.json.object()
     out.push("notes", js.json.array([notes.shown(row) for row in all]))
     out.push("numbers", numbers.finish())
