@@ -28,7 +28,7 @@ test "find runs in the film the caller is in, a repository command at the root" 
     provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-dispatch-")?
         defer box.close_quiet()
-        let root = js.path.posix(box.path())
+        let root = box.path().clone()
         let film = "$root/templates/real-film"
         for dir in ["dist/bin", "templates/real-film/src", "blood/cmd/mc", "blood/cmd/find", "blood/cmd/media"] { std.sys.Fs.make_dir_all("$root/$dir")? }
         std.sys.write_text("$film/src/scene.ts", "")?

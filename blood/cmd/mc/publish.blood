@@ -66,11 +66,11 @@ test "a running program steps aside for the new one" {
     provide { std.sys.Host } {
         let box = std.r#test.TempDir.with_prefix("mc-publish-")?
         defer box.close_quiet()
-        let root = js.path.posix(box.path())
+        let root = box.path().clone()
         for dir in ["dist/tmp", "dist/bin"] { std.sys.Fs.make_dir_all("$root/$dir")? }
         let _ = std.sys.Fs.copy_file("${local("SystemRoot")}/System32/cmd.exe", "$root/dist/bin/a.exe")?
         std.sys.write_text("$root/dist/tmp/a.exe", "new")?
-        let cmd = proc.inherit("$root/dist/bin/a.exe", ["/d", "/c", "echo ready& pause"])
+        let cmd = proc.inherit(js.path.join(root, "dist/bin/a.exe"), ["/d", "/c", "echo ready& pause"])
         let running = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: false, reset_sigpipe: false })?
         let said = std.bytes.Bytes.new()
         let _ = running.read_stdout_some(mut said) ?? 0
