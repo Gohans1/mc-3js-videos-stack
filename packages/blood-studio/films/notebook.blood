@@ -284,7 +284,8 @@ priv fn kind_of(url: str) -> str {
     ""
 }
 
-/// The change as the note keeps it, and the pictures to store: options bring theirs along as `data`.
+/// The change as the note keeps it, and the pictures to store: options bring theirs along as `data`, and the
+/// video that one is a still of as `clip`.
 priv fn with_names(row: std.json.Value, asked: std.json.Value) -> (std.json.Value, Vec<(str, str)>) fails { films.Trouble } {
     for step in ["pick", "again"] {
         let words = js.json.get(asked, step)
@@ -302,12 +303,19 @@ priv fn with_names(row: std.json.Value, asked: std.json.Value) -> (std.json.Valu
     let options: Vec<std.json.Value> = []
     for item in js.json.list(js.json.get(sent, "options")) {
         let url = js.json.text(item, "data")
-        if url.is_empty() { options.push(js.json.without(item, ["picture"])); continue }
+        if url.is_empty() { options.push(js.json.without(item, ["picture", "clip", "video"])); continue }
         let kind = kind_of(url)
         if kind.is_empty() { fail Trouble.Refused { why: "option ${options.len() + 1} needs a PNG, JPEG, or WebP picture" } }
-        let name = "${id_of(row)}_o${round}_${options.len() + 1}.$kind"
-        options.push(js.json.set(js.json.without(item, ["data"]), "picture", .Str("notes/img/$name")))
-        pictures.push((name, url))
+        let stem = "${id_of(row)}_o${round}_${options.len() + 1}"
+        let option = js.json.set(js.json.without(item, ["data", "clip", "video"]), "picture", .Str("notes/img/$stem.$kind"))
+        pictures.push(("$stem.$kind", url))
+        let clip = js.json.text(item, "clip")
+        if !clip.is_empty() {
+            if !clip.starts_with("data:video/mp4;base64,") || clip.len() / 4 * 3 > MOST_CLIP_BYTES { fail Trouble.Refused { why: "option ${options.len() + 1} needs an MP4 of at most ${MOST_CLIP_BYTES / 1_000_000} MB" } }
+            option = js.json.set(option, "video", .Str("notes/img/$stem.mp4"))
+            pictures.push(("$stem.mp4", clip))
+        }
+        options.push(option)
     }
     (js.json.set(asked, "options", js.json.set(sent, "options", js.json.array(options))), pictures)
 }
@@ -388,14 +396,16 @@ pub fn change(dir: str, id: str, asked: std.json.Value, operation: str) needs { 
 
 /// Whether `name` is one a picture of a note has: `<id>.jpg`, `<id>_crop.jpg`, `<id>_f0.jpg`, `<id>_fix2.webp`,
 /// for the third option of the first round `<id>_o0_3.webp`, and with the creator's first answer `<id>_a0_0.jpg` for a
-/// picture they added and `<id>_d0_3.jpg` for what they drew on the third option.
+/// picture they added, `<id>_d0_3.jpg` for what they drew on the third option and `<id>_d0_3_1.jpg` for another second of
+/// its video.
 pub fn is_picture(name: str) -> bool {
     let parts = name.split(".")
     if parts.len() != 2 || !(parts[1] == "jpg" || parts[1] == "jpeg" || parts[1] == "png" || parts[1] == "webp") { return false }
     let stem = parts[0].split("_")
     if !notes.is_id(stem[0]) { return false }
     if stem.len() == 3 { return ["o", "a", "d"].any({ kind => stem[1].starts_with(kind) }) && is_digits(stem[1][1..]) && is_digits(stem[2]) }
-    if stem.len() > 3 { return false }
+    if stem.len() == 4 { return stem[1].starts_with("d") && [stem[1][1..].clone(), stem[2].clone(), stem[3].clone()].all({ part => is_digits(part) }) }
+    if stem.len() > 4 { return false }
     if stem.len() == 1 || stem[1] == "crop" || stem[1] == "strip" { return true }
     let digits = stem[1].clone()
     for start in ["fix", "f", "r"] { if digits.starts_with(start) { digits = digits[start.len()..].clone(); break } }

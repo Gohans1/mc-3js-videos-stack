@@ -201,6 +201,45 @@ test "the creator's answer keeps the pictures they added, and what they drew is 
     }
 }
 
+test "a clip is stored small beside its still, and what is drawn on it comes back on the pictures of those seconds" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = js.path.posix(home.path())
+        film_with(dir, [])?
+        add(dir, arrived("a")?)?
+        std.sys.write_text("$dir/package.json", "{\"live-studio\":{\"ratio\":\"16:9\"}}")?
+        // One red second, then a blue one, with the strip a draft has under its picture.
+        for (name, seconds) in [("take", "1"), ("long", "6")] {
+            let _ = ffmpeg.run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=1280x776:r=24:d=$seconds", "-f", "lavfi", "-i", "color=blue:s=1280x776:r=24:d=$seconds", "-filter_complex", "concat=n=2:v=1", "$dir/$name.mp4"], 60)?
+        }
+        let why = try {
+            let _ = clip(dir, "$dir/long.mp4")?
+            ""
+        } catch { films.Trouble.Refused { why } => why.clone(), _ => ? }
+        assert why.contains("lasts 12.0 s") && why.contains("--span")
+        let made = clip(dir, "$dir/take.mp4")?
+        let still = image.decode(made.still, image.Caps.default())?
+        assert made.long == 2.0 && (still.w, still.h) == (960, 540)
+
+        let sent = "{\"name\":\"Slow\",\"did\":\"slower\",\"long\":2,\"data\":\"$JPEG\",\"clip\":\"data:video/mp4;base64,${std.enc.base64_str(made.bytes, .Standard)}\"}"
+        change(dir, "a", json("{\"options\":{\"options\":[$sent,{\"name\":\"Dusk\",\"data\":\"$JPEG\"}]}}"), "")?
+        let round = js.json.list(js.json.get(rows(dir)?[0], "rounds"))[0].clone()
+        let options = notes.Round.read(round).options
+        assert options[0].video == "notes/img/a_o0_1.mp4" && options[0].picture == "notes/img/a_o0_1.jpg" && options[1].video.is_empty()
+        assert is_clip("a_o0_1.mp4") && !is_clip("a_a0_1.mp4") && !is_clip("../a_o0_1.mp4") && std.sys.Fs.read("$dir/notes/img/a_o0_1.mp4")? == made.bytes
+
+        let box = "{\"kind\":\"box\",\"t\":0.5,\"pts\":[[0.25,0.2],[0.75,0.8]]}"
+        change(dir, "a", json("{\"pick\":{\"round\":\"${js.json.text(round, "at")}\",\"picked\":[1],\"drawn\":[{\"on\":1,\"t\":1.5,\"marks\":[$box]}]}}"), "")?
+        let .Some(kept) = notes.Note.read(rows(dir)?[0]) else { assert false; return }
+        let drawn = kept.asks[0].drawn[0].clone()
+        assert drawn.moments == [notes.Moment { t: 0.5, picture: "notes/img/a_d0_1.jpg" }, notes.Moment { t: 1.5, picture: "notes/img/a_d0_1_1.jpg" }] && drawn.picture == drawn.moments[0].picture
+        let (red, blue) = (image.decode(std.sys.Fs.read("$dir/${drawn.moments[0].picture}")?, image.Caps.default())?, image.decode(std.sys.Fs.read("$dir/${drawn.moments[1].picture}")?, image.Caps.default())?)
+        let (side, middle) = ((270 * 960 + 240) * 4u64, (270 * 960 + 480) * 4u64)
+        assert red.pixels[middle] > 200 && red.pixels[side + 1] > 60 && blue.pixels[side + 2] > 200 && blue.pixels[side + 1] < 40
+    }
+}
+
 test "notes that cannot be read now are not written over, and a broken line stays in a backup" {
     provide { std.sys.Host } {
         let home = std.r#test.TempDir.with_prefix("films-")?

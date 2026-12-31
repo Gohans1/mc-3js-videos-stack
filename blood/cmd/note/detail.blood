@@ -95,14 +95,11 @@ priv fn head(row: std.json.Value) -> str {
     }
 }
 
-const MOST: u64 = notes.MOST_OPTIONS
-
 priv fn option_lines(dir: str, row: std.json.Value) -> Vec<str> {
     let out: Vec<str> = []
-    if wanted_now(row) is .Some(count) {
-        let many = if count == "several" { "as many draft pictures as make sense" } else { "about $count draft ${pictures(count)} (a wish: fewer good ones are better than weak ones, and $MOST at a time is the most)" }
+    if wanted_now(row).is_some() {
         let made = chosen(row)
-        out.push("WANTS OPTIONS: make $many that each answer the note another way, put them in the order of your taste, best first, build that one into the film, then bun run options ${js.json.text(row, "id")} <list.json> (bun run options --help)${if made.is_empty() { "" } else { ". They chose $made" }}")
+        out.push("WANTS OPTIONS: make ${wished(row)} that each answer the note another way, put them in the order of your taste, best first, build that one into the film, then bun run options ${js.json.text(row, "id")} <list.json> (bun run options --help)${if made.is_empty() { "" } else { ". They chose $made" }}")
     }
     let rounds = js.json.list(js.json.get(row, "rounds"))
     if rounds.is_empty() { return out }
@@ -116,13 +113,18 @@ priv fn option_lines(dir: str, row: std.json.Value) -> Vec<str> {
     for i in 0..round.options.len() {
         let option: view notes.Choice = round.options[i]
         let make = js.json.text(made[i], "make")
-        out.push("  ${if round.picked.contains(i + 1) { "PICKED " } else { "" }}${i + 1} ${option.name}${if option.picture.is_empty() { "" } else { ": ${in_film(dir, option.picture)}" }}${if option.breaks { " · breaks what must always be so" } else { "" }}${if make.is_empty() { "" } else { " · made with: $make" }}${if option.did.is_empty() { "" } else { " · you built it into the film: ${option.did}" }}")
+        out.push("  ${if round.picked.contains(i + 1) { "PICKED " } else { "" }}${i + 1} ${option.name}${shown_as(dir, option)}${if option.breaks { " · breaks what must always be so" } else { "" }}${if make.is_empty() { "" } else { " · made with: $make" }}${if option.did.is_empty() { "" } else { " · you built it into the film: ${option.did}" }}")
     }
     let state = notes.state_of(row)
     if (state == .Open || state == .Fixing) && is_answered && !round.picked.contains(1) && !round.options.is_empty() && !round.options[0].did.is_empty() {
         out.push("  the film may still hold option 1, which they did not take: replace it")
     }
     out
+}
+
+priv fn shown_as(dir: str, option: notes.Choice) -> str {
+    if !option.video.is_empty() { return ": ${in_film(dir, option.video)} (${js.number(option.long)}s video, its middle: ${in_film(dir, option.picture)})" }
+    if option.picture.is_empty() { "" } else { ": ${in_film(dir, option.picture)}" }
 }
 
 priv fn in_film(dir: str, path: str) -> str { js.path.posix(js.path.join(dir, path)) }
@@ -175,9 +177,13 @@ priv fn turn_lines(dir: str, turn: notes.Turn) -> Vec<str> {
         for mark in js.json.list(js.json.get(turn.said, "drawn")) {
             let on = js.json.whole(mark, "on") ?? 0
             let picture = js.json.text(mark, "picture")
-            said.push("  they marked ${if on == 0 { "the film before" } else { "option $on" }}${if picture.is_empty() { "" } else { ": ${in_film(dir, picture)}" }}")
+            let moments = notes.Drawn.read(mark).moments
+            let second = if js.json.number(mark, "t") is .Some(t) { "${js.number(t)}s" } else { "" }
+            said.push("  they marked ${if on == 0 { "the film before" } else { "option $on" }}${if !moments.is_empty() { ", by the second of its video" } else if picture.is_empty() { "" } else { ": ${in_film(dir, picture)}" }}")
+            for one in moments { said.push("    at ${js.number(one.t)}s: ${in_film(dir, one.picture)}") }
             let pin = js.json.get(mark, "pin")
-            if !(pin is .Null) { said.push("    tap: ${percent(js.json.number(pin, "x") ?? 0.0)} across, ${percent(js.json.number(pin, "y") ?? 0.0)} down") }
+            if !second.is_empty() && pin is .Null { said.push("    their words are about $second of it") }
+            if !(pin is .Null) { said.push("    tap${if second.is_empty() { "" } else { " at $second" }}: ${percent(js.json.number(pin, "x") ?? 0.0)} across, ${percent(js.json.number(pin, "y") ?? 0.0)} down") }
             for one in js.json.list(js.json.get(mark, "marks")) { said.push("    ${drawn(one)}") }
         }
         for path in js.json.strs(js.json.get(turn.said, "refs")) { said.push("  they added a picture: ${in_film(dir, path)}") }

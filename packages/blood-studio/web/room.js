@@ -1,13 +1,14 @@
-import { canvasOf, createVideoStage, toAddress } from './video-stage.js'
+import { canvasOf, createClipStage, createVideoStage, toAddress } from './video-stage.js'
 import { createWords } from './words.js'
 
 const STAGE_SLOT = 0x50000000
 const FIELD_SLOT = 0x50000001
+const CLIP_SLOT = 0x50000002
 const PICTURES = 0x20000000
 const PICTURES_END = 0x40000000
 const PICTURE_NAME = 'Picture of the video'
 const FINGER_DRAWS_ON = 'Draw on '
-const DECIDED_ON = /^(Draw on|The film before|Option \d)/
+const DECIDED_ON = /^(Draw on|The film before|(Video o|O)ption \d)/
 const PREPARED_WITHIN_MS = 60_000
 const SENT_WITHIN_MS = 60_000
 const LONG_SIDE = 1600
@@ -29,6 +30,7 @@ async function shrink(file) {
 
 export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   const stage = createVideoStage(tell)
+  const clip = createClipStage(tell)
   const pictures = new Map()
   const files = new Map()
   let ready = new Set()
@@ -39,7 +41,8 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   let decided = []
   let shown = { surfaces: [], controls: [] }
   const words = createWords({ over, tell })
-  under.append(stage.element)
+  under.append(stage.element, clip.element)
+  clip.element.style.display = 'none'
 
   async function read(what, address, use) {
     const mine = ++reading[what]
@@ -113,6 +116,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   const perform = {
     ...stage.perform,
     ...words.perform,
+    Clip: clip.perform,
     Read({ film, videos }) {
       if (videos) read('room', roomOf(film), (text, why) => tell(text ? { Film: { film, room: JSON.parse(text) } } : { Missing: { film, why } }))
       read('notes', `${roomOf(film)}/notes`, (body, why) => tell(body ? { Notes: { film, body } } : { Missing: { film, why } }))
@@ -153,6 +157,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     const seen = new Set()
     let writing = false
     let staged = false
+    let clipped = false
     sheets = frame.controls.filter(control => control.name.startsWith(FINGER_DRAWS_ON)).map(control => control.rect)
     decided = frame.controls.filter(control => DECIDED_ON.test(control.name)).map(control => control.rect)
     for (const surface of frame.surfaces) {
@@ -163,6 +168,9 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
         staged = true
         place(stage.element, surface)
         drawn = { rect: surface.rect, covers: frame.controls.filter(control => control.overlay && control.name !== PICTURE_NAME).map(control => control.rect) }
+      } else if (slot === CLIP_SLOT) {
+        clipped = true
+        place(clip.element, surface)
       } else if (slot === FIELD_SLOT) {
         writing = true
         words.show(place, surface)
@@ -177,6 +185,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       stage.element.style.display = 'none'
       drawn = { rect: null, covers: [] }
     }
+    if (!clipped) clip.element.style.display = 'none'
     if (!writing) words.hide()
     for (const [slot, image] of pictures) {
       if (seen.has(slot)) continue

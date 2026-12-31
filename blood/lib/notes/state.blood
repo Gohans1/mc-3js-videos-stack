@@ -203,10 +203,11 @@ priv fn with_options(row: std.json.Value, sent: std.json.Value, at: str) -> std.
         let n = options.len() + 1
         let one = std.json.object()
         if js.json.text(item, "name").trim().is_empty() { fail Refused { why: "option $n needs its name" } }
-        for key in ["name", "picture", "why", "make", "did"] {
+        for key in ["name", "picture", "video", "why", "make", "did"] {
             let text = js.json.text(item, key).trim()
             if !text.is_empty() { one.push(key, .Str(text)) }
         }
+        if !js.json.text(item, "video").is_empty() && js.json.number(item, "long").is_some() { one.push("long", js.json.get(item, "long")) }
         let built = !js.json.text(item, "did").trim().is_empty()
         if n == 1 && !built { fail Refused { why: "option 1 is the one you would take: build it into the film first, then say what you changed in its did" } }
         if n > 1 && built { fail Refused { why: "option $n has a did, but only option 1 is in the film" } }

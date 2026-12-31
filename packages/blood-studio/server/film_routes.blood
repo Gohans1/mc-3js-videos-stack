@@ -181,6 +181,6 @@ priv fn video_answer(mut app: server.App, meta: http.RequestMeta, req: http.Requ
 priv fn picture_answer(mut app: server.App, meta: http.RequestMeta, req: http.Request) -> http.Outcome needs { std.sys.Fs } {
     let name = req.param(1) ?? ""
     let .Some(dir) = films.folder(app.repo, req.param(0) ?? "") else { return reply(error_response(404, "no such film")) }
-    if !films.is_picture(name) { return reply(error_response(404, "no such picture")) }
+    if !films.is_picture(name) && !films.is_clip(name) { return reply(error_response(404, "no such picture")) }
     answer_file(mut app.sending, meta, req, .Ok("$dir/notes/img/$name"), picture_cache(name))
 }

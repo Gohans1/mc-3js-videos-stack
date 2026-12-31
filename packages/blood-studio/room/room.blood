@@ -11,6 +11,8 @@ pub struct Room {
     pub missing: str = ""
     pub refreshing: bool = false
     pub tape: room.Tape = room.Tape {}
+    /// The video of the option that is looked at.
+    pub clip: room.Clip = room.Clip {}
     pub book: room.Book = room.Book {}
     pub post: room.Post = room.Post {}
     pub writer: room.Writer = room.Writer {}
@@ -480,6 +482,9 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             // On a phone the keyboard would cover the options.
             if r.look is .Options { seen } && !r.phone { if on { r.focus_on("always/${seen.id}") } else if r.focus.starts_with("always/") { r.focus = "" } }
         }
+        .PlayClip => if r.clip.playing { r.hold_clip() } else { r.play_clip() }
+        .ScrubClip { hand, t } => r.scrub_clip(hand, t)
+        .StepClip { by } => { r.hold_clip(); r.seek_clip(r.clip.t + by.to_f64() / ink.FPS) }
         .Swipe { hand, x } => r.change_options(|mut view| {
             if hand == .Down { view.held_at = .Some(x); return }
             let from = view.held_at ?? return
@@ -604,7 +609,7 @@ pub fn Room.wish_to_keep(mut r: room.Room, words: str) -> std.json.Value {
 
 priv fn Room.always_words(r: room.Room, id: str) -> str { (r.words.lookup("always/$id") ?? "").trim().clone() }
 
-priv fn Room.picks_words(r: room.Room, id: str) -> str { (r.words.lookup("picks/$id") ?? "").trim().clone() }
+pub fn Room.picks_words(r: room.Room, id: str) -> str { (r.words.lookup("picks/$id") ?? "").trim().clone() }
 
 /// What Escape and the way back lead to from what is laid over the room.
 priv fn Room.behind(r: room.Room) -> room.Look {
@@ -779,6 +784,7 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
             return changed
         }
         .Waiting { turn, waiting } => { if turn != r.tape.turn || waiting == r.tape.waiting { return false }; r.tape.waiting = waiting; return true }
+        .Clip { news } => { if !r.hear_clip(news) { return false } }
         .Failed { turn } => { if turn != r.tape.turn { return false }; r.video_failed() }
         .Captured { id, frame, crop, more } => r.captured(id, frame, crop, more)
         .Picked { pictures, unread } => {
@@ -790,6 +796,7 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
             // A slash that was closed stays closed only while it stands there.
             if r.menu_shut is .Some(from) && (from >= text.len() || text.byte(from) != '/' && text.byte(from) != '`') { r.menu_shut = .None }
             r.write_at(id, text)
+            if id.starts_with("picks/") { r.words_belong(id[6..].clone()) }
             r.menu = .None
         }
         .Caret { id, before, typed } => if !(typed && r.end_command(id, before.len())) { r.look_for_command(id, before.len()) }
@@ -835,6 +842,7 @@ pub fn Room.tick(mut r: room.Room, wall: i64, connected: bool) -> bool {
 pub fn Room.settle(mut r: room.Room) {
     if r.writer.mode != .Closed && r.focus.is_empty() { r.focus = "note" }
     if r.writer.mode == .Closed && r.focus == "note" { r.focus = "" }
+    r.follow_clip()
     r.ready_pictures()
     r.keep_drafts()
     let text = if r.focus == "note" { r.writer.words.clone() } else { r.words.lookup(r.focus) ?? "" }
@@ -861,6 +869,7 @@ priv fn Room.offer_lines(mut r: room.Room) {
 /// What the empty place for words asks for: they may stay empty once something is picked.
 pub fn Room.picks_hint(r: room.Room, id: str) -> str {
     let has_picked = if r.seen_of(id) is .Some(view) { !view.picked.is_empty() } else { false }
+    if r.stopped_at() is .Some(at) { return "What should change here, at ${js.fixed(at.1, 1)} s of ${at.0}?" }
     if r.asked(id) is .Some(round) && round.options.len() == 1 { "Not quite? Say what to change" } else if has_picked { "Anything to change? “3, but darker”" } else { SAY_WHAT }
 }
 

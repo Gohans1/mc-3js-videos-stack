@@ -145,7 +145,7 @@ priv fn next_step(dir: str, shown: Vec<Listed>) -> str needs { std.sys.Env, std.
         let row = shown[i].row.clone()
         let id = js.json.text(row, "id")
         if notes.state_of(row) == .Open { return "next: bun run note claim $id before working. bun run at $id locates the feedback." }
-        if wanted_now(row).is_some() { return "next: make the pictures (bun run at $id locates the feedback), then bun run options $id <list.json>. Option 1 is the one you would take: build it into the film first." }
+        if wanted_now(row).is_some() { return "next: make the drafts (bun run at $id locates the feedback), then bun run options $id <list.json>. Option 1 is the one you would take: build it into the film first." }
         return "next: bun run at $id locates the feedback. After the fix, ${after_the_fix(dir, row)}."
     }
     if shown.find_index({ one => notes.is_to_learn(one.row) }) is .Some(i) { return "next: keep the rule as said above, then bun run note learned ${js.json.text(shown[i].row, "id")} \"the rule, where\"" }

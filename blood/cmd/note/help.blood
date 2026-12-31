@@ -51,7 +51,7 @@ const HELP: str = """
       --t <seconds|mm:ss>                       Custom playback second for After when timing/position shifted
     The creator reopens a note whose fix they do not like: it is back in bun run notes with their words.
     A `/command` in backticks in their words is a wish of theirs, not text for the film: `/image 5` about five pictures to choose
-    from, `/quality high` how fine to render them. bun run notes ID and claim say what each asks of you.
+    from, `/video 3` about three short videos, `/quality high` how fine to render them. bun run notes ID and claim say what each asks of you.
     Read creator notes with bun run notes (one in detail: bun run notes ID; lesson matches return file names and headings by line).
     """
 

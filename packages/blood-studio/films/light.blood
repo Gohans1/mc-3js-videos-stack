@@ -30,19 +30,29 @@ priv fn within(pixels: u64) -> str { "scale=w=min(iw\\,$pixels):h=min(ih\\,$pixe
 
 /// The picture a video shows at its second `t`, as JPEG.
 pub fn still(dir: str, path: str, t: f64) -> Option<Vec<u8>> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
-    let file = video_file(dir, path) ?? return .None
-    let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-ss", "${js.rounded(std.num.max(t, 0.0), 3)}", "-i", file, "-map", "0:V:0", "-frames:v", "1"]
-    words.append_move(["-vf", within(STILL_PIXELS), "-q:v", "6", "-f", "mjpeg", "pipe:1"])
+    frame_at(video_file(dir, path) ?? return .None, t, STILL_PIXELS, 6)
+}
+
+/// The first picture of `file` from its second `t` on, as JPEG; the smaller `coarse`, the finer.
+priv fn frame_at(file: str, t: f64, pixels: u64, coarse: u64) -> Option<Vec<u8>> needs { std.sys.Clock, std.sys.Process } {
+    let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-ss", "${js.rounded(std.num.max(t, 0.0), 3)}", "-i", file.clone(), "-map", "0:V:0", "-frames:v", "1"]
+    words.append_move(["-vf", within(pixels), "-q:v", "$coarse", "-f", "mjpeg", "pipe:1"])
     let picture = ((try ffmpeg.run("ffmpeg", words, STILL_SECONDS)).ok() ?? return .None).out
     if picture.is_empty() { .None } else { .Some(picture) }
+}
+
+/// How x264 stores the picture, with one to jump to every so many seconds.
+priv fn picture_words(jump: f64) -> Vec<str> {
+    let words: Vec<str> = ["-c:v", "libx264", "-threads", "4", "-preset", "superfast", "-crf", "21", "-maxrate", "$VIDEO_RATE", "-bufsize", "${VIDEO_RATE / 2}"]
+    words.append_move(["-force_key_frames", "expr:gte(t,n_forced*${js.number(jump)})", "-pix_fmt", "yuv420p", "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"])
+    words.append_move(["-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off"])
+    words
 }
 
 priv fn encode(from: str, to: str) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
     let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "4", "-i", from.clone(), "-map", "0:V:0", "-map", "0:a:0?"]
     words.append_move(["-vf", within(MOST_PIXELS)])
-    words.append_move(["-c:v", "libx264", "-threads", "4", "-preset", "superfast", "-crf", "21", "-maxrate", "$VIDEO_RATE", "-bufsize", "${VIDEO_RATE / 2}"])
-    words.append_move(["-force_key_frames", "expr:gte(t,n_forced*1)", "-pix_fmt", "yuv420p", "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"])
-    words.append_move(["-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off"])
+    words.append_move(picture_words(1.0))
     words.append_move(["-c:a", "aac", "-aac_pns", "disable", "-b:a", "$SOUND_RATE", "-movflags", "+faststart", to.clone()])
     let _ = ffmpeg.run("ffmpeg", words, ENCODE_SECONDS)?
 }

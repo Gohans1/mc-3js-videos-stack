@@ -48,7 +48,7 @@ test "the thread shows what counts now and the rest by age" {
 
 test "commands in the words of a note say how many options and how fine, and stand in backticks" {
     let cases: Vec<(str, Option<u64>, str, str)> = [
-        ("/image", .Some(3), "`/image 3`", ""), ("other chairs /image 5, please", .Some(5), "other chairs `/image 5`, please", "other chairs, please")
+        ("/image", .Some(3), "`/image 3`", ""), ("/image 2 /video", .Some(5), "`/image 2` `/video 3`", ""), ("other chairs /image 5, please", .Some(5), "other chairs `/image 5`, please", "other chairs, please")
         ("`/image 5` warm `/quality high`", .Some(5), "`/image 5` warm `/quality high`", "warm"), ("/IMAGE 100 ghế", .Some(20), "`/image 100` ghế", "ghế")
         ("/image two chairs", .Some(3), "`/image 3` two chairs", "two chairs"), ("/image 1/2 of it", .Some(3), "`/image 3` 1/2 of it", "1/2 of it")
         ("one\n/10\ntwo", .Some(10), "one\n`/image 10`\ntwo", "one\n\ntwo"), ("/quality", .None, "`/quality draft`", "")
@@ -56,6 +56,7 @@ test "commands in the words of a note say how many options and how fine, and sta
         ("sofa/image https://a.b/image /images /3d /image/3", .None, "sofa/image https://a.b/image /images /3d /image/3", "sofa/image https://a.b/image /images /3d /image/3")
     ]
     for c in cases { assert (options_in(c.0), written(c.0), plain(c.0)) == (c.1, c.2.clone(), c.3.clone()) }
+    assert things_in("`/video 1` or `/image 2`", "draft ") == "2 draft pictures and 1 draft video" && things_in("`/quality high`", "").is_empty()
 }
 
 priv fn offered(before: str, after: str) -> str {
@@ -64,13 +65,13 @@ priv fn offered(before: str, after: str) -> str {
 }
 
 test "what is offered follows what is typed, and nothing is in words, paths and commands that are whole" {
-    assert offered("warm /", "") == "5-6 /image /quality > /image "
+    assert offered("warm /", "") == "5-6 /image /video /quality > /image "
     assert offered("/q", "") == "0-2 /quality > /quality "
     assert offered("/image ", "") == "0-7 3* 5 10 20 > `/image 3` "
     assert offered("/image 1", " x") == "0-8 1 10 > `/image 1`"
     assert offered("/quality ", "") == "0-9 draft* high final max > `/quality draft` "
     assert offered("a `/image ", "3` b") == "2-12 3* 5 10 20 > `/image 3`"
-    assert offered("/10", "") == "0-3 /image 10 > `/image 10` "
+    assert offered("/10", "") == "0-3 /image 10 /video 10 > `/image 10` "
     for whole in ["`/image 3`", "`/image 3` ", "a/", "https:/", "/image x", "/image 3 ", "/nothing", "/\n", "no"] { assert offered(whole, "").is_empty() }
 }
 
@@ -88,6 +89,15 @@ test "the picture shows open notes, at their pin where it fits" {
 test "rounds are read with what was chosen" {
     let n = note(",\"wantsOptions\":4,\"rounds\":[{\"at\":\"1\",\"options\":[{\"name\":\"Dusk\",\"picture\":\"p\"}],\"picked\":[1,7],\"answeredAt\":\"2\"}]")
     assert n.wants == .Some(4) && n.round() == .Some(Round { at: "1", options: [Choice { name: "Dusk", picture: "p" }], picked: [1], answered: "2" })
+}
+
+test "a video among the options keeps its length, and what was drawn on it the seconds it belongs to" {
+    let round = Round.read(json("{\"at\":\"1\",\"options\":[{\"name\":\"Slow\",\"picture\":\"p\",\"video\":\"v\",\"long\":2.5},{\"name\":\"Still\",\"picture\":\"q\"}]}"))
+    assert round.options == [Choice { name: "Slow", picture: "p", video: "v", long: 2.5 }, Choice { name: "Still", picture: "q" }]
+    let row = json("{\"on\":1,\"t\":1.5,\"pin\":{\"x\":0.5,\"y\":0.25},\"marks\":[{\"kind\":\"box\",\"t\":2,\"pts\":[[0,0],[1,1]]},{\"kind\":\"box\",\"t\":0.5,\"pts\":[[0,0],[1,1]]}],\"picture\":\"a\",\"moments\":[{\"t\":0.5,\"picture\":\"a\"},{\"t\":1.5,\"picture\":\"b\"}]}")
+    let drawn = Drawn.read(row)
+    assert drawn.times() == [0.5, 1.5, 2.0] && drawn.moments[1] == Moment { t: 1.5, picture: "b" }
+    assert Drawn.read(drawn.json()) == drawn
 }
 
 priv fn draft(source: Option<Source>, t: f64) -> notes.Draft {

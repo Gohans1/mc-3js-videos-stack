@@ -151,7 +151,7 @@ priv fn sync_web(mut model: app.Model, mut viewer: Viewer, base: str, surfaces: 
     needs { desktop.Glue }
 {
     for p in surfaces {
-        let page: Page = if p.slot_id == app.STAGE_SLOT { .Stage } else if p.slot_id == app.VIEWER_SLOT { .Viewer } else { continue }
+        let page: Page = if p.slot_id == app.STAGE_SLOT || p.slot_id == app.CLIP_SLOT { .Stage } else if p.slot_id == app.VIEWER_SLOT { .Viewer } else { continue }
         // The pointer on a film is Blood's, which draws there.
         let input = if model.drawer || page == .Stage { 0u32 } else { desktop.WEB_INPUT }
         let flags = if p.visible { desktop.WEB_VISIBLE | input } else { 0u32 }

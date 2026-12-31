@@ -2,10 +2,11 @@
 namespace options
 
 const HELP: str = """
-    Send the creator pictures to choose from: on a note that asks for them (bun run notes says "wants about 5 options"), or when
-    pictures ask better than words: camera angles, colours, characters, sets, light. In doubt what they mean, build your best
-    guess and send it, alone or with the other readings. Also when a note and something that must
-    always be so cannot both hold (the end tells how).
+    Send the creator pictures or short videos to choose from, mixed as you like: on a note that asks for them (bun run notes
+    says "wants about 5 options"), or when pictures ask better than words: camera angles, colours, characters, sets, light. A
+    video when it is about motion: a move, a cut, timing, an effect. In doubt what they mean, build your best guess
+    and send it, alone or with the other readings. Also when a note and something that must always be so cannot both hold
+    (the end tells how).
       bun run options ID <list.json>   ID: the id or number bun run notes lists
         --text "one short sentence"    only what the options cannot show; best left out
         --against 31,40                the Always or rules (numbers or ids) this note cannot hold together with
@@ -13,24 +14,29 @@ const HELP: str = """
     would take, 2 what they would most likely take if not 1, the last the weakest. The page shows that order and never sorts.
     The number they ask for is a wish: "about 10" means 7 good ones or 11 are fine. Never pad with weak ones. 1 to 20 fit.
     Build option 1 into the film first, as if it were the fix: the creator who likes it keeps it with one press and the note
-    is done. Its picture is a frame of the film as it is now.
+    is done. Its picture or video is the film as it is now.
     Every option is a draft, so that nobody waits: bun run render stills --at 42 (--no-bake when the light is not the
     question) writes renders/still_42s.jpg; copy it under a name of its own. Full quality is for the finished film alone.
       [ { "picture": "renders/options/noon.jpg", "name": "Noon", "why": "Faces read best", "did": "Sun up to 0.9, key light 5200 K" },
         { "picture": "renders/options/dusk.jpg", "name": "Dusk", "why": "Warmer, but the badge gets lost", "make": "KEY 3200 K, sun 0.2 in src/lights.json" } ]
       picture   .png, .jpg or .webp in the film's folder or a full path; a copy goes to notes/img, at most 1280 pixels long.
                 Leave it out only when there is nothing to see
+      video     instead of picture: a draft of only the seconds the note is about, at most 10 s; longer is refused. It is stored
+                small (960 pixels), at 30 pictures a second and without sound. Draw each way, then keep it under its own name:
+                  bun run render clip --span 40,43     writes renders/span_40-43.mp4, the text under the picture is cut off
       name      two or three words
       why       one sentence for the creator, needed with two or more: why it stands before the next one, and for the last what
                 it still has going for it
       did       option 1 only, and it needs one: what you changed in the film, as you would tell it with note done
       breaks    with --against: true for an option that gives up what must always be so
       make      optional, for you: the values, pose or file that make it real; bun run notes ID gives it back with the pick
-    Let each picture answer the note its own way, at the note's second and framing unless those are the question. Open every
+    Let each one answer the note its own way, at the note's second and framing unless those are the question. Open every
     one before you send it: the creator sees them large, beside the film before.
+    Drawings on a video say its second (0 is where the clip starts), and bring the frame of that second with the marks on it.
     The note then waits. The creator keeps option 1, or sends it back with picks, words, pictures of their own and marks drawn
-    on yours (bun run notes ID lists them all; open them); bun run notes --wait 60 ends when they did. Kept option 1: nothing is left to do. Else put what they asked for in the film in its place, then
-    bun run note done ID as for any fix; still a collision or something to decide: send again, as many rounds as it takes.
+    on yours (bun run notes ID lists them all; open them); bun run notes --wait 60 ends when they did. Kept option 1: nothing
+    is left to do. Else put what they asked for in the film in its place, then bun run note done ID as for any fix; still a
+    collision or something to decide: send again, as many rounds as it takes.
     Sending again before they choose replaces what they see.
 
     Most notes need none of this: fix them and hand them in with bun run note done. A collision is one only when no way
@@ -43,7 +49,7 @@ const HELP: str = """
 /// The long side of a stored picture: a draft that is sharp in the place a 1080p screen has for it.
 const LONGEST: u64 = 1280
 const QUALITY: u32 = 85
-const FIELDS: [str; 6] = ["picture", "name", "why", "did", "make", "breaks"]
+const FIELDS: [str; 7] = ["picture", "video", "name", "why", "did", "make", "breaks"]
 
 priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
 
@@ -53,7 +59,7 @@ priv fn read_list(text: str) -> Vec<std.json.Value> fails { args.Halt } {
     let .List { items } = doc else { fail stop("the list is an array: [ { \"picture\": …, \"name\": … }, … ]") }
     for i in 0..items.len() {
         for pair in js.json.entries(items.get(i)) {
-            if !FIELDS.any({ field => field == pair.0 }) { fail stop("option ${i + 1} has \"${pair.0}\", which means nothing here: it takes picture, name, why, did, make and breaks") }
+            if !FIELDS.any({ field => field == pair.0 }) { fail stop("option ${i + 1} has \"${pair.0}\", which means nothing here: it takes picture or video, name, why, did, make and breaks") }
         }
         if items.len() > 1 && js.json.text(items.get(i), "why").trim().is_empty() {
             fail stop("option ${i + 1} has no \"why\": the list is your ranking, best first, so say in one sentence ${if i + 1 < items.len() { "why it stands before option ${i + 2}" } else { "what still speaks for the last one" }}")
@@ -82,17 +88,28 @@ priv fn sent(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
 }
 
 /// The change that sends `list` with these words, against those notes.
-priv fn with_pictures(dir: str, list: Vec<std.json.Value>, text: str, against: Vec<str>) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+priv fn with_pictures(dir: str, list: Vec<std.json.Value>, text: str, against: Vec<str>) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, films.Trouble, std.sys.IoError } {
     let options: Vec<std.json.Value> = []
     let seen: Map<str, u64> = Map.new()
     for item in list {
-        let path = js.json.text(item, "picture").trim()
-        if path.is_empty() { options.push(js.json.without(item, ["picture"])); continue }
-        let picture = sent(js.path.resolve(dir, path))?
+        let (path, video) = (js.json.text(item, "picture").trim().clone(), js.json.text(item, "video").trim().clone())
         let n = options.len() + 1
-        if seen.lookup(picture) is .Some(other) { fail stop("options $other and $n are the same picture") }
-        seen.insert(picture.clone(), n)
-        options.push(js.json.set(js.json.without(item, ["picture"]), "data", .Str(picture)))
+        let option = js.json.without(item, ["picture", "video"])
+        if path.is_empty() && video.is_empty() { options.push(option); continue }
+        if !path.is_empty() && !video.is_empty() { fail stop("option $n takes a picture or a video, not both: a video gets its still by itself") }
+        let shown = ""
+        if video.is_empty() {
+            shown = sent(js.path.resolve(dir, path))?
+            option = js.json.set(option, "data", .Str(shown.clone()))
+        } else {
+            let made = films.clip(dir, js.path.resolve(dir, video))?
+            shown = "data:video/mp4;base64,${std.enc.base64_str(made.bytes, .Standard)}"
+            option = js.json.set(js.json.set(option, "data", .Str("data:image/jpeg;base64,${std.enc.base64_str(made.still, .Standard)}")), "clip", .Str(shown.clone()))
+            option = js.json.set(option, "long", js.json.of(made.long))
+        }
+        if seen.lookup(shown) is .Some(other) { fail stop("options $other and $n show the same") }
+        seen.insert(shown, n)
+        options.push(option)
     }
     let all = std.json.object()
     if !text.is_empty() { all.push("text", .Str(text.clone())) }

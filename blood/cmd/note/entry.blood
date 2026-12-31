@@ -15,7 +15,7 @@ priv fn on_it(row: std.json.Value, now: i64) -> Option<i64> {
     if notes.moment(js.json.text(row, "claimedAt")) is .Some(from) { .Some(std.num.max(now - from, 0)) } else { .None }
 }
 
-/// How many pictures the creator waits for, in words, when it is the AI's turn to send them.
+/// How many options the creator waits for, in words, when it is the AI's turn to send them.
 priv fn wanted_now(row: std.json.Value) -> Option<str> {
     let state = notes.state_of(row)
     if state != .Open && state != .Fixing { return .None }
@@ -25,7 +25,11 @@ priv fn wanted_now(row: std.json.Value) -> Option<str> {
 /// What the creator chose with their other commands, and what to do about it: `quality high (1080p: bun run …)`.
 priv fn chosen(row: std.json.Value) -> str { std.text.join(["${one.0.name} ${one.1.name} (${one.1.what}: ${one.1.how})" for one in notes.choices_of(row)], ", ") }
 
-priv fn pictures(n: str) -> str { if n == "1" { "picture" } else { "pictures" } }
+/// What to make for them to choose from.
+priv fn wished(row: std.json.Value) -> str {
+    let things = notes.things_of(row, "draft ")
+    if things.is_empty() { "as many draft pictures or videos as make sense" } else { "about $things (a wish: fewer good ones are better than weak ones, and ${notes.MOST_OPTIONS} at a time is the most)" }
+}
 
 priv fn scope_name(scope: str) -> str { if scope == "film" { "this film" } else { "every film" } }
 

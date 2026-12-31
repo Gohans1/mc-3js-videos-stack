@@ -23,8 +23,9 @@ pub struct Command {
 pub fn commands() -> Vec<notes.Command> {
     [
         Command { name: "image", what: "Pictures to choose from", values: [Value { name: "3", what: "pictures" }, Value { name: "5", what: "pictures" }, Value { name: "10", what: "pictures" }, Value { name: "20", what: "pictures, the most at once" }], counts: true }
+        Command { name: "video", what: "Short videos to choose from", values: [Value { name: "3", what: "videos" }, Value { name: "5", what: "videos" }, Value { name: "10", what: "videos" }, Value { name: "20", what: "videos, the most at once" }], counts: true }
         Command {
-            name: "quality", what: "How fine the options are rendered"
+            name: "quality", what: "How fine the pictures are rendered"
             values: [
                 Value { name: "draft", what: "720p, the quickest", how: "bun run render stills" }
                 Value { name: "high", what: "1080p", how: "bun run render stills --res 1080" }
@@ -141,10 +142,42 @@ pub fn options_in(text: str) -> Option<u64> {
     .Some(std.num.clamp(sum ?? return .None, FEWEST_OPTIONS, MOST_OPTIONS))
 }
 
+/// What the words ask to choose from: `3 pictures and 2 videos`, each named with `kind` before it. Empty where they ask
+/// for nothing.
+pub fn things_in(text: str, kind: str) -> str {
+    let out: Vec<str> = []
+    for c in commands() {
+        if !c.counts { continue }
+        let sum: u64 = 0
+        for f in found_in(text) { if f.name == c.name { sum += std.num.min(std.num.parse_u64(f.value) ?? MOST_OPTIONS, MOST_OPTIONS) } }
+        let all = c.values[0].what.clone()
+        let things = if sum == 1 { all[..all.len() - 1].clone() } else { all.clone() }
+        if sum > 0 { out.push("$sum $kind$things") }
+    }
+    std.text.join(out, " and ")
+}
+
+/// The words of the creator, the newest last.
+priv fn words_of(row: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = [js.json.text(row, "text")]
+    for ask in js.json.list(js.json.get(row, "asks")) { out.push(js.json.text(ask, "text")) }
+    out
+}
+
+/// What the creator waits for to choose from, as `things_in` says it; empty where they leave the number to the AI.
+pub fn things_of(row: std.json.Value, kind: str) -> str {
+    let n = wanted(row) ?? 0
+    let last = if n == 1 { "1 ${kind}picture" } else if n > 1 { "$n ${kind}pictures" } else { "" }
+    for text in words_of(row) {
+        let said = things_in(text, kind)
+        if !said.is_empty() { last = said }
+    }
+    last
+}
+
 /// What the creator said last with commands that are no number of options: the value of each.
 pub fn choices_of(row: std.json.Value) -> Vec<(notes.Command, notes.Value)> {
-    let said: Vec<str> = [js.json.text(row, "text")]
-    for ask in js.json.list(js.json.get(row, "asks")) { said.push(js.json.text(ask, "text")) }
+    let said = words_of(row)
     let out: Vec<(notes.Command, notes.Value)> = []
     for c in commands() {
         if c.counts { continue }

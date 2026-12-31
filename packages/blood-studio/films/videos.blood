@@ -264,7 +264,15 @@ priv fn rate(text: str) -> f64 {
 
 /// Size, length and rate of a video; `.None` when it has no picture.
 pub fn facts(dir: str, path: str) -> Option<protocol.Facts> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
-    let file = video_file(dir, path) ?? return .None
+    let out = measured(video_file(dir, path) ?? return .None) ?? return .None
+    let made = if stat_of(dir, path) is .Some(f) { js.json.text(evidence(dir, f), "compareLayout") } else { "" }
+    out.path = path.clone()
+    out.layout = if made == "hstack" || made == "vstack" { made } else { ink.layout_of(category_of(path), ratio(dir), out.width.to_f64(), out.height.to_f64()) }
+    .Some(out)
+}
+
+/// The same for any file, without its layout.
+priv fn measured(file: str) -> Option<protocol.Facts> needs { std.sys.Clock, std.sys.Process } {
     let asked: Vec<str> = ["-show_entries", "stream=codec_type,width,height,r_frame_rate,avg_frame_rate,duration:stream_disposition=attached_pic:stream_side_data=rotation:format=duration"]
     let told = (try ffmpeg.probe(file, asked, 15)).ok() ?? return .None
     let picture = std.json.Value.Null
@@ -281,12 +289,11 @@ pub fn facts(dir: str, path: str) -> Option<protocol.Facts> needs { std.sys.Cloc
     if !(long > 0.0) { long = std.num.parse_f64(js.json.text(js.json.get(told, "format"), "duration")) ?? 0.0 }
     let fps = rate(js.json.text(picture, "avg_frame_rate"))
     if fps == 0.0 { fps = rate(js.json.text(picture, "r_frame_rate")) }
-    let made = if stat_of(dir, path) is .Some(f) { js.json.text(evidence(dir, f), "compareLayout") } else { "" }
     .Some(protocol.Facts {
-        path: path.clone(), width, height, has_sound
+        path: file.clone(), width, height, has_sound
         duration: std.num.max(long, 0.0)
         fps: if fps == 0.0 { 30.0 } else { js.rounded(fps, 2) }
-        layout: if made == "hstack" || made == "vstack" { made } else { ink.layout_of(category_of(path), ratio(dir), width.to_f64(), height.to_f64()) }
+        layout: ""
     })
 }
 

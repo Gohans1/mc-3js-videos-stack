@@ -2,7 +2,7 @@
 namespace app
 
 /// From here on the notes stand beside the video; below, under it.
-const WIDE_W: f32 = 896.0
+const WIDE_W: f32 = room.BESIDE_W
 const NOTES_MIN_W: f32 = 300.0
 const NOTES_MAX_W: f32 = 700.0
 const SPLIT_W: f32 = 7.0

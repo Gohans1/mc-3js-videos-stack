@@ -34,7 +34,7 @@ pub fn Room.media(r: room.Room, n: notes.Note) -> room.Media {
     out
 }
 
-priv fn Room.address(r: room.Room, name: str) -> str { "api/films/${r.id}/picture/$name" }
+pub fn Room.address(r: room.Room, name: str) -> str { "api/films/${r.id}/picture/$name" }
 
 /// The address of the same picture for a small place; one not sent yet is what it is.
 pub fn small(address: str) -> str {

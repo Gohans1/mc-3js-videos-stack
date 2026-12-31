@@ -4,6 +4,8 @@ namespace app
 /// `View.surface` slots of the room: the video, and the place where the host takes words.
 pub const STAGE_SLOT: u32 = 0x5000_0000
 pub const FIELD_SLOT: u32 = 0x5000_0001
+/// The video of the option that is looked at.
+pub const CLIP_SLOT: u32 = 0x5000_0002
 
 pub struct FilmsView {
     pub list: Vec<protocol.FilmRow> = []
@@ -111,8 +113,7 @@ priv fn show_note(mut model: app.Model, id: str) {
 
 /// Everything the room needs of the window, and what it asks of the host.
 priv fn plan_film(mut model: app.Model, width: f32, height: f32) {
-    model.room.screen_w = width.to_f64()
-    model.room.screen_h = height.to_f64()
+    model.room.fit(width.to_f64(), height.to_f64())
     if model.room.is_open() {
         let frame = app.film_frame(model, width, height)
         let notes_w = frame.notes.w
@@ -144,7 +145,7 @@ priv fn renew_rows(mut model: app.Model, width: f32) {
 
 /// Whether an act changes what a card of the list shows.
 priv fn moves_cards(act: room.Act) -> bool {
-    match act { .Scrub { .. } | .Point { .. } | .DrawOn { .. } | .SeekTo { .. } | .SeekBy { .. } | .Step { .. } | .Volume { .. } | .LookAt { .. } | .ShowBefore { .. } | .Swipe { .. } => false, _ => true }
+    match act { .Scrub { .. } | .Point { .. } | .DrawOn { .. } | .SeekTo { .. } | .SeekBy { .. } | .Step { .. } | .Volume { .. } | .ScrubClip { .. } | .StepClip { .. } | .LookAt { .. } | .ShowBefore { .. } | .Swipe { .. } => false, _ => true }
 }
 
 priv fn acts_on_film(mut model: app.Model, act: room.Act) {

@@ -82,6 +82,9 @@ pub struct Choice {
     pub why: str = ""
     /// Inside the film's folder; empty when words say it all.
     pub picture: str = ""
+    /// A short silent video in its place, which `picture` is a still of, and its length in seconds.
+    pub video: str = ""
+    pub long: f64 = 0.0
     /// What the AI changed in the film for it; empty while it is not in the film.
     pub did: str = ""
     /// It cannot hold together with what `Round.against` names.
@@ -107,15 +110,26 @@ pub fn Round.shown(r: notes.Round) -> u64 { if r.picked.is_empty() { 1 } else { 
 /// Whether the film holds the first option while the creator chooses, so that keeping it leaves nothing to do.
 pub fn Round.is_built(r: notes.Round) -> bool { r.answered.is_empty() && !r.options.is_empty() && !r.options[0].did.is_empty() }
 
-/// What the creator marked on a picture of a round.
+/// A second of an option's video, and what it showed there with the marks on it.
+@derive(Eq)
+pub struct Moment {
+    pub t: f64
+    pub picture: str
+}
+
+/// What the creator marked on a picture or a video of a round. On a video the marks keep their own seconds of it.
 @derive(Eq)
 pub struct Drawn {
     /// The number of the option; 0 for the film as it was.
     pub on: u64
+    /// The second of the video that the pin and the creator's words belong to.
+    pub t: Option<f64> = .None
     pub pin: Option<ink.Point> = .None
     pub marks: Vec<ink.Mark> = []
-    /// That picture with the marks on it, inside the film's folder; empty while there is none.
+    /// That picture with the marks on it, inside the film's folder; empty while there is none. Of a video, the first of
+    /// `moments`.
     pub picture: str = ""
+    pub moments: Vec<notes.Moment> = []
 }
 
 pub fn Drawn.read(row: std.json.Value) -> notes.Drawn {
@@ -124,15 +138,26 @@ pub fn Drawn.read(row: std.json.Value) -> notes.Drawn {
     for item in members(row, "marks") { if ink.Mark.read(item) is .Some(m) && !m.pts.is_empty() { marks.push(m.clone()) } }
     Drawn {
         on: js.json.whole(row, "on") ?? 0
+        t: js.json.number(row, "t")
         pin: if js.json.number(pin, "x") is .Some(x) && js.json.number(pin, "y") is .Some(y) { .Some(ink.Point { x, y }) } else { .None }
         marks
         picture: js.json.text(row, "picture")
+        moments: [Moment { t: js.json.number(one, "t") ?? 0.0, picture: js.json.text(one, "picture") } for one in members(row, "moments")]
     }
+}
+
+/// The seconds of the video that something belongs to, rising.
+pub fn Drawn.times(d: notes.Drawn) -> Vec<f64> {
+    let all = ink.times(d.marks)
+    if d.t is .Some(t) && !all.any({ one => (one - t).abs() <= ink.SAME }) { all.push(t) }
+    all.sort()
+    all
 }
 
 pub fn Drawn.json(d: notes.Drawn) -> std.json.Value {
     let out = std.json.object()
     out.push("on", js.json.of(d.on))
+    if d.t is .Some(t) { out.push("t", js.json.of(t)) }
     if d.pin is .Some(p) {
         let at = std.json.object()
         at.push("x", js.json.of(p.x))
@@ -141,6 +166,16 @@ pub fn Drawn.json(d: notes.Drawn) -> std.json.Value {
     }
     if !d.marks.is_empty() { out.push("marks", js.json.array([m.json() for m in d.marks])) }
     if !d.picture.is_empty() { out.push("picture", .Str(d.picture.clone())) }
+    if !d.moments.is_empty() {
+        let all: Vec<std.json.Value> = []
+        for one in d.moments {
+            let moment = std.json.object()
+            moment.push("t", js.json.of(one.t))
+            moment.push("picture", .Str(one.picture.clone()))
+            all.push(moment.finish())
+        }
+        out.push("moments", js.json.array(all))
+    }
     out.finish()
 }
 
@@ -222,7 +257,7 @@ priv fn Fix.read(row: std.json.Value) -> notes.Fix {
 }
 
 pub fn Round.read(row: std.json.Value) -> notes.Round {
-    let options = [Choice { name: js.json.text(item, "name"), why: js.json.text(item, "why"), picture: js.json.text(item, "picture"), did: js.json.text(item, "did"), breaks: js.json.truthy(js.json.get(item, "breaks")) } for item in members(row, "options")]
+    let options = [Choice { name: js.json.text(item, "name"), why: js.json.text(item, "why"), picture: js.json.text(item, "picture"), video: js.json.text(item, "video"), long: js.json.number(item, "long") ?? 0.0, did: js.json.text(item, "did"), breaks: js.json.truthy(js.json.get(item, "breaks")) } for item in members(row, "options")]
     let picked: Vec<u64> = []
     for item in members(row, "picked") {
         let n = if item is .Number(x) { std.num.parse_u64(x.text) ?? 0 } else { 0 }

@@ -16,6 +16,8 @@ const BEFORE_NAME_H: f32 = 26.0
 const TOUCH: f32 = 44.0
 const PHONE_PAD: f32 = 12.0
 const PHONE_GAP: f32 = 8.0
+/// What plays a video, under its picture.
+const CLIP_BAR_H: f32 = 32.0
 /// An option without a picture: its name, and two lines on why.
 const WORDS_H: f32 = 84.0
 const WORDS_W: f32 = 640.0
@@ -43,6 +45,8 @@ pub struct OptionsKind {
     pub has_before: bool
     /// Whether any option has a picture.
     pub has_pictures: bool
+    /// Between a large picture and its name, for what plays a video.
+    pub bar: f32 = 0.0
 }
 
 /// The columns that make `n` pictures largest in `w` by `h` points, and the width of one.
@@ -100,7 +104,7 @@ pub fn options_frame(area: ui.Rect, kind: app.OptionsKind) -> app.OptionsFrame {
     let room_h = std.num.max(area.h - OPTIONS_HEAD - OPTIONS_FOOT - OPTIONS_PAD, 200.0)
     // Two tall pictures stand beside each other, two that lie one over the other.
     let both = has_before && !lies
-    let high = if lies && has_before { (room_h - CAPTION_H - BEFORE_NAME_H) / 2.0 } else { room_h - CAPTION_H }
+    let high = if lies && has_before { (room_h - CAPTION_H - kind.bar - BEFORE_NAME_H) / 2.0 } else { room_h - CAPTION_H - kind.bar }
     let w = std.f32.floor(std.num.min(high * ratio, room_w * (if both { 0.28 } else { 0.5 })))
     let h = std.f32.round(w / ratio)
     let before = if has_before { rect(x, y, w, h) } else { none }
@@ -144,6 +148,7 @@ priv struct Choosing {
     frame: app.OptionsFrame
     ratio: f32
     title: str
+    has_videos: bool
 }
 
 priv fn choosing(s: app.Model, width: f32, height: f32) -> Option<Choosing> {
@@ -168,12 +173,14 @@ priv fn choosing(s: app.Model, width: f32, height: f32) -> Option<Choosing> {
     }
     let body = rect(area.x, area.y + words.h(), area.w, area.h - words.h())
     let all = s.room.waiting()
+    let has_videos = round.options.any({ o => !o.video.is_empty() })
     .Some(Choosing {
+        has_videos
         seen: seen.clone(), round: round.clone(), before, words, area, body, ratio, title: joined([number, one_line(n.text)])
         breaks: std.text.join([s.room.name_of(id) for id in against], ", ")
         place: if all.find_index({ k => s.room.book.notes[k].id == seen.id }) is .Some(k) { k + 1 } else { 0 }
         waiting: all.len()
-        frame: app.options_frame(body, app.OptionsKind { count: round.options.len(), ratio, has_before: !before.is_empty(), has_pictures: pictures.any({ one => !one.is_empty() }) })
+        frame: app.options_frame(body, app.OptionsKind { count: round.options.len(), ratio, has_before: !before.is_empty(), has_pictures: pictures.any({ one => !one.is_empty() }), bar: if has_videos { CLIP_BAR_H } else { 0.0 } })
         pictures
     })
 }
@@ -201,7 +208,7 @@ priv fn words_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own
 pub fn is_choosing(s: app.Model) -> bool { s.room.look is .Options { .. } }
 
 /// How far an arrow key goes from the option that is looked at.
-priv fn options_keys(mut v: ui.View<app.Msg>, c: Choosing) {
+priv fn options_keys(s: app.Model, mut v: ui.View<app.Msg>, c: Choosing) {
     let (at, last) = (c.seen.at, c.pictures.len())
     let cols = if c.seen.large { 1 } else { c.frame.cols }
     v.key(.Escape, ui.Mods {}, .Dismiss)
@@ -213,6 +220,11 @@ priv fn options_keys(mut v: ui.View<app.Msg>, c: Choosing) {
     if last == 0 { return }
     v.key(.Enter, ui.Mods {}, .Film(.SendPicks { id: c.seen.id.clone() }))
     v.key(.Space, ui.Mods {}, .Film(.PickOption { option: at }))
+    if s.room.plays(at) {
+        letter_key(mut v, "k", .PlayClip)
+        letter_key(mut v, ",", .StepClip { by: -1 })
+        letter_key(mut v, ".", .StepClip { by: 1 })
+    }
     if at > 1 { v.key(.Left, ui.Mods {}, .GoOption(at - 1)) }
     if at < last { v.key(.Right, ui.Mods {}, .GoOption(at + 1)) }
     if at > cols { v.key(.Up, ui.Mods {}, .GoOption(at - cols)) }
@@ -235,7 +247,7 @@ priv fn option_tile(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, ow
         v.stack("tile", ui.Box { w: .Fixed(r.w), h: .Fixed(r.h), style: own.clear }, |mut v| {
             v.on_click(act.clone())
             v.on_key(.Enter, ui.Mods {}, .Film(.SendPicks { id: c.seen.id.clone() }))
-            v.describe(ui.SELECTABLE | if picked { ui.SELECTED } else { 0u8 }, joined(["Option $at", c.round.options[at - 1].name.clone(), if at == 1 { BEST } else { "" }, breaks_words(c, at)]))
+            v.describe(ui.SELECTABLE | if picked { ui.SELECTED } else { 0u8 }, joined(["${if c.round.options[at - 1].video.is_empty() { "Option" } else { "Video option" }} $at", c.round.options[at - 1].name.clone(), if at == 1 { BEST } else { "" }, breaks_words(c, at)]))
             if address.is_empty() {
                 option_words(s, mut v, look, own, c, at, r)
                 if looked || picked { v.stack("on it", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| { v.rect("ring", ui.Box { w: .Fill, h: .Fill, style: if picked { own.ring_picked } else { own.ring_looked } }) }) }
@@ -248,14 +260,28 @@ priv fn option_tile(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, ow
                 let number = if shows && looked && !small { "$at  Shown" } else { "$at" }
                 let w = s.fonts.width(number, app.LABEL) + 12.0
                 put_at(mut v, "number", rect(4.0, r.h - 24.0, w, 20.0), own.video_ground, |mut v| { v.col("in", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.text_box("n", number, .Fill, .Fixed(16.0), own.on_video_strong) }) })
+                let badge = if c.round.options[at - 1].video.is_empty() { 0.0 } else { video_mark(s, mut v, own, r, c.round.options[at - 1].long, small) }
                 if at == 1 && !small { best_mark(s, mut v, own, 4.0, 4.0) }
-                let breaks = s.fonts.fitted(breaks_words(c, at), r.w - w - 30.0, app.LABEL)
+                let breaks = s.fonts.fitted(breaks_words(c, at), r.w - w - 30.0 - badge, app.LABEL)
                 if !breaks.is_empty() && !small { put_at(mut v, "breaks", rect(w + 8.0, r.h - 24.0, s.fonts.width(breaks, app.LABEL) + 14.0, 20.0), own.clear, |mut v| { word_chip(s, mut v, "chip", breaks, .Conflict) }) }
                 if picked { tick(mut v, own, r.w - 28.0, 4.0) }
             })
         })
         if shows { v.on_input(|move ev| match ev.kind { .Down { button, .. } if button == .Right => .Send(.Film(.LookAt { option: at })), _ => .Pass }) }
     })
+}
+
+/// Says in the lower right corner of a still that it is one of a video, and how long that is. Answers its width.
+priv fn video_mark(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, r: ui.Rect, long: f64, small: bool) -> f32 {
+    let text = if small { "" } else { "${js.fixed(long, 1)} s" }
+    let w = if small { 18.0 } else { s.fonts.width(text, app.LABEL) + 28.0 }
+    put_at(mut v, "video", rect(r.w - w - 4.0, r.h - 24.0, w, 20.0), own.video_ground, |mut v| {
+        v.row("in", ui.Box { h: .Fill, align: .Center, gap: 2.0, pad: insets(3.0, 0.0, 0.0, 0.0) }, |mut v| {
+            sign_view(mut v, "sign", .Play, 12.0, own.on_accent)
+            if !small { v.text_box("long", text, .Fill, .Fixed(16.0), own.on_video_strong) }
+        })
+    })
+    w
 }
 
 /// `Breaks Always #31`, on an option that does.
@@ -320,6 +346,8 @@ priv fn says_before(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, r:
     })
 }
 
+priv fn bar_under(r: ui.Rect) -> ui.Rect { rect(r.x, r.y + r.h + 2.0, r.w, CLIP_BAR_H - 2.0) }
+
 /// Everything beside each other.
 priv fn options_beside(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing) {
     let f: view app.OptionsFrame = c.frame
@@ -336,8 +364,10 @@ priv fn options_beside(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette,
         let picked = c.seen.picked.contains(at)
         let label = if picked { "Picked $at" } else { "Pick $at" }
         let w = s.fonts.width("Picked 20", app.STRONG) + 26.0
-        caption(s, mut v, look, own, "caption", c, at, f.large, f.large.w - w - 12.0)
-        put_at(mut v, "pick", rect(f.large.x + f.large.w - w, f.large.y + f.large.h + 10.0, w, 32.0), own.clear, |mut v| { v.button_box("button", label, .Fill, .Fill, if picked { look.row_on } else { look.button }, .Film(.PickOption { option: at })) })
+        let bar: f32 = if c.has_videos { CLIP_BAR_H } else { 0.0 }
+        clip_bar(s, mut v, look, own, c, bar_under(f.large))
+        caption(s, mut v, look, own, "caption", c, at, rect(f.large.x, f.large.y, f.large.w, f.large.h + bar), f.large.w - w - 12.0)
+        put_at(mut v, "pick", rect(f.large.x + f.large.w - w, f.large.y + f.large.h + bar + 10.0, w, 32.0), own.clear, |mut v| { v.button_box("button", label, .Fill, .Fill, if picked { look.row_on } else { look.button }, .Film(.PickOption { option: at })) })
     }
     v.stack("tiles", ui.Box { w: .Fill, h: .Fill }, |mut v| {
         for i in 0..f.tiles.len() {
@@ -450,7 +480,7 @@ priv fn options_head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
     let size: f32 = if c.frame.wide { 32.0 } else { TOUCH }
     let back = "All $all"
     let back_w = if one { s.fonts.width(back, app.BODY) + 40.0 } else { 0.0 }
-    let hint = if !c.frame.wide { "" } else if all == 0 { "Enter sends · Esc closes" } else if c.frame.large.w == 0.0 { "Arrows look · Space picks · Enter sends · Esc closes" } else { "Click picks · Right-click shows it large · Drag on the large one draws · Ctrl+Z takes back · hold Z: Before · Enter sends · Esc closes" }
+    let hint = if !c.frame.wide { "" } else if all == 0 { "Enter sends · Esc closes" } else if c.frame.large.w == 0.0 { "Arrows look · Space picks · Enter sends · Esc closes" } else { "Click picks · Right-click shows it large · Drag on the large one draws · Ctrl+Z takes back · hold Z: Before${if s.room.plays(at) { " · K plays or stops" } else { "" }} · Enter sends · Esc closes" }
     let goes = c.place > 0 && c.waiting > 1 && !one
     let count = if c.frame.wide { "${c.place} of ${c.waiting} need you" } else { "${c.place}/${c.waiting}" }
     let count_w = s.fonts.width(count, app.BODY) + 4.0
@@ -521,7 +551,9 @@ priv fn option_alone(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
     let send_y = c.area.y + c.area.h - TOUCH - 12.0
     let acts_y = send_y - TOUCH - PHONE_GAP
     let strip_y = acts_y - strip_h - 12.0
-    let stage = rect(0.0, c.area.y + OPTIONS_HEAD, w, strip_y - 10.0 - c.area.y - OPTIONS_HEAD)
+    let bar: f32 = if c.has_videos { TOUCH } else { 0.0 }
+    let stage = rect(0.0, c.area.y + OPTIONS_HEAD, w, strip_y - 10.0 - bar - c.area.y - OPTIONS_HEAD)
+    clip_bar(s, mut v, look, own, c, rect(PHONE_PAD, stage.y + stage.h + 2.0, w - PHONE_PAD * 2.0, TOUCH))
     let swaps = c.seen.before && !c.before.is_empty()
     put_at(mut v, "stage", stage, own.clip, |mut v| {
         for k in std.num.max(at, 2) - 1..=std.num.min(at + 1, all) {
@@ -594,7 +626,7 @@ priv fn option_alone(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
 
 pub fn options_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
     let .Some(c) = choosing(s, width, height) else { return }
-    if s.room.deleting.is_none() { options_keys(mut v, c) }
+    if s.room.deleting.is_none() { options_keys(s, mut v, c) }
     v.stack("options", ui.Box { w: .Fill, h: .Fill, style: look.screen }, |mut v| {
         v.describe_dialog()
         options_head(s, mut v, look, own, c)

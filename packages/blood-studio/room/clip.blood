@@ -1,0 +1,135 @@
+/// The video of the option that is looked at. Only this one plays, silent and over and over; the others show a still.
+namespace room
+
+/// From this width on the option that is looked at stands large beside the others; below, it does once it fills the screen.
+pub const BESIDE_W: f32 = 896.0
+
+pub struct Clip {
+    /// Where the server has it; empty while the option that is looked at is no video.
+    pub address: str = ""
+    pub show: room.Show = .Nothing
+    /// Its second, and how long it is.
+    pub t: f64 = 0.0
+    pub long: f64 = 0.0
+    pub playing: bool = false
+    priv turn: u64 = 0
+    /// It played when somebody took hold of its time line, or pressed on it.
+    pub held: bool = false
+    pub scrubbing: bool = false
+}
+
+/// The middle of the picture that shows at `t`. A time between two pictures is one or the other, as each player rounds it.
+priv fn Clip.on_picture(c: room.Clip, t: f64) -> f64 {
+    let last = std.num.max(js.round(c.long * ink.FPS) - 1.0, 0.0)
+    js.rounded((std.num.clamp((t * ink.FPS + 0.001).floor(), 0.0, last) + 0.5) / ink.FPS, 3)
+}
+
+/// The option of `round` that is looked at, while it is a video with a place of its own on the screen.
+pub fn Room.clip_wanted(r: room.Room) -> Option<notes.Choice> {
+    let .Options { seen } = r.look else { return .None }
+    if r.screen_w < BESIDE_W.to_f64() && !seen.large { return .None }
+    let round = r.asked(seen.id) ?? return .None
+    if seen.at < 1 || seen.at > round.options.len() || round.options[seen.at - 1].video.is_empty() { return .None }
+    .Some(round.options[seen.at - 1].clone())
+}
+
+/// Loads the video of the option somebody turned to, and lets go of the one before.
+pub fn Room.follow_clip(mut r: room.Room) {
+    let wanted = r.clip_wanted()
+    let address = if wanted is .Some(option) { r.address(js.path.name(option.video)) } else { "" }
+    if address == r.clip.address { return }
+    let turn = r.clip.turn + 1
+    let .Some(option) = wanted else {
+        r.clip = Clip { turn }
+        r.orders.push(.Clip { roll: .Unload })
+        return
+    }
+    r.clip = Clip { address: address.clone(), show: .Loading, long: option.long, playing: true, turn }
+    r.orders.push(.Clip { roll: .Load { turn, address, at: 0.0 } })
+}
+
+/// Stops it at the picture that shows. Until it shows, that is the still of its middle.
+pub fn Room.hold_clip(mut r: room.Room) {
+    r.clip.playing = false
+    if r.clip.show == .Ready { r.orders.push(.Clip { roll: .Pause }); r.seek_clip(r.clip.t) } else { r.clip.t = r.clip.on_picture(r.clip.long / 2.0) }
+}
+
+pub fn Room.seek_clip(mut r: room.Room, t: f64) {
+    r.clip.t = r.clip.on_picture(t)
+    if r.clip.show == .Ready { r.orders.push(.Clip { roll: .Seek { to: r.clip.t } }) }
+}
+
+pub fn Room.play_clip(mut r: room.Room) {
+    r.clip.playing = true
+    if r.clip.show == .Ready { r.orders.push(.Clip { roll: .Play }) }
+}
+
+pub fn Room.scrub_clip(mut r: room.Room, hand: room.Hand, t: f64) {
+    if hand == .Down { r.clip.held = r.clip.playing; r.clip.playing = false; r.orders.push(.Clip { roll: .Pause }) }
+    r.clip.scrubbing = hand == .Down || hand == .Move
+    if r.clip.scrubbing { r.seek_clip(t); return }
+    if r.clip.held { r.play_clip() }
+    r.clip.held = false
+}
+
+/// Whether the screen has to change.
+pub fn Room.hear_clip(mut r: room.Room, news: room.ClipNews) -> bool {
+    match news {
+        .Shows { turn, duration } => {
+            if turn != r.clip.turn { return false }
+            r.clip.show = .Ready
+            if duration > 0.0 { r.clip.long = duration }
+            if r.clip.playing { r.play_clip() } else { r.seek_clip(r.clip.t) }
+        }
+        .Time { turn, t } => {
+            // Stopped, it stands where the room put it.
+            if turn != r.clip.turn || !r.clip.playing || t == r.clip.t { return false }
+            r.clip.t = t
+        }
+        .Failed { turn } => {
+            if turn != r.clip.turn { return false }
+            r.clip.show = .Broken
+            r.clip.playing = false
+        }
+    }
+    true
+}
+
+/// Whether the option `on` is the one that plays.
+pub fn Room.plays(r: room.Room, on: u64) -> bool { if r.look is .Options { seen } { seen.at == on && !r.clip.address.is_empty() } else { false } }
+
+/// The second of its video that the option `on` shows; `.None` for a picture. A still is of the middle.
+pub fn Room.second_of(r: room.Room, on: u64) -> Option<f64> {
+    let .Options { seen } = r.look else { return .None }
+    let round = r.asked(seen.id) ?? return .None
+    if on < 1 || on > round.options.len() || round.options[on - 1].video.is_empty() { return .None }
+    if r.plays(on) && (r.clip.show == .Ready || !r.clip.playing) { return .Some(r.clip.on_picture(r.clip.t)) }
+    let still = Clip { long: round.options[on - 1].long }
+    .Some(still.on_picture(still.long / 2.0))
+}
+
+/// The option and the second that words belong to while somebody writes: where they stopped its video.
+pub fn Room.stopped_at(r: room.Room) -> Option<(u64, f64)> {
+    let .Options { seen } = r.look else { return .None }
+    if !r.plays(seen.at) || r.clip.playing || r.clip.scrubbing || r.clip.show != .Ready { return .None }
+    .Some((seen.at, r.clip.t))
+}
+
+/// Words were written about the options of the note `id`.
+pub fn Room.words_belong(mut r: room.Room, id: str) {
+    let is_empty = r.picks_words(id).is_empty()
+    let stopped = r.stopped_at()
+    r.change_feedback(id, |mut f| {
+        if is_empty { f.forget_words() } else if stopped is .Some(at) {
+            let one = f.on(at.0)
+            if one.pin.is_none() { one.t = .Some(at.1); f.put(one) }
+        }
+    })
+}
+
+/// The screen is this large.
+pub fn Room.fit(mut r: room.Room, width: f64, height: f64) {
+    r.screen_w = width
+    r.screen_h = height
+    r.follow_clip()
+}

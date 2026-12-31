@@ -67,6 +67,12 @@ pub enum Act {
     Enlarge { on: bool }
     /// The film as it was, in place of the option, for as long as it is held.
     ShowBefore { on: bool }
+    /// The video of the option that is looked at goes on or stops.
+    PlayClip
+    /// A pointer drags along its time line; it goes on when it lets go.
+    ScrubClip { hand: room.Hand, t: f64 }
+    /// So many pictures on or back, and it stops.
+    StepClip { by: i64 }
     /// A finger draws the option aside, `x` points from the left: the one beside it comes.
     Swipe { hand: room.Hand, x: f64 }
     /// Chooses an option, or no longer.

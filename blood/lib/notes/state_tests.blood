@@ -147,6 +147,12 @@ test "an answer taken back waits again, and who claimed the note meanwhile hears
     assert state_of(fixed(answered, "{\"fix\":{}}", "t5")) == .Done
 }
 
+test "an option may be a video with a still of it, among pictures" {
+    let n = after(door(), "{\"options\":{\"options\":[{\"name\":\"Slow\",\"did\":\"x\",\"picture\":\"p\",\"video\":\"v\",\"long\":2.5},{\"name\":\"Dusk\",\"picture\":\"q\",\"long\":9}]}}", "t1")
+    let round = Round.read(js.json.list(js.json.get(n, "rounds"))[0])
+    assert round.options[0].video == "v" && round.options[0].long == 2.5 && round.options[1].video.is_empty() && round.options[1].long == 0.0
+}
+
 test "options need a name, and the first is in the film" {
     let one = "{\"name\":\"Dusk\",\"picture\":\"p\",\"did\":\"sun 4\"}"
     assert why(door(), "{\"options\":{\"options\":[{\"name\":\"Dusk\",\"picture\":\"p\"},$one]}}", "t").contains("build it into the film first")

@@ -10,6 +10,16 @@ pub struct Still {
     pub items: Vec<ink.Item>
 }
 
+/// The same for the video of an option, which is silent and starts again at its end. `address` is where the server has it.
+@derive(std.Json, Eq, std.Show)
+pub enum Roll {
+    Load { turn: u64, address: str, at: f64 }
+    Unload
+    Play
+    Pause
+    Seek { to: f64 }
+}
+
 /// Work only the host can do. Times are seconds of the video.
 @derive(std.Json, Eq, std.Show)
 pub enum Order {
@@ -29,6 +39,8 @@ pub enum Order {
     Seek { to: f64 }
     Rate { rate: f64 }
     Volume { volume: f64 }
+    /// The video of the option that is looked at, beside that of the film: `News.Clip`.
+    Clip { roll: room.Roll }
     /// Paint `still` and `more` at this size, and cut the part around `middle` out of the video, x and y
     /// from 0 to 1, when there is one: `Captured`.
     Capture { id: str, film: str, path: str, version: str, width: f64, height: f64, still: Still, more: Vec<Still>, middle: Vec<f64> }
@@ -55,6 +67,14 @@ pub enum Order {
 @derive(std.Json, Eq, std.Show)
 pub struct OfferLine { pub label: str, pub what: str, pub is_default: bool }
 
+/// What the host tells of the video of an option.
+@derive(std.Json)
+pub enum ClipNews {
+    Shows { turn: u64, duration: f64 }
+    Time { turn: u64, t: f64 }
+    Failed { turn: u64 }
+}
+
 /// What the host tells.
 @derive(std.Json)
 pub enum News {
@@ -75,6 +95,7 @@ pub enum News {
     Time { turn: u64, t: f64, playing: bool }
     Waiting { turn: u64, waiting: bool }
     Failed { turn: u64 }
+    Clip { news: room.ClipNews }
     /// JPEG pictures as `data:` addresses, empty where there is none.
     Captured { id: str, frame: str, crop: str, more: Vec<Taken> }
     Picked { pictures: Vec<str>, unread: Vec<str> }

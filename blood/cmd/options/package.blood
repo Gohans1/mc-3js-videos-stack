@@ -6,6 +6,7 @@ Package {
         Dep { name: "args", source: .Path { path: "../../lib/args" } },
         Dep { name: "canvas", source: .Path { path: "../../lib/canvas" } },
         Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "ffmpeg", source: .Path { path: "../../lib/ffmpeg" } },
         Dep { name: "film", source: .Path { path: "../../lib/film" } },
         Dep { name: "films", source: .Path { path: "../../../packages/blood-studio/films" }, allow_ffi: true },
         Dep { name: "image", source: .Blood },

@@ -526,6 +526,66 @@ test "an answer takes pictures and drawings along, which outlive a reload and en
     assert r.feedback.is_empty()
 }
 
+/// Two options that are videos of four seconds, and a picture.
+priv fn with_videos() -> room.News {
+    let video = "\"video\":\"notes/img/c3_o0_1.mp4\",\"long\":4"
+    .Notes { film: "cruise", body: "{\"notes\":[{\"id\":\"c3\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"slower\",\"state\":\"check\",\"done\":true,\"rounds\":[{\"at\":\"$ROUND\",\"options\":[{\"name\":\"Slow\",\"picture\":\"notes/img/c3_o0_1.jpg\",$video},{\"name\":\"Cut\",\"picture\":\"notes/img/c3_o0_2.jpg\",${video.replace("_1.", "_2.")}},{\"name\":\"Dusk\",\"picture\":\"notes/img/c3_o0_3.jpg\"}]}]}],\"numbers\":{\"c3\":1}}" }
+}
+
+priv fn rolls(mut r: room.Room) -> Vec<room.Roll> { [roll.clone() for order in taken(mut r) if order is .Clip { roll }] }
+
+test "only the option that is looked at has its video loaded, and on a phone once it fills the screen" {
+    for (width, large) in [(1920.0f64, false), (412.0, true)] {
+        let r = ready()
+        r.fit(width, 900.0)
+        let _ = r.hear(with_videos())
+        let _ = taken(mut r)
+        r.act(.OpenOptions { id: "c3" })
+        if large {
+            assert rolls(mut r).is_empty()
+            r.act(.LookClose { option: 1 })
+        }
+        assert rolls(mut r) == [Roll.Load { turn: 1, address: "api/films/cruise/picture/c3_o0_1.mp4", at: 0.0 }]
+        let _ = r.hear(.Clip { news: .Shows { turn: 1, duration: 4.0 } })
+        assert rolls(mut r) == [Roll.Play]
+        r.act(.LookAt { option: 2 })
+        // What the one before still tells means nothing now.
+        assert rolls(mut r).len() == 1 && !r.hear(.Clip { news: .Time { turn: 1, t: 2.0 } })
+        r.act(.LookAt { option: 3 })
+        assert rolls(mut r) == [Roll.Unload] && !r.plays(3)
+    }
+}
+
+test "marks, a tap and words on a video belong to the second it stands at, and stay on this device until they are sent" {
+    let r = ready()
+    r.fit(1920.0, 1080.0)
+    let _ = r.hear(with_videos())
+    r.act(.OpenOptions { id: "c3" })
+    let _ = r.hear(.Clip { news: .Shows { turn: r.clip.turn, duration: 4.0 } })
+    let _ = r.hear(.Clip { news: .Time { turn: r.clip.turn, t: 1.0 } })
+    draw(mut r, 1, 10.0, 90.0)
+    // The middle of the picture that showed.
+    assert !r.clip.playing && r.feedback_on("c3").on(1).marks[0].t == 1.017
+    for (hand, t) in [(Hand.Down, 2.0f64), (.Move, 3.0), (.Up, 3.0)] { r.act(.ScrubClip { hand, t }) }
+    assert !r.clip.playing
+    let _ = r.tick(1001000, false)
+    let _ = r.hear(.Wrote { id: "picks/c3", text: "stop here" })
+    let one = r.feedback_on("c3").on(1)
+    assert one.t == .Some(3.017) && one.times() == [1.017, 3.017]
+    assert r.drafts.lookup("film/cruise/feedback") is .Some(kept) && kept.contains("3.017")
+
+    let _ = r.hear(.Wrote { id: "picks/c3", text: "" })
+    assert r.feedback_on("c3").on(1).times() == [1.017]
+    r.act(.DrawOptions { on: true, tool: .None })
+    draw(mut r, 1, 50.0, 50.0)
+    r.act(.PickOption { option: 1 })
+    r.act(.SendPicks { id: "c3" })
+    let sent = r.book.notes[0].asks[0].drawn[0].clone()
+    assert sent.pin.is_some() && sent.t == .Some(3.017) && sent.marks[0].t == 1.017
+    // The server is away: all of it waits on this device.
+    assert taken(mut r).any { order => order is .Keep { id, draft } && id.starts_with("post/") && draft.contains("3.017") }
+}
+
 test "a link to options opens them once the notes are there, and newer options take their place" {
     let r = Room {}
     let _ = r.tick(1000000, true)

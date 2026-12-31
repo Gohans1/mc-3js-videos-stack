@@ -69,6 +69,22 @@ export const toAddress = (canvas, quality) => canvas.toDataURL(JPEG, quality)
 
 export const canvasOf = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
 
+export function createClipStage(tell) {
+  const stage = createVideoStage(news => {
+    const [[kind, { turn, t, duration }]] = Object.entries(news)
+    if (kind === 'Shows') tell({ Clip: { news: { Shows: { turn, duration } } } })
+    if (kind === 'Time') tell({ Clip: { news: { Time: { turn, t } } } })
+    if (kind === 'Failed') tell({ Clip: { news: { Failed: { turn } } } })
+  })
+  return {
+    element: stage.element,
+    perform({ roll }) {
+      if (typeof roll === 'string') return stage.perform[roll]()
+      for (const [kind, value] of Object.entries(roll)) stage.perform[kind](kind === 'Load' ? { ...value, volume: 0, rate: 1 } : value)
+    },
+  }
+}
+
 export function createVideoStage(tell) {
   const video = createVideo()
   let turn = 0
@@ -139,7 +155,7 @@ export function createVideoStage(tell) {
     const live = shown && loaded?.path === path && loaded.version === version ? video : null
     let own = null
     const at = async moment => {
-      if (live && !live.seeking && Math.abs(live.currentTime - moment) <= NEAR_S) return live
+      if (live && live.readyState >= 2 && !live.seeking && Math.abs(live.currentTime - moment) <= NEAR_S) return live
       if (own === false) return null
       if (!own) {
         own = createVideo()
@@ -182,9 +198,10 @@ export function createVideoStage(tell) {
         shown = false
         wanted = order.at
         volume(order.volume)
-        standIn(order)
+        video.loop = !!order.address
+        if (!order.address) standIn(order)
         video.preload = order.light ? 'metadata' : 'auto'
-        video.src = videoOf(order.film, order.path, order.version, order.light)
+        video.src = order.address ?? videoOf(order.film, order.path, order.version, order.light)
         video.defaultPlaybackRate = video.playbackRate = order.rate
       },
       Unload() {

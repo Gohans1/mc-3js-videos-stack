@@ -96,7 +96,7 @@ pub fn Rooms.perform(mut r: desktop.Rooms, order: room.Order, mut shots: desktop
                 std.sys.Fs.write_atomic(r.settings_file(), std.bytes.of_str(std.json.encode(settings)))?
             } catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("the settings of the rooms are not kept in ${r.dir}: $kind") }
         }
-        .Load { .. } | .Unload | .Play | .Pause | .Seek { .. } | .Rate { .. } | .Volume { .. } | .Capture { .. } => r.orders.push(std.json.encode(order))
+        .Load { .. } | .Unload | .Play | .Pause | .Seek { .. } | .Rate { .. } | .Volume { .. } | .Clip { .. } | .Capture { .. } => r.orders.push(std.json.encode(order))
     }
     .None
 }

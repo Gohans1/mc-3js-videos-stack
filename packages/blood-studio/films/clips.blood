@@ -1,0 +1,49 @@
+/// A video as an option of a note: a draft of a few seconds, small, silent and quick to jump in.
+namespace films
+
+/// The creator compares up to twenty of them, on a phone too.
+pub const LONGEST_CLIP: f64 = 10.0
+const MOST_CLIP_BYTES: u64 = 4_000_000
+/// Every stored clip has it, so that a second names one picture.
+const CLIP_FPS: f64 = 30.0
+
+pub struct Clip {
+    pub bytes: Vec<u8>
+    /// JPEG of its middle, where the options differ more than at their start.
+    pub still: Vec<u8>
+    pub long: f64
+}
+
+/// The filter that takes away the line of text a draft of the film has under its picture.
+priv fn without_strip(facts: protocol.Facts, ratio: str) -> str {
+    let (w, h) = ink.sides_of(ratio)
+    let high = facts.width.to_f64() * h / w
+    let more = facts.height.to_f64() / high
+    if more > 1.01 && more < 1.12 { "crop=iw:${(high / 2.0).floor().to_u64() * 2}:0:0," } else { "" }
+}
+
+/// The video `path` as an option of a note in the film `dir`.
+pub fn clip(dir: str, path: str) -> films.Clip needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { films.Trouble, std.sys.IoError } {
+    let facts = measured(path) ?? fail Trouble.Refused { why: "$path: ffmpeg finds no video in it" }
+    if facts.duration <= 0.0 { fail Trouble.Refused { why: "$path does not say how long it is" } }
+    if facts.duration > LONGEST_CLIP + 0.05 {
+        fail Trouble.Refused { why: "$path lasts ${js.fixed(facts.duration, 1)} s and an option at most ${js.number(LONGEST_CLIP)} s: draw only the seconds the note is about (bun run render clip --span 40,44)" }
+    }
+    let folder = folder_of(dir)
+    std.sys.Fs.make_dir_all(folder)?
+    let small = "$folder/option.${std.sys.Process.pid()}.tmp.mp4"
+    defer files.remove_quiet(small)
+    let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "4", "-i", path.clone(), "-map", "0:V:0", "-an", "-vf", "${without_strip(facts, ratio(dir))}${within(MOST_PIXELS)},fps=${js.number(CLIP_FPS)}"]
+    words.append_move(picture_words(0.5))
+    words.append_move(["-movflags", "+faststart", small.clone()])
+    let _ = ffmpeg.run("ffmpeg", words, ENCODE_SECONDS) catch { f => fail Trouble.Refused { why: "$path: ${f.last_line("ffmpeg cannot read it")}" } }
+    let long = (measured(small) ?? facts).duration
+    let still = clip_frame(small, long / 2.0) ?? fail Trouble.Refused { why: "$path has no picture in its middle" }
+    films.Clip { bytes: std.sys.Fs.read(small)?, still, long: js.rounded(long, 3) }
+}
+
+/// The picture a stored clip shows at its second `t`, as a player shows it: the last one that began by then.
+priv fn clip_frame(file: str, t: f64) -> Option<Vec<u8>> needs { std.sys.Clock, std.sys.Process } { frame_at(file, t - 0.9 / CLIP_FPS, MOST_PIXELS, 3) }
+
+/// Whether `name` is one the video of an option has: `<id>_o0_3.mp4`.
+pub fn is_clip(name: str) -> bool { name.ends_with(".mp4") && name.contains("_o") && is_picture("${name[..name.len() - 4]}.jpg") }

@@ -9,12 +9,21 @@
 </style>
 <script type="module">
   // The video of a film in the native window: orders of `room/order.blood` come in, news goes out.
-  import { createVideoStage } from './video-stage.js'
-  const stage = createVideoStage(news => chrome.webview.postMessage(JSON.stringify(news)))
-  document.body.append(stage.element)
+  import { createClipStage, createVideoStage } from './video-stage.js'
+  const tell = news => chrome.webview.postMessage(JSON.stringify(news))
+  const stage = createVideoStage(tell)
+  const clip = createClipStage(tell)
+  clip.element.style.display = 'none'
+  document.body.append(stage.element, clip.element)
   chrome.webview.addEventListener('message', ({ data }) => {
     const order = JSON.parse(data)
     if (typeof order === 'string') return stage.perform[order]()
+    if (order.Clip) {
+      const shows = order.Clip.roll !== 'Unload'
+      clip.element.style.display = shows ? 'block' : 'none'
+      stage.element.style.display = shows ? 'none' : 'block'
+      return clip.perform(order.Clip)
+    }
     for (const [kind, value] of Object.entries(order)) stage.perform[kind](value)
   })
   chrome.webview.postMessage('"ready"')

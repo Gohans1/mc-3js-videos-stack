@@ -5,11 +5,14 @@ namespace app
 priv fn marks_of(s: app.Model, c: Choosing, on: u64, w: f32, h: f32) -> Vec<ink.Item> {
     let r: view room.Room = s.room
     let drawn = r.feedback_on(c.seen.id).on(on)
-    // All of it belongs to one picture, whatever the time.
-    let sheet = ink.Sheet.new(w.to_f64(), h.to_f64(), 0.0, r.colors)
-    for m in drawn.marks { sheet.mark(ink.Mark { t: 0.0, ..m.clone() }, r.colors.draft, 1.0, { _ => 0.0 }) }
-    if drawn.pin is .Some(at) { sheet.pin(at, r.colors.draft) }
-    if r.draws_on == on && r.pen.live is .Some(m) { sheet.mark(ink.Mark { t: 0.0, ..m.clone() }, r.colors.draft, 1.0, { _ => 0.0 }) }
+    let all: Vec<ink.Mark> = [m.clone() for m in drawn.marks]
+    if r.draws_on == on && r.pen.live is .Some(m) { all.push(m.clone()) }
+    let second = r.second_of(on)
+    let sheet = ink.Sheet.new(w.to_f64(), h.to_f64(), second ?? 0.0, r.colors)
+    let size = sheet.letters().to_f32()
+    // On a picture all of it belongs together, whatever the time; on a video each mark to its second.
+    for m in all { sheet.mark(if second.is_some() { m } else { ink.Mark { t: 0.0, ..m.clone() } }, r.colors.draft, 1.0, { text => s.room.width_of(text, size.to_f64()) }) }
+    if drawn.pin is .Some(at) && (second.is_none() || drawn.t is .Some(t) && (t - (second ?? t)).abs() <= ink.SAME) { sheet.pin(at, r.colors.draft) }
     sheet.items.clone()
 }
 
@@ -51,7 +54,7 @@ priv fn drew(on: u64, hand: room.Hand, ev: ui.InputEvent, place: ui.Rect, down: 
 priv fn drawn_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, key: str, on: u64, address: str, r: ui.Rect, draws: bool) {
     put_at(mut v, key, r, own.clear, |mut v| {
         v.describe(0u8, if on == 0 { "The film before" } else { "Option $on" })
-        note_picture(s, mut v, look, address)
+        shown_picture(s, mut v, look, own, c, on, address)
         if address.is_empty() {
             v.col("no picture", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| { v.text_box("text", "No picture", .Fill, .Fixed(18.0), own.center) })
             return
@@ -62,6 +65,57 @@ priv fn drawn_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, 
 
 /// Whether a pen has to be taken up first: a finger on a large picture draws the next one in.
 priv fn has_pens(c: Choosing) -> bool { !c.frame.wide }
+
+/// The video of the option `on` where it is the one that plays, else the picture at `address`.
+priv fn shown_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, on: u64, address: str) {
+    if on == 0 || !s.room.plays(on) || s.room.clip.show != .Ready || c.seen.before { note_picture(s, mut v, look, address); return }
+    if s.live.contains(app.STAGE_SLOT) { v.rect("hole", ui.Box { w: .Fill, h: .Fill, style: own.hole }) }
+    v.surface_styled("clip", app.CLIP_SLOT, .Fill, .Fill, own.clear)
+}
+
+/// `1.2 / 4.0 s`
+priv fn clip_time(s: app.Model) -> str { "${js.fixed(s.room.clip.t, 1)} / ${js.fixed(s.room.clip.long, 1)} s" }
+
+/// What plays the video of the option that is looked at, and where it stands, with a stroke where something belongs to.
+priv fn clip_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, r: ui.Rect) {
+    if !s.room.plays(c.seen.at) { return }
+    let clip: view room.Clip = s.room.clip
+    if clip.show == .Broken { put_at(mut v, "clip bar", r, own.clear, |mut v| { v.col("in", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.text_box("broken", "This video does not play. Its still shows instead.", .Fill, .Fixed(18.0), look.soft) }) }); return }
+    let time_w = s.fonts.width("10.0 / 10.0 s", app.SMALL) + 6.0
+    let w = r.w - r.h - time_w - 16.0
+    let part = if clip.long > 0.0 { std.num.clamp(clip.t / clip.long, 0.0, 1.0).to_f32() } else { 0.0f32 }
+    let marks = [std.num.clamp(t / std.num.max(clip.long, 0.1), 0.0, 1.0).to_f32() * w for t in s.room.feedback_on(c.seen.id).on(c.seen.at).times()]
+    put_at(mut v, "clip bar", r, own.clear, |mut v| {
+        v.row("line", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
+            sign_button(mut v, "play", if clip.playing { .Pause } else { .Play }, if clip.playing { "Stop the video" } else { "Play the video" }, r.h, look.quiet, own.ink, .Film(.PlayClip))
+            v.stack("time line", ui.Box { w: .Fixed(w), h: .Fill }, |mut v| {
+                v.col("track place", ui.Box { h: .Fill, justify: .Center }, |mut v| {
+                    v.row("track", ui.Box { h: .Fixed(4.0) }, |mut v| {
+                        v.rect("on", ui.Box { w: .Fixed(w * part), h: .Fill, style: look.track_on })
+                        v.rect("off", ui.Box { w: .Fill, h: .Fill, style: look.track })
+                    })
+                })
+                v.canvas_static("knob", ui.Size { w, h: r.h }, |mut c| {
+                    for x in marks { c.line(ui.canvas.Pt.new(x, r.h / 2.0 - 11.0), ui.canvas.Pt.new(x, r.h / 2.0 + 11.0), ui.canvas.StrokeStyle { width: 3.0, ink: css_color(s.room.colors.draft, 1.0), caps: 1u32 }) }
+                    dot(mut c, std.num.clamp(w * part, 6.0, w - 6.0), r.h / 2.0, 6.5, own.ink)
+                })
+            })
+            v.on_input(|move ev| {
+                let t = std.num.clamp(ev.x / std.num.max(ev.rect.w, 1.0), 0.0, 1.0).to_f64() * clip.long
+                match ev.kind {
+                    .Down { button, .. } if button == .Left => .Send(.Film(.ScrubClip { hand: .Down, t }))
+                    .Move if clip.scrubbing => .Send(.Film(.ScrubClip { hand: .Move, t }))
+                    .Up { .. } => .Send(.Film(.ScrubClip { hand: .Up, t }))
+                    .Cancel => .Send(.Film(.ScrubClip { hand: .Cancel, t }))
+                    _ => .Pass
+                }
+            })
+            // `web/room.js` knows by this name that a finger drags here and does not scroll.
+            v.describe(0u8, "Draw on the time of the video")
+            v.text_box("time", clip_time(s), .Fixed(time_w), .Fixed(16.0), look.small)
+        })
+    })
+}
 
 /// Without a tool a tap points, and a drag becomes the arrow, box or line it looks like.
 priv fn pens() -> Vec<(Option<ink.Kind>, app.Sign, str)> { [(.None, .Pen, "Tap to point, drag to draw"), (.Some(ink.Kind.Arrow), .Arrow, "Draw an arrow"), (.Some(ink.Kind.Box), .Box, "Draw a box")] }
