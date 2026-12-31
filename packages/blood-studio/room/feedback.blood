@@ -56,7 +56,7 @@ pub fn Room.feedback_on(r: room.Room, id: str) -> room.Feedback {
 
 /// The note that is decided now, while something can be added to its answer.
 pub fn Room.deciding(r: room.Room) -> Option<str> {
-    if r.look is .Options { seen } && r.can_write { .Some(seen.id.clone()) } else { .None }
+    if r.look is .Options { seen } { .Some(seen.id.clone()) } else { .None }
 }
 
 pub fn Room.change_feedback(mut r: room.Room, id: str, change: |mut room.Feedback|) {
@@ -81,7 +81,7 @@ pub fn Room.add_pictures(mut r: room.Room, pictures: Vec<str>) {
 pub fn Room.draw_on(mut r: room.Room, on: u64, hand: room.Hand, touch: ink.Touch, width: f64, height: f64) {
     let .Options { seen } = r.look else { return }
     let id = seen.id.clone()
-    if !r.can_write || r.pen.holds() && r.draws_on != on { let _ = r.pen.cancel(); return }
+    if r.pen.holds() && r.draws_on != on { let _ = r.pen.cancel(); return }
     r.draws_on = on
     let t = if r.book.find(id) is .Some(i) { r.book.notes[i].t } else { 0.0 }
     let paper = ink.Paper { width, height, t, sides: ink.Sides { category: "render", layout: "single" }, tool: seen.tool }

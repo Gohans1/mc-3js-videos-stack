@@ -50,8 +50,8 @@ test "a dead server locks writing, says since when, and keeps every word" {
     d.write("a", "", "an hour of")
     let _ = d.send("a")
     d.lost("a")
-    let _ = d.line.missed(101_000)
-    let _ = d.line.missed(101_010)
+    let _ = d.line.missed(121_000)
+    let _ = d.line.missed(121_010)
     assert !d.can_write() && !d.can_edit("a")
     let .Some(notice) = d.notice() else { assert false; return }
     assert notice.title.starts_with("Not connected") && notice.detail.starts_with("What you wrote is kept. Since 00:01")
@@ -168,8 +168,10 @@ test "a check after waking up closes writing when the answer is late, and holds 
     let _ = d.line.wake(600_000)
     d.write("a", "", "early")
     assert d.can_edit("a") && d.send("a").is_none()
-    let _ = d.line.tick(601_000)
+    let _ = d.line.tick(603_000)
+    assert d.can_edit("a")
+    let _ = d.line.tick(605_000)
     assert !d.can_edit("a") && d.notice().is_some()
-    d.line.heard(601_500, Beat { ok: true })
+    d.line.heard(605_500, Beat { ok: true })
     assert d.can_edit("a") && d.send("a").is_some()
 }

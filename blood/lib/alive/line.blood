@@ -4,9 +4,10 @@ namespace alive
 /// How often a host calls `tick`.
 pub const TICK_MS: i64 = 1000
 /// A beat that took longer is given up.
-pub const ANSWER_WITHIN_MS: i64 = 2000
-/// Without a good beat for this long the server counts as gone.
-const LOST_AFTER_MS: i64 = 2500
+pub const ANSWER_WITHIN_MS: i64 = 5000
+/// Without a good beat for this long the server counts as gone. A computer that renders answers
+/// seconds late, and a server that is started again is back before.
+const LOST_AFTER_MS: i64 = 12_000
 /// Ticks further apart than this mean that the page slept.
 const SLEPT_MS: i64 = 3000
 
@@ -86,6 +87,7 @@ pub fn Line.missed(mut l: alive.Line, now: i64) -> bool {
         return true
     }
     l.asked = .None
+    if l.heard != 0 && now - std.num.max(l.heard, l.since) < LOST_AFTER_MS { return false }
     l.enter(.Lost, if l.heard == 0 { now } else { l.heard })
     false
 }
@@ -112,19 +114,19 @@ pub fn lasting(ms: i64) -> str {
     if minutes % 60 == 0 { "${minutes / 60} h" } else { "${minutes / 60} h ${minutes % 60} min" }
 }
 
-test "an open server that stops answering is lost within three seconds, and since when is told" {
+test "an open server that stops answering is lost after a while, and since when is told" {
     let l = Line {}
     assert l.tick(100_000) && l.state == .Checking
     l.heard(100_010, Beat { ok: true })
     assert l.state == .Open
     // Frozen: the connection stays open and nothing comes back.
     assert l.tick(101_000)
-    assert !l.tick(102_000) && l.state == .Open
-    let _ = l.tick(103_000)
+    for second in 102..112 { assert l.tick(second.to_i64() * 1000) == (second % 5 == 1) && l.state == .Open }
+    let _ = l.tick(113_000)
     assert l.state == .Lost && l.since == 100_010
 }
 
-test "a server that is gone is lost at the second miss, and one lost packet is not" {
+test "a server that is started again within seconds was never lost, and one that stays away is" {
     let l = Line {}
     let _ = l.tick(100_000)
     l.heard(100_010, Beat { ok: true })
@@ -133,10 +135,18 @@ test "a server that is gone is lost at the second miss, and one lost packet is n
     l.heard(101_010, Beat { ok: true })
     assert l.tick(102_000)
     assert l.missed(102_005) && !l.missed(102_010)
-    assert l.state == .Lost
-    assert l.tick(103_000)
-    l.heard(103_010, Beat { ok: true })
+    assert l.tick(103_000) && !l.missed(103_010) && l.state == .Open
+    l.heard(104_010, Beat { ok: true })
+    assert l.missed(116_020) && !l.missed(116_030)
+    assert l.state == .Lost && l.since == 104_010
+    l.heard(117_010, Beat { ok: true })
     assert l.state == .Open
+}
+
+test "a page that never heard the server says so at the second miss" {
+    let l = Line {}
+    let _ = l.tick(100_000)
+    assert l.missed(100_010) && !l.missed(100_020) && l.state == .Lost
 }
 
 test "a page that slept checks before anything is written" {
@@ -148,8 +158,7 @@ test "a page that slept checks before anything is written" {
     l.heard(900_020, Beat { ok: true })
     assert l.wake(950_000) && l.state == .Checking
     assert !l.tick(951_000)
-    let _ = l.tick(952_000)
-    let _ = l.tick(953_000)
+    for second in 952..963 { let _ = l.tick(second.to_i64() * 1000) }
     assert l.state == .Lost && l.since == 900_020
 }
 

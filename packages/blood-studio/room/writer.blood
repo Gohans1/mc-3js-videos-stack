@@ -131,7 +131,7 @@ pub fn Writer.read(kept: str) -> Option<room.Writer> {
 
 /// Opens a new note, or moves the one that is open to this place and moment.
 pub fn Room.begin(mut r: room.Room, pin: Option<notes.Pin>, focus: bool) {
-    if r.tape.path.is_empty() || !r.can_write { return }
+    if r.tape.path.is_empty() { return }
     if r.writer.mode == .Saving || r.writer.mode == .Edit { return }
     let was_playing = r.tape.playing
     r.pause()
@@ -144,7 +144,7 @@ pub fn Room.begin(mut r: room.Room, pin: Option<notes.Pin>, focus: bool) {
 
 /// Opens the words of a note that is there.
 pub fn Room.edit(mut r: room.Room, id: str) {
-    if r.writer.mode == .Saving || !r.can_write { return }
+    if r.writer.mode == .Saving { return }
     let i = r.book.find(id) ?? return
     let was_playing = r.tape.playing
     r.pause()
@@ -222,7 +222,7 @@ pub fn Writer.undo(mut w: room.Writer) -> bool {
 
 /// The pointer is on the picture, which is `width` by `height` pixels of the window.
 pub fn Room.point(mut r: room.Room, kind: room.Hand, touch: ink.Touch, width: f64, height: f64) {
-    if r.tape.path.is_empty() || r.tape.show == .Broken || r.writer.mode == .Saving || r.writer.mode == .Edit || !r.can_write {
+    if r.tape.path.is_empty() || r.tape.show == .Broken || r.writer.mode == .Saving || r.writer.mode == .Edit {
         let _ = r.pen.cancel()
         return
     }
@@ -256,7 +256,6 @@ priv fn Room.still(r: room.Room, t: f64, width: f64, height: f64, pin: Option<no
 
 /// Saves what is open: a new note once its pictures are taken.
 pub fn Room.save(mut r: room.Room) {
-    if !r.can_write { return }
     match r.writer.mode {
         .Closed | .Saving => {}
         .Edit => r.save_edit()

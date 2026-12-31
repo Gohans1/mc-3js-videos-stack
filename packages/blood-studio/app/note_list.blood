@@ -46,7 +46,7 @@ priv fn style_of(look: app.Palette, own: app.RoomLook, words: app.Words) -> ui.S
 /// A place for words: the host's own field while it has the keyboard there, else what is written in it.
 pub fn words_field(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, place: str, hint: str, text: str, w: f32, h: f32, act: room.Act) {
     let covered = s.room.look is .Pictures { .. }
-    v.stack("field", ui.Box { w: .Fixed(w), h: .Fixed(h), style: if s.room.can_write { look.box } else { look.locked } }, |mut v| {
+    v.stack("field", ui.Box { w: .Fixed(w), h: .Fixed(h), style: look.box }, |mut v| {
         if s.room.focus == place && !covered {
             if s.native {
                 v.col("cut", ui.Box { w: .Fill, h: .Fill, pad: insets(10.0, 8.0, 10.0, 4.0) }, |mut v| { v.rect("hole", ui.Box { w: .Fill, h: .Fill, style: own.hole }) })

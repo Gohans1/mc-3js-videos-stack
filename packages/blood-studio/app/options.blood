@@ -235,7 +235,7 @@ pub fn option_id(s: app.Model) -> ui.Id {
 priv fn option_tile(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing, at: u64, r: ui.Rect, address: str, act: app.Msg, follows: bool) {
     let (picked, looked) = (c.seen.picked.contains(at), c.seen.at == at)
     let small = r.w < 70.0
-    let draws = c.frame.in_row && c.seen.draws && s.room.can_write
+    let draws = c.frame.in_row && c.seen.draws
     v.col_ix(at, ui.Box { w: .Fill, h: .Fill, pad: insets(r.x, r.y, 0.0, 0.0) }, |mut v| {
         v.stack("tile", ui.Box { w: .Fixed(r.w), h: .Fixed(r.h), style: own.clear }, |mut v| {
             if !draws { v.on_click(act.clone()) }
@@ -413,10 +413,10 @@ priv fn foot_buttons_w(s: app.Model, c: Choosing) -> f32 {
 
 /// `room` points for both; the first takes what the second leaves on a phone.
 priv fn foot_buttons(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, c: Choosing, room: f32, h: f32) {
-    let (id, count, can) = (c.seen.id.clone(), c.round.options.len(), s.room.can_write)
+    let (id, count) = (c.seen.id.clone(), c.round.options.len())
     if count == 0 {
         let has_words = !(s.room.words.lookup("answer/$id") ?? "").trim().is_empty()
-        maybe_button(mut v, look, "send", SEND, if c.frame.wide { s.fonts.width(SEND, app.STRONG) + 32.0 } else { room }, h, can && has_words, .Film(.SendAnswer { id }))
+        maybe_button(mut v, look, "send", SEND, if c.frame.wide { s.fonts.width(SEND, app.STRONG) + 32.0 } else { room }, h, has_words, .Film(.SendAnswer { id }))
         return
     }
     let answer = s.room.answer(c.seen)
@@ -424,8 +424,8 @@ priv fn foot_buttons(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, c
     let (keep, send) = foot_labels(s, c)
     let (keep_w, send_w) = (s.fonts.width(keep, app.STRONG) + 32.0, s.fonts.width(send, app.STRONG) + 32.0)
     let kept: f32 = if keep.is_empty() { 0.0 } else { keep_w + PHONE_GAP }
-    if kept > 0.0 { maybe_button(mut v, look, "keep", keep, keep_w, h, can && ends, .Film(.SendPicks { id: id.clone() })) }
-    maybe_button(mut v, look, "send", send, if c.frame.wide { send_w } else { std.num.max(room - kept, 60.0) }, h, can && answer.is_some() && !ends, .Film(.SendPicks { id: id.clone() }))
+    if kept > 0.0 { maybe_button(mut v, look, "keep", keep, keep_w, h, ends, .Film(.SendPicks { id: id.clone() })) }
+    maybe_button(mut v, look, "send", send, if c.frame.wide { send_w } else { std.num.max(room - kept, 60.0) }, h, answer.is_some() && !ends, .Film(.SendPicks { id: id.clone() }))
 }
 
 /// Words for the AI, and what sends them.
@@ -547,11 +547,9 @@ priv fn option_alone(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
             _ => .Pass
         })
         if swaps { says_before(s, mut v, own, rect(0.0, 0.0, w, stage.h)); return }
-        if s.room.can_write {
-            v.stack("pen place", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
-                put_at(mut v, "draw", rect(w - TOUCH - PHONE_PAD, PHONE_GAP, TOUCH, TOUCH), own.clear, |mut v| { sign_button(mut v, "pen", .Pen, "Draw on this option", TOUCH, look.button, own.ink, .Film(.DrawOptions { on: true, tool: .None })) })
-            })
-        }
+        v.stack("pen place", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+            put_at(mut v, "draw", rect(w - TOUCH - PHONE_PAD, PHONE_GAP, TOUCH, TOUCH), own.clear, |mut v| { sign_button(mut v, "pen", .Pen, "Draw on this option", TOUCH, look.button, own.ink, .Film(.DrawOptions { on: true, tool: .None })) })
+        })
         let why = s.fonts.wrapped(reason(c, at), w - 64.0, app.BODY, 3)
         if why.is_empty() { return }
         let wide: f32 = 0.0
@@ -598,7 +596,7 @@ priv fn option_alone(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
             if !c.seen.picked.is_empty() || at == 1 && answer.is_some() {
                 let count = c.round.options.len()
                 let send = if answer is .Some(a) && a.ends { keep_label(count) } else { send_label(answer, count, c.seen.always) }
-                maybe_button(mut v, look, "send", send, s.fonts.width(send, app.STRONG) + 28.0, TOUCH, s.room.can_write, .Film(.SendPicks { id: c.seen.id.clone() }))
+                maybe_button(mut v, look, "send", send, s.fonts.width(send, app.STRONG) + 28.0, TOUCH, true, .Film(.SendPicks { id: c.seen.id.clone() }))
             }
         })
     })

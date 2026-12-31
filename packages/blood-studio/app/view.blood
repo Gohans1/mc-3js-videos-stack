@@ -33,6 +33,7 @@ priv struct Banner {
 }
 
 priv fn banner_of(s: app.Model) -> Option<Banner> {
+    if s.room.is_open() && s.desk.line.state == .Lost { return .Some(Banner { title: "Not connected", detail: "Keep writing. Your notes are kept here and sent as soon as the server answers." }) }
     if s.desk.notice() is .Some(notice) { return .Some(Banner { title: notice.title.clone(), detail: notice.detail.clone() }) }
     for uid in s.desk.unsettled() {
         if s.desk.stage(uid) == .Orphaned { return .Some(Banner { title: "The item of a note you wrote is gone", detail: "“${s.desk.text(uid) ?? ""}”", note: uid.clone() }) }

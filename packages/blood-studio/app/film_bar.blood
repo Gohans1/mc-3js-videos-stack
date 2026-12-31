@@ -92,7 +92,7 @@ pub fn film_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: a
         }
         sign_button(mut v, "more", .More, "More", size, look.quiet, own.ink, .Film(.Look { look: .Menu { name: "more" } }))
         if !frame.wide { v.button_box("notes", "Notes ${s.room.book.notes.len()}", .Fixed(notes_w), .Fixed(size), if frame.notes.w > 0.0 { look.row_on } else { look.button }, .Film(.Toggle { part: "notes" })) }
-        if s.room.can_write && s.room.tape.show == .Ready {
+        if s.room.tape.show == .Ready {
             word_button(mut v, "note", .Note, "Note", note_w, size, look.accent, own.on_accent_words, own.on_accent, .Film(.NewNote))
         } else {
             v.row("note", ui.Box { w: .Fixed(note_w), h: .Fixed(size), align: .Center, style: look.closed }, |mut v| { v.text_box("label", "Note", .Fill, .Fixed(18.0), look.closed_text) })

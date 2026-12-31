@@ -127,19 +127,22 @@ test "a tap opens a note at its place, and saving sends it once with its picture
     assert r.media(r.book.notes[2]).before.ends_with("/picture/$id.jpg")
 }
 
-test "while the program is away nothing can be written, and what waits goes when it is back" {
+test "a server that is away closes no field, and a note saved meanwhile goes once it is back" {
     let r = ready()
-    let _ = r.tick(1001000, false)
-    r.act(.NewNote)
-    assert r.writer.mode == .Closed
-    let _ = r.tick(1002000, true)
     r.act(.NewNote)
     let _ = r.hear(.Wrote { id: "note", text: "x" })
     let _ = taken(mut r)
     let _ = r.tick(1003000, false)
-    assert taken(mut r).any { order => order is .Field { open, .. } && !open }
+    assert !taken(mut r).any { order => order is .Field { .. } }
     r.act(.Save)
-    assert r.writer.mode == .New && r.writer.words == "x"
+    let _ = r.hear(.Captured { id: r.saving.clone(), frame: "", crop: "", more: [] })
+    assert r.writer.mode == .Closed && r.book.notes.len() == 3
+    let orders = taken(mut r)
+    assert went(orders).is_none() && orders.any { order => order is .Keep { id, draft } && id.starts_with("post/") && !draft.is_empty() }
+    r.act(.NewNote)
+    assert r.writer.mode == .New
+    let _ = r.tick(1004000, true)
+    assert went(taken(mut r)).is_some()
 }
 
 test "a draft comes back after a reload, with its place and its marks" {

@@ -35,8 +35,8 @@ pub struct Room {
     pub notices: Vec<room.Notice> = []
     /// Said for a moment.
     pub pill: str = ""
-    /// Nothing may be written while the program that keeps it is away.
-    pub can_write: bool = false
+    /// The program that keeps the notes takes them now; else they wait in `post`.
+    connected: bool = false
     pub colors: ink.Colors = ink.Colors { draft: "#ce5d97", saved: "#4385be", shade: "rgba(16,15,15,0.82)", words: "#fffcf0", here: "#fffcf0", hollow: "#100f0f" }
     pub accent: str = "#4385be"
     /// The advances of the host's letters at one point, from the space to the tilde.
@@ -241,7 +241,7 @@ pub fn Room.renew(mut r: room.Room) {
 pub fn Room.send(mut r: room.Room, parcel: room.Parcel) {
     r.post.put(parcel, mut r.orders)
     r.renew()
-    r.post.push_on(r.now, r.can_write, mut r.orders)
+    r.post.push_on(r.now, r.connected, mut r.orders)
 }
 
 pub fn Room.post_change(mut r: room.Room, id: str, what: std.json.Value) { r.post_with(id, what, []) }
@@ -363,7 +363,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .ClearMarks => if r.writer.mode == .New { r.writer.marks = [] }
         .Kind { kind } => if r.writer.mode == .New || r.writer.mode == .Edit { r.writer.kind = kind }
         .WantOptions => if r.writer.mode == .New || r.writer.mode == .Edit { r.writer.toggle_options() }
-        .Choose => if (r.writer.mode == .New || r.deciding().is_some()) && r.can_write { r.orders.push(.Choose) }
+        .Choose => if r.writer.mode == .New || r.deciding().is_some() { r.orders.push(.Choose) }
         .DropPicture { at } => if r.deciding() is .Some(id) {
             let url = r.feedback_on(id).refs.get_cloned(at) ?? return
             r.change_feedback(id, |mut f| { let _ = f.refs.remove(at) ?? "" })
@@ -739,13 +739,13 @@ priv fn Room.pressed(mut r: room.Room, id: str, key: str) {
 
 /// Every second, and after the server was heard or lost. `wall` is the clock where the person is.
 /// Whether the screen has to change.
-pub fn Room.tick(mut r: room.Room, wall: i64, can_write: bool) -> bool {
+pub fn Room.tick(mut r: room.Room, wall: i64, connected: bool) -> bool {
     let now = wall - r.zone_ms
     r.now = now
-    let changed = can_write != r.can_write
-    r.can_write = can_write
+    let changed = connected != r.connected
+    r.connected = connected
     let before = r.post.state()
-    r.post.push_on(now, can_write, mut r.orders)
+    r.post.push_on(now, connected, mut r.orders)
     if r.writer.mode == .Saving && now - r.saving_since > CAPTURE_MS { r.captured(r.saving.clone(), "", "", []); changed = true }
     if !r.pill.is_empty() && now >= r.pill_until { r.pill = ""; changed = true }
     let shown = r.notices.len()
@@ -763,7 +763,7 @@ pub fn Room.settle(mut r: room.Room) {
     r.keep_drafts()
     let text = if r.focus == "note" { r.writer.words.clone() } else { r.words.lookup(r.focus) ?? "" }
     let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { r.picks_hint(r.focus[6..]) } else if r.focus.starts_with("always/") { ALWAYS_HINT } else if r.focus.is_empty() { "" } else { r.writer.hint() }
-    let next = Told { id: r.focus.clone(), hint, text, open: r.can_write && !(r.focus == "note" && r.writer.mode == .Saving) }
+    let next = Told { id: r.focus.clone(), hint, text, open: r.focus != "note" || r.writer.mode != .Saving }
     if next == r.told { return }
     r.orders.push(.Field {
         id: next.id.clone(), label: if next.id == "note" { "Note" } else { next.hint.clone() }, hint: next.hint.clone(), text: next.text.clone()

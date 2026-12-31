@@ -110,7 +110,7 @@ priv fn composer_ends(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette) 
     let label = if r.mode == .Saving { "Saving…" } else if r.mode == .Edit { "Save" } else { "Add note" }
     let save_w = s.fonts.width("Add note", app.STRONG) + 36.0
     v.row("buttons", ui.Box { h: .Fill, gap: 8.0, align: .Center }, |mut v| {
-        maybe_button(mut v, look, "save", label, save_w, icon_size(s), s.room.can_write && r.mode != .Saving, .Film(.Save))
+        maybe_button(mut v, look, "save", label, save_w, icon_size(s), r.mode != .Saving, .Film(.Save))
         v.button_box("cancel", "Cancel", .Fixed(74.0), .Fill, look.quiet, .CloseNote)
         v.spacer("rest", .Fill, .Fill)
         let hint = if r.mode == .Edit { "Replaces the old text" } else if s.room.phone { "" } else { "Enter saves" }

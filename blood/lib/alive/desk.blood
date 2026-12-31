@@ -3,8 +3,8 @@ namespace alive
 
 /// While somebody types, their words go to the server at least this often.
 const SAVE_EVERY_MS: i64 = 3000
-/// A check that takes longer closes the fields and says so. Shorter than two ticks.
-const SHORT_CHECK_MS: i64 = 900
+/// A check that takes longer closes the fields and says so.
+const SHORT_CHECK_MS: i64 = 5000
 
 @derive(Copy, Eq, Show)
 pub enum Stage {

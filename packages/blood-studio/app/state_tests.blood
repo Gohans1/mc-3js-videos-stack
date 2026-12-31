@@ -375,8 +375,8 @@ test "a dead server closes the note and the star, keeps the words, and takes the
     let _ = sent(mut model)
     app.receive(mut model, .NoteLost { uid: "item-3" })
     app.receive(mut model, .Tick { now: 101_000 })
-    app.receive(mut model, .Missed { now: 101_010 })
-    app.receive(mut model, .Missed { now: 101_020 })
+    app.receive(mut model, .Missed { now: 121_010 })
+    app.receive(mut model, .Missed { now: 121_020 })
     // The tick sent it again before anybody knew, and that got lost too.
     app.receive(mut model, .NoteLost { uid: "item-3" })
     let _ = sent(mut model)
@@ -456,8 +456,8 @@ test "the window is named after what is open, and what changes by itself is said
     let _ = told_now(mut model)
     app.update(mut model, .Open(3))
     assert told_now(mut model) == ["Item 3 – Blood Studio"]
-    app.receive(mut model, .Missed { now: 101_000 })
-    app.receive(mut model, .Missed { now: 101_010 })
+    app.receive(mut model, .Missed { now: 121_000 })
+    app.receive(mut model, .Missed { now: 121_010 })
     assert told_now(mut model) == ["Not connected: nothing can be written now"]
     assert told_now(mut model).is_empty()
     alive_at(mut model, 102_000)
@@ -491,8 +491,8 @@ test "it is dark until somebody chooses light, and the choice is kept" {
 test "an item opened while nothing answered is read once the server is back" {
     let model = loaded(50)
     alive_at(mut model, 100_000)
-    app.receive(mut model, .Missed { now: 100_500 })
-    app.receive(mut model, .Missed { now: 100_510 })
+    app.receive(mut model, .Missed { now: 120_500 })
+    app.receive(mut model, .Missed { now: 120_510 })
     app.update(mut model, .Open(3))
     model.outbox.clear()
     alive_at(mut model, 101_000)
@@ -509,10 +509,11 @@ test "a sign of life draws nothing, and its end does" {
     assert !app.hear(mut model, .Heard { now: 101_010, beat: alive.Beat { ok: true } })
     assert !app.hear(mut model, .Tick { now: 102_000 })
     assert !app.hear(mut model, .Missed { now: 102_010 })
-    assert app.hear(mut model, .Missed { now: 102_020 })
+    assert !app.hear(mut model, .Missed { now: 102_020 })
+    assert app.hear(mut model, .Missed { now: 114_020 })
     // The minutes since then stand on the screen, the seconds do not.
-    assert !app.hear(mut model, .Tick { now: 103_000 })
-    assert app.hear(mut model, .Heard { now: 104_000, beat: alive.Beat { ok: true } })
+    assert !app.hear(mut model, .Tick { now: 115_000 })
+    assert app.hear(mut model, .Heard { now: 116_000, beat: alive.Beat { ok: true } })
 }
 
 priv fn sound_open(native: bool) -> app.Model {

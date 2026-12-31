@@ -49,7 +49,7 @@ priv fn drawn_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, 
             v.col("no picture", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| { v.text_box("text", "No picture", .Fill, .Fixed(18.0), own.center) })
             return
         }
-        sheet_over(s, mut v, own, c, on, r.w, r.h, takes && s.room.can_write)
+        sheet_over(s, mut v, own, c, on, r.w, r.h, takes)
     })
 }
 

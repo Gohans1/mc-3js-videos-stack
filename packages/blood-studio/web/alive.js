@@ -1,5 +1,5 @@
 const TICK_MS = 1000
-const ANSWER_WITHIN_MS = 2000
+const ANSWER_WITHIN_MS = 5000
 const PREFIX = 'blood-studio/draft/'
 const LEFT_BEHIND_MS = 60_000
 
