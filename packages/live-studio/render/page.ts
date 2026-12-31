@@ -47,6 +47,7 @@ import { popsCheck } from "./pops";
 import { pickCheck } from "./pick";
 import { probeCheck } from "./probe";
 import { seenCheck } from "./seen";
+import { drawStrip, type Strip } from "./strip";
 import { textCheck } from "./text";
 import { thresholdSeamCheck } from "./threshold-seam";
 import { touchCheck } from "./touch";
@@ -578,6 +579,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     await settleBakes(`drawing heard ${(frame / FPS).toFixed(2)} s`);
     return picture;
   };
+  let strip: Strip | null = null;
   const drawFrame = async (frame, samples, viewName, posed) => {
     failOnLostContext();
     const t = frame / FPS;
@@ -694,26 +696,13 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
     const label = `${String(Math.floor(ms / 60000)).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}.${String(ms % 1000).padStart(3, "0")}`;
     const n = shotAt(t),
       shot = SHOTS[n - 1] ?? {},
-      about = [shot.size, shot.what].filter((x) => typeof x === "string").join(" · ");
-    ctx.save();
-    ctx.globalAlpha = 1;
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#000";
-    ctx.fillRect(0, cfg.H, cfg.W, BAR);
-    const y = cfg.H + BAR / 2,
-      F = Math.round(BAR * 0.62);
-    ctx.font = `bold ${F}px Consolas, monospace`;
-    ctx.fillStyle = "#fff";
-    ctx.fillText(label, 14, y);
-    const x = 14 + ctx.measureText(label).width + F;
-    ctx.font = `${Math.round(F * 0.8)}px Consolas, monospace`;
-    ctx.fillStyle = "#b8b6ad";
-    let text = `${viewName ? `view ${viewName} · ` : ""}shot ${n - 1}${about ? ` · ${about}` : ""}`;
-    while (text.length > 4 && ctx.measureText(text).width > cfg.W - x - 14)
-      text = `${text.slice(0, -2)}…`;
-    ctx.fillText(text, x, y);
-    ctx.restore();
+      about = [viewName && `view ${viewName}`, `shot ${n - 1}`, shot.size, shot.what];
+    strip = {
+      time: label,
+      about: about.filter((x) => x && typeof x === "string").join(" · "),
+      lines: Math.min(cfg.W, cfg.H),
+    };
+    drawStrip(ctx, strip, { top: cfg.H, width: cfg.W, height: BAR });
     if (render.describe && cfg.list) drawList(render.describe(t));
     return out;
   };
@@ -763,18 +752,8 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
         view.outWidth,
         view.outHeight,
       );
-      if (BAR)
-        cctx.drawImage(
-          rendered,
-          0,
-          cfg.H,
-          view.outWidth,
-          BAR,
-          0,
-          view.outHeight,
-          view.outWidth,
-          BAR,
-        );
+      if (strip)
+        drawStrip(cctx, strip, { top: view.outHeight, width: view.outWidth, height: BAR });
       return outCrop;
     });
     checkGpuHealth({ finish: true });

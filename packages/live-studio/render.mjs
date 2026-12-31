@@ -195,7 +195,8 @@ Nothing is written outside the film. Options come after the target:
                              scene build, for a test still of a pose, framing or text. There is no indirect bounce in
                              that picture: judge light and colour on a baked one (not with --false-color or --check lighting or text)
   --list                     with the list of what is going on (draw.describe) over the picture; off, the picture is clean.
-                             A draft frame has a strip under the picture: the heard time mm:ss.sss and the shot. The
+                             A draft frame, and a still at any --res, has a strip under the picture: the heard time
+                             mm:ss.sss, the shot, and on the right the size it was rendered at (720p; light from 1080p on). The
                              picture is the frame's top at the film's ratio (720x1280 of a 9:16 draft's 720x1352):
                              crop=iw:iw*16/9:0:0 (16:9: iw*9/16); framecheck, reference compare and --ref cut it off
   --chunks 3,4               re-render only those chunks (0-based: 3 is 1:30-2:00) and join them with the ones already there.
