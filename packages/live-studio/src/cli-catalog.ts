@@ -7563,6 +7563,23 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
+    id: "voices:silent",
+    label: "voices:silent",
+    category: "setup",
+    summary:
+      "Ask for the sample of every synced ElevenLabs voice, so Blood Studio says which have none (after setup:voices).",
+    runner: "bun-file",
+    target: "packages/blood-studio/tools/voices.ts",
+    cwdModes: ["root"],
+    meta: {
+      effect: "write",
+      cost: "free",
+      speed: "long",
+      cancellable: true,
+      helpMode: "flag",
+    },
+  },
+  {
     id: "fetch:openfilm",
     label: "fetch:openfilm",
     category: "setup",
