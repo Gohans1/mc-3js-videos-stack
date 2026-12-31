@@ -9,6 +9,8 @@ const HELP: str = """
       bun run studio:lite [port] --status   whether it runs, and where this film opens; exit 1 when it does not
       bun run studio:lite [port] --stop     stop it, for every film
       bun run studio:lite [port] --lan      reachable for every device in this network too, without a password (with --detach or alone)
+    It never draws missing pictures of the catalog by itself, which takes the graphics card for hours:
+    bun packages/blood-studio/tools/pictures/run.ts --detach does.
     Runs in a film or anywhere with --film <name|path>. A film outside this repository's films/ is added to the list.
     The phone's address comes from Tailscale and stays the same: turn it off with tailscale serve --https=<its port> off
     """
@@ -110,7 +112,7 @@ priv fn addresses(t: Tried, server: protocol.Server, how: str) -> str needs { st
 
 priv fn server_command(t: Tried) -> std.sys.Command {
     let dist = "${t.root}/packages/blood-studio/dist"
-    let words: Vec<str> = ["--port", "${t.asked.port}", "--dir", dist.clone()]
+    let words: Vec<str> = ["--port", "${t.asked.port}", "--dir", dist.clone(), "--no-card-pictures"]
     if t.asked.lan { words.push("--lan") }
     let command = proc.inherit("$dist/server.exe", words)
     command.cwd = t.root.clone()
