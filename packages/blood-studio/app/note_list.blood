@@ -2,21 +2,42 @@
 namespace app
 
 const NOTES_BAR_H: f32 = 46.0
+/// Brings the dots of a menu to the height of the first line of words.
+const DOTS_UP: f32 = 5.0
+const HEAD_TILE_H: f32 = 58.0
+const TILE_IN: f32 = 11.0
+const HEAD_GAP: f32 = 8.0
 
+/// What the creator comes for, each a large tile.
+const TILES: [(room.Tab, str, app.Tone); 3] = [(.Yours, "Needs you", .Yours), (.Open, "To fix", .Open), (.Standing, "Always & rules", .Always)]
+
+priv fn tab_act(s: app.Model, tab: room.Tab) -> room.Act { .List { list: room.List { tab, filter: s.room.list.filter.clone(), order: s.room.list.order } } }
+
+/// The rest, small below the tiles.
 priv fn tabs_of(s: app.Model) -> Vec<app.Choice> {
-    let r: view room.Room = s.room
-    let out: Vec<app.Choice> = []
-    let tabs: Vec<(room.Tab, str)> = [(.All, "All"), (.Yours, "Needs you"), (.Fixing, "Fixing"), (.Open, "To fix"), (.Standing, "Always & rules"), (.Done, "Done")]
-    for tab in tabs {
-        let count = r.count(tab.0)
-        let on = r.list.tab == tab.0
-        out.push(Choice { label: "${tab.1} $count", on, act: .List { list: room.List { tab: tab.0, filter: r.list.filter.clone(), order: r.list.order } } })
-    }
-    out
+    [Choice { label: "${tab.1} ${s.room.count(tab.0)}", on: s.room.list.tab == tab.0, act: tab_act(s, tab.0) } for tab in [(room.Tab.All, "All"), (.Fixing, "Fixing"), (.Done, "Done")]]
 }
 
 /// What stands over the cards takes this much.
-pub fn notes_head_h(s: app.Model, width: f32) -> f32 { NOTES_BAR_H + choices_h(s, tabs_of(s), width - LIST_PAD * 2.0) + 10.0 }
+pub fn notes_head_h(s: app.Model, width: f32) -> f32 { NOTES_BAR_H + HEAD_TILE_H + 8.0 + choices_h(s, tabs_of(s), width - LIST_PAD * 2.0) + 10.0 }
+
+priv fn tiles(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32) {
+    v.row("tiles", ui.Box { h: .Fixed(HEAD_TILE_H), gap: HEAD_GAP, pad: insets(LIST_PAD, 0.0, LIST_PAD, 0.0) }, |mut v| {
+        for tile in TILES {
+            let count = s.room.count(tile.0)
+            let on = s.room.list.tab == tile.0
+            let quiet = count == 0
+            let name = if s.fonts.width(tile.1, app.SMALL) <= (width - LIST_PAD * 2.0 - HEAD_GAP * 2.0) / 3.0 - TILE_IN { tile.1 } else { tile.1.split(" ")[0] }
+            v.col(tile.1, ui.Box { w: .Fill, h: .Fill, justify: .Center, gap: 1.0, pad: insets(TILE_IN, 0.0, 0.0, 0.0), style: if on { own.tile_on } else if quiet { own.tile_quiet } else { own.tile } }, |mut v| {
+                // A second press leads back to everything.
+                v.on_click(.Film(tab_act(s, if on { .All } else { tile.0 })))
+                v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, "${tile.1} $count")
+                v.text_box("count", "$count", .Fill, .Fixed(26.0), count_style(s, mut v, if quiet { .None } else { .Some(tile.2) }))
+                v.text_box("name", name, .Fill, .Fixed(16.0), if quiet && !on { look.small } else { look.small_ink })
+            })
+        }
+    })
+}
 
 /// How saving goes.
 priv fn sent_words(s: app.Model) -> (str, bool) {
@@ -34,11 +55,12 @@ priv fn notes_head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own
         word_button(mut v, "filter", .Filter, label, s.fonts.width(label, app.BODY) + 38.0, size, if filters > 0 || s.room.open.contains("filter") { look.row_on } else { look.quiet }, look.body, own.ink, .Film(.Toggle { part: "filter" }))
         sign_button(mut v, "order", .Sort, "Order of the notes", size, if s.room.list.order != .Usual { look.row_on } else { look.quiet }, own.ink, .Film(.Look { look: .Menu { name: "order" } }))
     })
-    v.row("tabs place", ui.Box { pad: insets(LIST_PAD, 0.0, LIST_PAD, 10.0) }, |mut v| { choices(s, mut v, look, "tabs", tabs_of(s), width - LIST_PAD * 2.0) })
+    tiles(s, mut v, look, own, width)
+    v.row("tabs place", ui.Box { pad: insets(LIST_PAD, 8.0, LIST_PAD, 10.0) }, |mut v| { choices(s, mut v, look, "tabs", tabs_of(s), width - LIST_PAD * 2.0) })
 }
 
 priv fn style_of(look: app.Palette, own: app.RoomLook, words: app.Words) -> ui.StyleId {
-    match words { .Body => look.body, .Soft => look.soft, .Small => look.small, .Struck => own.struck, .Bad => look.warning, .Strong => look.strong, .Collides => own.collides }
+    match words { .Body => look.body, .Soft => look.soft, .Small => look.small, .Struck => own.struck, .Bad => look.warning, .Strong => look.strong, .Asks => own.asks }
 }
 
 /// Text lines in which the commands of the creator stand out.
@@ -80,35 +102,65 @@ pub fn words_field(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own
 
 priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, id: str, step: app.Step, w: f32) {
     match step.piece {
-        .Group { part, title, side, shut, start } => {
-            v.row("group", ui.Box { h: .Fill, align: .End, gap: 6.0, pad: insets(4.0, 0.0, 4.0, 7.0), style: if shut.is_some() { own.clear } else { look.ink } }, |mut v| {
+        .Group { part, title, count, tone, side, shut, start } => {
+            v.row("group", ui.Box { h: .Fill, align: .Center, gap: 7.0, pad: insets(4.0, 8.0, 0.0, 0.0), style: if shut.is_some() { own.clear } else { look.ink } }, |mut v| {
                 if shut is .Some(is_shut) {
                     v.on_click(.Film(.Toggle { part: part.clone() }))
                     v.describe(0u8, "${if is_shut { "Show" } else { "Hide" }} $title")
                     sign_view(mut v, "fold", if is_shut { .Right } else { .Down }, 14.0, own.soft)
-                }
-                v.text_box("title", title, .Fill, .Fixed(16.0), look.label)
+                } else { v.canvas_static("dot", ui.Size { w: 8.0, h: 8.0 }, |mut c| { dot(mut c, 4.0, 4.0, 4.0, ink_of(s, tone)) }) }
+                v.text_box("title", title, .Fixed(s.fonts.width(title, app.STRONG)), .Fixed(18.0), look.strong)
+                v.text_box("count", "$count", .Fill, .Fixed(18.0), look.soft)
                 if !side.is_empty() { v.text_box("side", side, .Fixed(s.fonts.width(side, app.SMALL)), .Fixed(16.0), look.small) }
-                if start is .Some(go) { v.button_box("start", go.label, .Fixed(button_w(s, go.label)), .Fixed(button_h(s)), look.accent, .Film(go.act.clone())) }
+                if start is .Some(go) { v.button_box("start", go.label, .Fixed(button_w(s, go.label)), .Fixed(button_h(s)), look.button, .Film(go.act.clone())) }
             })
         }
-        .Head { number, tone, state, collides, claimed, t, clock } => {
-            v.row("head", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
-                if !number.is_empty() { v.text_box("number", number, .Fixed(s.fonts.width(number, app.STRONG)), .Fixed(18.0), look.strong) }
-                word_chip(s, mut v, "state", state, tone)
-                if collides { word_chip(s, mut v, "conflict", CONFLICT, .Conflict) }
-                if claimed && s.room.book.find(id) is .Some(i) {
-                    let long = notes.lasting(s.room.worked(s.room.book.notes[i]))
-                    v.text_box("since", long, .Fixed(s.fonts.width(long, app.SMALL) + 4.0), .Fixed(16.0), look.small)
+        .Meta { t, clock, rest, menu, main } => {
+            v.row("meta", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
+                let room_left = w
+                if !clock.is_empty() {
+                    let clock_w = s.fonts.width(clock, app.STRONG) + 1.0
+                    room_left -= clock_w + 8.0
+                    v.col("time", ui.Box { w: .Fixed(clock_w), h: .Fixed(18.0), justify: .Center, style: own.clear }, |mut v| {
+                        v.on_click(.Film(.Visit { id: id.clone(), t }))
+                        v.describe(0u8, "Go to $clock")
+                        v.text_box("clock", clock, .Fill, .Fixed(18.0), look.strong)
+                    })
                 }
-                v.spacer("middle", .Fill, .Fill)
-                if clock.is_empty() { return }
-                let clock_w = s.fonts.width(clock, app.BODY) + 14.0
-                v.col("time", ui.Box { w: .Fixed(clock_w), h: .Fill, justify: .Center, style: look.quiet }, |mut v| {
-                    v.on_click(.Film(.Visit { id: id.clone(), t }))
-                    v.describe(0u8, "Go to $clock")
-                    v.text_box("clock", clock, .Fill, .Fixed(18.0), own.center)
+                let size = button_h(s)
+                let main_w = if main is .Some(does) { s.fonts.width(does.label, app.STRONG) + 28.0 } else { 0.0 }
+                if menu { room_left -= size + 8.0 }
+                if main.is_some() { room_left -= main_w + 8.0 }
+                v.text_box("rest", s.fonts.fitted(rest, std.num.max(room_left, 0.0), app.SMALL), .Fill, .Fixed(16.0), look.small)
+                if menu { dots(s, mut v, look, own, id) }
+                if main is .Some(does) { v.button_box("main", does.label, .Fixed(main_w), .Fixed(size + 4.0), own.choose, .Film(does.act.clone())) }
+            })
+        }
+        .Line { cover, w: picture_w, text, clock } => {
+            v.row("line", ui.Box { h: .Fill, align: .Center, gap: 10.0, pad: insets(6.0, 0.0, 8.0, 0.0), style: look.row }, |mut v| {
+                v.on_click(.Film(.Toggle { part: "done/$id" }))
+                v.describe(0u8, "Show what was done: $text")
+                if cover is .Some(one) { v.stack("picture", ui.Box { w: .Fixed(picture_w), h: .Fixed(30.0) }, |mut v| { note_picture(s, mut v, look, one.address) }) }
+                let clock_w = if clock.is_empty() { 0.0 } else { s.fonts.width(clock, app.SMALL) + 1.0 }
+                v.text_box("text", s.fonts.fitted(text, w - 24.0 - clock_w - (if cover.is_some() { picture_w + 10.0 } else { 0.0 }), app.BODY), .Fill, .Fixed(19.0), look.soft)
+                if !clock.is_empty() { v.text_box("clock", clock, .Fixed(clock_w), .Fixed(16.0), look.small) }
+            })
+        }
+        .Opened { rest, menu } => {
+            v.row("opened", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
+                v.row("shut", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 7.0, style: own.clear }, |mut v| {
+                    v.on_click(.Film(.Toggle { part: "done/$id" }))
+                    v.describe(0u8, "Show less")
+                    sign_view(mut v, "fold", .Down, 14.0, own.soft)
+                    v.text_box("rest", s.fonts.fitted(rest, w - button_h(s) - 30.0, app.SMALL), .Fill, .Fixed(16.0), look.small)
                 })
+                if menu { dots(s, mut v, look, own, id) }
+            })
+        }
+        .Notice { title, lines } => {
+            v.col("notice", ui.Box { h: .Fill, gap: 1.0, pad: insets(10.0, 7.0, 10.0, 0.0), style: own.notice }, |mut v| {
+                v.text_box("title", title, .Fill, .Fixed(18.0), own.notice_title)
+                text_lines(mut v, "lines", lines, look.body)
             })
         }
         .Lines { lines, words, act } => {
@@ -134,7 +186,15 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                 }
             })
         }
-        .Choices { list, w: wide } => choices(s, mut v, look, "choices", list, wide)
+        .Strip { list, w: each, h: tall, across } => {
+            v.col("strip", ui.Box { h: .Fill, gap: 6.0 }, |mut v| {
+                for k in 0..(list.len() + across - 1) / across {
+                    v.row_ix(k, ui.Box { h: .Fixed(tall), gap: 6.0 }, |mut v| {
+                        for i in k * across..std.num.min((k + 1) * across, list.len()) { option_picture(s, mut v, look, own, list[i], i, each, tall) }
+                    })
+                }
+            })
+        }
         .Buttons { list, main, w: wide } => {
             let h = button_h(s)
             let widths = [button_w(s, c.label) for c in list]
@@ -147,13 +207,27 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                 }
             })
         }
-        .Links { list } => {
-            v.row("links", ui.Box { h: .Fill, gap: 6.0 }, |mut v| {
-                for link in list { v.button_box(link.1, link.0, .Fixed(button_w(s, link.0)), .Fill, look.quiet, .ShowNote(link.1.clone())) }
-            })
-        }
         .Field { place, hint, act } => words_field(s, mut v, look, own, place, hint, s.room.words.lookup(place) ?? "", w, step.h, act)
     }
+}
+
+/// Opens everything else there is to do with a note.
+priv fn dots(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, id: str) {
+    let is_open = if s.room.look is .Menu { name } { name == "note/$id" } else { false }
+    sign_button(mut v, "dots", .More, "More to do with this note", button_h(s), if is_open { look.row_on } else { look.quiet }, own.soft, .Film(.Look { look: .Menu { name: "note/$id" } }))
+}
+
+/// A picture with its number on it, where it has one; a press opens what it shows.
+priv fn option_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, one: app.Cover, i: u64, w: f32, h: f32) {
+    v.stack("option $i", ui.Box { w: .Fixed(w), h: .Fixed(h), style: own.clear }, |mut v| {
+        v.on_click(.Film(one.act.clone()))
+        v.describe(0u8, if one.name.is_empty() { "Show it large" } else { "Show option ${one.name}" })
+        note_picture(s, mut v, look, one.address)
+        if one.name.is_empty() { return }
+        v.stack("on it", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+            put_at(mut v, "number", rect(4.0, 4.0, s.fonts.width(one.name, app.LABEL) + 12.0, 20.0), own.video_ground, |mut v| { v.col("in", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.text_box("n", one.name, .Fill, .Fixed(16.0), own.on_video_strong) }) })
+        })
+    })
 }
 
 /// The picture of a slot, for hosts that lay one over its place and for the one that draws it with the rest.
@@ -170,10 +244,17 @@ pub fn note_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, ad
     if slot is .Some(at) { app.shot(s, mut v, look.picture, at, .Fill) }
 }
 
-/// The steps of a card, from its upper edge.
-pub fn card_steps(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, row: app.NoteRow, w: f32) {
-    v.col("steps", ui.Box { gap: STEP_GAP, pad: ui.Insets.all(CARD_IN) }, |mut v| {
-        for i in 0..row.steps.len() { v.row_ix(i, ui.Box { h: .Fixed(row.steps[i].h) }, |mut v| { step_view(s, mut v, look, own, row.id, row.steps[i], w) }) }
+/// A note as its row says, `w` points wide.
+pub fn note_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, row: app.NoteRow, w: f32) {
+    let steps_w = w - CARD_IN * 2.0 - (if row.side is .Some(side) { side.w + SIDE_GAP } else { 0.0 }) - (if row.menu { button_h(s) + 4.0 } else { 0.0 })
+    v.row("note", ui.Box { h: .Fill, pad: insets(CARD_IN, 0.0, if row.menu { 4.0 } else { CARD_IN }, 0.0) }, |mut v| {
+        if row.side is .Some(side) {
+            v.col("side", ui.Box { w: .Fixed(side.w + SIDE_GAP), h: .Fill, pad: insets(0.0, row.pad, 0.0, 0.0) }, |mut v| { option_picture(s, mut v, look, own, Cover { name: "", ..side.cover.clone() }, 0, side.w, side.h) })
+        }
+        v.col("steps", ui.Box { w: .Fixed(steps_w), h: .Fill, gap: STEP_GAP, pad: insets(0.0, row.pad, 0.0, 0.0) }, |mut v| {
+            for i in 0..row.steps.len() { v.row_ix(i, ui.Box { h: .Fixed(row.steps[i].h) }, |mut v| { step_view(s, mut v, look, own, row.id, row.steps[i], steps_w) }) }
+        })
+        if row.menu { v.col("menu", ui.Box { w: .Fill, h: .Fill, align: .End, pad: insets(0.0, row.pad - DOTS_UP, 0.0, 0.0) }, |mut v| { dots(s, mut v, look, own, row.id) }) }
     })
 }
 
@@ -200,8 +281,9 @@ pub fn note_list(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: 
                             for k in 0..row.steps.len() { v.row_ix(k, ui.Box { h: .Fixed(row.steps[k].h) }, |mut v| { step_view(s, mut v, look, own, "", row.steps[k], width - LIST_PAD * 2.0) }) }
                             return
                         }
-                        v.col(row.id, ui.Box { h: .Fixed(row.h - CARD_GAP), style: if s.films.near == row.id { own.card_near } else { own.card } }, |mut v| {
-                            card_steps(s, mut v, look, own, row, width - (LIST_PAD + CARD_IN) * 2.0)
+                        let near = s.films.near == row.id
+                        v.col(row.id, ui.Box { h: .Fixed(row.h - row.gap), style: if row.raised { if near { own.card_near } else { own.card } } else if near { own.plain_near } else { own.clear } }, |mut v| {
+                            if row.steps[0].piece is .Line { .. } { step_view(s, mut v, look, own, row.id, row.steps[0], width - LIST_PAD * 2.0) } else { note_view(s, mut v, look, own, row, width - LIST_PAD * 2.0) }
                         })
                     })
                 }
@@ -266,4 +348,31 @@ priv fn filter_panel(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w
             time_fields(s, mut v, look, w, ("since", "Since 2026-12-01"), ("until", "Until 2026-12-31"))
         })
     })
+}
+
+/// How wide the menu of a note is.
+priv fn note_menu_w(s: app.Model, acts: Vec<app.Choice>) -> f32 {
+    let w: f32 = 180.0
+    for c in acts { w = std.num.max(w, s.fonts.width(c.label, app.BODY) + 34.0) }
+    w
+}
+
+/// Beside the sign that opened the menu of a note: under it, or over it where there is no room below.
+priv fn note_menu_place(s: app.Model, frame: app.FilmFrame, id: str, acts: Vec<app.Choice>, height: f32) -> ui.Rect {
+    let size = button_h(s)
+    let (w, h) = (note_menu_w(s, acts), acts.len().to_f32() * icon_size(s) + 12.0)
+    let y = frame.notes.y + notes_head_h(s, frame.notes.w) - s.films.scroll
+    let right = 4.0
+    for row in s.films.rows {
+        if row.id != id { y += row.h; continue }
+        y += row.pad
+        let last: view app.Step = row.steps[row.steps.len() - 1]
+        if last.piece is .Meta { menu, main, .. } && menu {
+            y = y + row.h - row.gap - row.pad * 2.0 - last.h + 2.0
+            if main is .Some(does) { right = CARD_IN + 8.0 + s.fonts.width(does.label, app.STRONG) + 28.0 } else { right = CARD_IN }
+        } else if row.raised { right = CARD_IN } else { y -= DOTS_UP }
+        break
+    }
+    let x = std.num.max(frame.notes.x + frame.notes.w - LIST_PAD - right - w, 8.0)
+    if y + size + h + 6.0 <= height { rect(x, y + size + 2.0, w, h) } else { rect(x, std.num.max(y - h - 2.0, 8.0), w, std.num.min(h, height - 16.0)) }
 }

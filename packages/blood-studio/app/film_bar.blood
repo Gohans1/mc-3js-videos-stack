@@ -271,6 +271,12 @@ const KEYS: [(str, str); 15] = [
     ("Draw", "D"), ("Next note", "]"), ("Note before", "["), ("Look for new videos", "R"), ("Take back", "Ctrl Z"), ("Save a note", "Enter"), ("Close", "Esc")
 ]
 
+/// What the menu `note/<id>` offers.
+priv fn note_menu(s: app.Model, name: str) -> Vec<app.Choice> {
+    let .Some(i) = s.room.book.find(name["note/".len()..]) else { return [] }
+    note_acts(s, s.room.book.notes[i])
+}
+
 /// The menu that is open, over everything else.
 pub fn film_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame, width: f32, height: f32) {
     let .Menu { name } = s.room.look else { return }
@@ -288,6 +294,7 @@ pub fn film_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: 
             rect(frame.scrub.x + frame.scrub.w - 230.0, frame.scrub.y - h + 2.0, 92.0, h)
         }
         "order" => rect(std.num.max(frame.notes.x + frame.notes.w - 214.0, 8.0), frame.notes.y + NOTES_BAR_H - 4.0, 206.0, 5.0 * size + 12.0)
+        _ if name.starts_with("note/") => note_menu_place(s, frame, name["note/".len()..], note_menu(s, name), height)
         "keys" => rect(std.num.max((width - 300.0) / 2.0, 8.0), std.num.max((height - 390.0) / 2.0, 8.0), std.num.min(300.0, width - 16.0), std.num.min(390.0, height - 16.0))
         _ => rect(std.num.max(frame.bar.x + frame.bar.w - MORE_MENU_W - 8.0, 8.0), frame.bar.y + frame.bar.h - 2.0, std.num.min(MORE_MENU_W, width - 16.0), more_menu_h(s, frame))
     }
@@ -318,6 +325,13 @@ pub fn film_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: 
                         v.row(does, ui.Box { h: .Fixed(25.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }, |mut v| {
                             v.text_box("does", does, .Fill, .Fixed(18.0), look.body)
                             v.text_box("key", key, .Fixed(110.0), .Fixed(16.0), look.small_right)
+                        })
+                    }
+                    _ if name.starts_with("note/") => for c in note_menu(s, name) {
+                        v.row(c.label, ui.Box { h: .Fixed(size), align: .Center, pad: insets(12.0, 0.0, 12.0, 0.0), style: look.row }, |mut v| {
+                            v.on_click(.FromMenu(c.act.clone()))
+                            v.describe(0u8, c.label)
+                            v.text_box("label", c.label, .Fill, .Fixed(18.0), if c.act is .Delete { .. } { look.warning_body } else { look.body })
                         })
                     }
                     _ => more_menu(s, mut v, look, own, frame)

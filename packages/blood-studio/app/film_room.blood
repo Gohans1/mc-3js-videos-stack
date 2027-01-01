@@ -77,7 +77,7 @@ priv fn card_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
     let .Card { id } = s.room.look else { return }
     let .Some(i) = s.room.book.find(id) else { return }
     let w = std.num.min(width - 16.0, 440.0)
-    let row = app.note_row(s, i, w, true)
+    let row = app.whole_note(s, i, w)
     let h = std.num.min(row.h + 32.0, height - 24.0)
     v.stack("card over", ui.Box { w: .Fill, h: .Fill, style: own.scrim }, |mut v| {
         outside(mut v, .Film(.Look { look: .Nothing }))
@@ -89,7 +89,7 @@ priv fn card_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                     v.text_box("title", "Note", .Fill, .Fixed(18.0), look.label)
                     sign_button(mut v, "close", .Close, "Close", 32.0, look.quiet, own.soft, .Film(.Look { look: .Nothing }))
                 })
-                v.scroll("body", ui.Box { h: .Fill }, |mut v| { card_steps(s, mut v, look, own, row, w - CARD_IN * 2.0) })
+                v.scroll("body", ui.Box { h: .Fill }, |mut v| { v.col("note place", ui.Box { h: .Fixed(row.h) }, |mut v| { app.note_view(s, mut v, look, own, row, w) }) })
             })
         })
     })

@@ -22,6 +22,8 @@ pub struct Type {
     pub strong: bool = false
 }
 
+/// How many, where that is what somebody looks for.
+pub const COUNT: app.Type = app.Type { size: 20.0, strong: true }
 pub const HEAD: app.Type = app.Type { size: 18.0, strong: true }
 pub const SIGN: app.Type = app.Type { size: 17.0 }
 /// The folders above the one the head names.

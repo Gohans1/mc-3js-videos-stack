@@ -103,6 +103,7 @@ priv fn show_note(mut model: app.Model, id: str) {
     let (kind, state) = (model.room.book.notes[i].kind, model.room.book.notes[i].state)
     if !model.room.list.tab.takes(kind, state) || model.room.list.filter.count() > 0 { model.room.act(.List { list: room.List { order: model.room.list.order } }) }
     if state == .Done && !model.room.open.contains("Done") { model.room.act(.Toggle { part: "Done" }) }
+    if state == .Done && !model.room.open.contains("done/$id") { model.room.act(.Toggle { part: "done/$id" }) }
     renew_rows(mut model, frame.notes.w)
     let y: f32 = 0.0
     for row in model.films.rows {

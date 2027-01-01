@@ -1,0 +1,60 @@
+namespace app
+
+const SAID: str = "đoạn cam ở đây giật cục, nó đang đi xong lại khựng xong thỉnh thoảng lại nhanh quá trong đúng 1 khoảnh khắc, t muốn nó trôi đều từ đầu đến cuối cảnh, không dừng ở cái cột điện nữa"
+
+/// A note in a film, `more` after its words.
+priv fn a_note(id: str, more: str) -> str { "{\"id\":\"$id\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"$SAID\",$more}" }
+
+priv fn five_options() -> str {
+    let list = ["{\"name\":\"Way $i\",\"did\":\"cam $i\",\"picture\":\"notes/img/w_o0_$i.jpg\"}" for i in 1..=5]
+    "\"state\":\"check\",\"done\":true,\"rounds\":[{\"at\":\"2026-12-28T00:00:00.000Z\",\"options\":[${std.text.join(list, ",")}]}]"
+}
+
+priv fn with_notes(width: f32) -> app.Model {
+    let model = in_a_film(width)
+    let all: Vec<str> = [a_note("wait", five_options()), a_note("open", "\"done\":false"), a_note("done", "\"state\":\"done\",\"done\":true"), a_note("stay", "\"kind\":\"always\",\"done\":false")]
+    let _ = app.hear(mut model, .Film { news: .Notes { film: "cruise", body: "{\"notes\":[${std.text.join(all, ",")}],\"numbers\":{\"wait\":1,\"open\":2,\"done\":3,\"stay\":4}}" } })
+    app.plan(mut model, width, HEIGHT)
+    model
+}
+
+priv fn row_at(model: app.Model, id: str) -> Option<app.NoteRow> {
+    for row in model.films.rows { if row.id == id { return .Some(row.clone()) } }
+    .None
+}
+
+priv fn all_words(row: app.NoteRow) -> str {
+    let out: Vec<str> = []
+    for step in row.steps { if step.piece is .Lines { lines, .. } { out.push(std.text.join(lines, " ")) } }
+    std.text.join(out, " ")
+}
+
+test "his words stand in full on what needs him and on what is to fix, however narrow the notes are" {
+    for wide in [360.0f64, 420.0, 480.0] {
+        let model = presses(with_notes(WIDTH), .Film(.NotesWidth { width: wide }))
+        for id in ["wait", "open"] {
+            let .Some(row) = row_at(model, id) else { assert false; return }
+            assert all_words(row).contains(SAID)
+        }
+    }
+}
+
+test "an option pressed on a card opens at itself" {
+    let model = presses(with_notes(WIDTH), .Film(.OpenOption { id: "wait", option: 3, large: false }))
+    assert model.room.look is .Options { seen } && seen.id == "wait" && seen.at == 3 && seen.picked.is_empty()
+}
+
+test "a done note is one line until it is pressed, and then can be fixed again" {
+    let model = presses(with_notes(WIDTH), .Film(.List { list: room.List { tab: .Done } }))
+    let .Some(shut) = row_at(model, "done") else { assert false; return }
+    assert shut.steps.len() == 1
+    let .Some(open) = row_at(presses(model, .Film(.Toggle { part: "done/done" })), "done") else { assert false; return }
+    assert all_words(open).contains(SAID)
+    assert open.steps.any { step => step.piece is .Buttons { list, .. } && list.any({ c => c.act is .Reopen { .. } }) }
+}
+
+test "what the menu of a note offers shuts the menu" {
+    let model = presses(with_notes(WIDTH), .Film(.Look { look: .Menu { name: "note/open" } }))
+    let after = presses(model, .FromMenu(.Delete { id: "open" }))
+    assert after.room.look == .Nothing && after.room.deleting.is_some()
+}

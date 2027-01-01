@@ -75,6 +75,8 @@ pub enum Act {
     StepClip { by: i64 }
     /// A finger draws the option aside, `x` points from the left: the one beside it comes.
     Swipe { hand: room.Hand, x: f64 }
+    /// Opens the options of a note at the one that was pressed, which fills the screen when `large`.
+    OpenOption { id: str, option: u64, large: bool }
     /// Selects one of several, or no longer; the first begins it and the last one taken away ends it.
     PickOption { option: u64 }
     /// Selects no longer: the option that is looked at is the choice again.

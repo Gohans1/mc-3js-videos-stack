@@ -38,11 +38,15 @@ const FILM_NOTES: str = "{\"notes\":[{\"id\":\"a1\",\"at\":\"2026-12-27T00:00:00
 
 /// A film open in its room, with one note to fix and one that is done.
 priv fn in_a_film(width: f32) -> app.Model {
+    film_with(width, [protocol.Video { path: "renders/a.mp4", category: "render", layout: "single", size: 10, modified_ms: 5 }])
+}
+
+priv fn film_with(width: f32, videos: Vec<protocol.Video>) -> app.Model {
     let model = app.Model {}
     app.plan(mut model, width, HEIGHT)
     app.receive(mut model, .Route { path: "film/cruise" })
     let film = protocol.Film { id: "cruise", name: "Cruise", ratio: "9:16" }
-    let _ = app.hear(mut model, .Film { news: .Film { film: "cruise", room: protocol.Room { film } } })
+    let _ = app.hear(mut model, .Film { news: .Film { film: "cruise", room: protocol.Room { film, videos: videos.clone() } } })
     let _ = app.hear(mut model, .Film { news: .Notes { film: "cruise", body: FILM_NOTES } })
     app.plan(mut model, width, HEIGHT)
     model.outbox.clear()
@@ -62,6 +66,10 @@ test "what a press shows is ready for the very next picture" {
     let phone = in_a_film(390.0)
     assert phone.films.rows.is_empty()
     assert !presses(phone, .Film(.Toggle { part: "notes" })).films.rows.is_empty()
+}
+
+test "a film with no video yet opens on its notes, on a phone too" {
+    assert !film_with(390.0, []).films.rows.is_empty()
 }
 
 test "a note opens in the list, and over the video where the list is shut" {

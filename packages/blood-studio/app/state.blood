@@ -167,6 +167,8 @@ pub enum Msg {
     GoOption(u64)
     CloseNote
     OrderNotes(notes.Order)
+    /// Something the menu of a note offers, which shuts with it.
+    FromMenu(room.Act)
     ScrollNotes(f32)
     /// Points from the top of the list.
     ScrollNotesTo(f32)
@@ -581,6 +583,10 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         .OrderNotes(order) => {
             model.room.look = .Nothing
             acts_on_film(mut model, .List { list: room.List { tab: model.room.list.tab, filter: model.room.list.filter.clone(), order } })
+        }
+        .FromMenu(act) => {
+            model.room.look = .Nothing
+            acts_on_film(mut model, act)
         }
         .ScrollNotes(dy) => { model.films.scroll = std.num.max(model.films.scroll + dy, 0.0) }
         .ScrollNotesTo(y) => { model.films.scroll = std.num.max(y, 0.0) }

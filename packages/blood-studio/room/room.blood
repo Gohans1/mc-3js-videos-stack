@@ -473,6 +473,10 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             r.looks_for = if r.book.loaded { "" } else { id.clone() }
             r.decide(r.options_of(id))
         }
+        .OpenOption { id, option, large } => {
+            r.act(.OpenOptions { id: id.clone() })
+            r.act(if large { .LookClose { option } } else { .LookAt { option } })
+        }
         .LookAt { option } => r.change_options(|mut view| { view.at = option })
         .LookClose { option } => { r.focus = ""; r.change_options(|mut view| { view.at = option; view.large = true }) }
         .Enlarge { on } => { r.focus = ""; r.change_options(|mut view| { view.large = on }) }
@@ -758,6 +762,8 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
             if film != r.id { return false }
             r.film = room.film.clone()
             r.videos = room.videos.clone()
+            // With nothing to play, the notes are all there is.
+            if !r.known && r.videos.is_empty() && !r.open.contains("notes") { r.open.insert("notes") }
             r.known = true
             r.missing = ""
             r.refreshing = false

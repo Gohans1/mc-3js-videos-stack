@@ -685,7 +685,7 @@ priv fn options_head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
     let back = "All $all"
     let back_w = if one { s.fonts.width(back, app.BODY) + 40.0 } else { 0.0 }
     let selects = c.seen.selects()
-    let hint = if !c.frame.wide { "" } else if all == 0 { "Enter sends · Esc closes" } else if selects { "Right-click or Space picks and unpicks · Click only shows · Enter sends the picked ones" } else { "Click chooses · Right-click or Space selects several${if c.frame.large.w == 0.0 { "" } else { " · Drag draws · Ctrl+Z takes back · hold Z: Before" }}${if s.room.plays(at) { " · K plays or stops" } else { "" }} · Enter sends · Esc closes" }
+    let hint = if !c.frame.wide { "" } else if all == 0 { "Enter sends · Esc closes" } else if selects { "Right-click or Space picks and unpicks · Click only shows · Enter sends the picked ones" } else { "Click chooses · Right-click or Space selects several${if c.frame.large.w == 0.0 { "" } else { " · Drag draws · Ctrl+Z takes back${if c.frame.before.w > 0.0 { " · hold Z: Before" } else { "" }}" }}${if s.room.plays(at) { " · K plays or stops" } else { "" }} · Enter sends · Esc closes" }
     // On a phone the head says what is selected, in place of the way to other notes.
     let goes = c.place > 0 && c.waiting > 1 && !one && (c.frame.wide || !selects)
     let selected = "Selecting · ${c.seen.picked.len()} picked"
