@@ -46,7 +46,16 @@ test "options reach the note with their pictures no larger than a draft, and a w
         let pan = (note.round() ?? notes.Round { at: "", options: [] }).options[2].clone()
         assert pan.long == 1.0 && std.sys.Fs.exists("$dir/${pan.video}")?
 
-        // The number in the note is a wish.
+        // Nothing refuses another number than the note names.
         assert ask(dir, "[{\"picture\":\"small.webp\",\"did\":\"noon sun\",\"name\":\"Noon\"}]")?.contains("sent 1 option")
+
+        // Without a note it is a question of the AI's own.
+        assert said(["--film", dir.clone(), "1", "list.json", "--t", "3"]).contains("--t goes with --ask") && said(["--film", dir.clone(), "list.json"]).contains("--ask")
+        assert said(["--film", dir.clone(), "list.json", "--ask", "Which house?", "--heavy", "every shot of it"]).contains("asked with 1 option")
+        let .Some(asked) = notes.Note.read(films.rows(dir)?[1]) else {
+            assert false
+            return
+        }
+        assert asked.by_ai && !asked.has_moment && asked.text == "Which house?" && asked.round() is .Some(round) && round.heavy == "every shot of it"
     }
 }

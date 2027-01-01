@@ -28,7 +28,7 @@ priv fn chosen(row: std.json.Value) -> str { std.text.join(["${one.0.name} ${one
 /// What to make for them to choose from.
 priv fn wished(row: std.json.Value) -> str {
     let things = notes.things_of(row, "draft ")
-    if things.is_empty() { "as many draft pictures or videos as make sense" } else { "about $things (a wish: fewer good ones are better than weak ones, and ${notes.MOST_OPTIONS} at a time is the most)" }
+    if things.is_empty() { "as many draft pictures or videos as make sense (4 pictures or 3 videos to start from, you decide)" } else { "$things (the number is theirs; never pad with weak ones)" }
 }
 
 priv fn scope_name(scope: str) -> str { if scope == "film" { "this film" } else { "every film" } }
@@ -45,6 +45,7 @@ priv fn state_tag(row: std.json.Value, now: i64) -> str {
 
 priv fn entry_tags(row: std.json.Value, now: i64) -> Vec<str> {
     let tags = notes.tags(row)
+    if notes.is_by_ai(row) { tags.push("your question") }
     if js.json.get(row, "staleBuild") is .Bool(true) { tags.push("older build") }
     let video = js.json.text(js.json.get(row, "compareVideo"), "path")
     if !video.is_empty() { tags.push("compare ${js.path.name(video)}") }
@@ -67,7 +68,7 @@ priv fn entry_tags(row: std.json.Value, now: i64) -> Vec<str> {
     if !(js.json.get(row, "remember") is .Null) { tags.push("remember") }
     let state = state_tag(row, now)
     if !state.is_empty() { tags.push(state) }
-    if wanted_now(row) is .Some(count) { tags.push("wants ${if count == "several" { "" } else { "about " }}$count options to choose from") }
+    if wanted_now(row) is .Some(count) { tags.push("wants $count options to choose from") }
     tags
 }
 
@@ -78,7 +79,7 @@ priv fn entry(one: Listed, now: i64) -> str {
     let time = js.json.str(row, "time") ?? "${figure(row, "t")}s"
     let shot = if js.json.get(row, "shot") is .Null { "" } else { " shot ${figure(row, "shot")}" }
     let at = js.json.text(row, "at")
-    let place = if notes.kind_of(row) == .Rule { "" } else { " $time$shot" }
+    let place = if notes.has_moment(row) && notes.kind_of(row) != .Rule { " $time$shot" } else { "" }
     let out = "$number${js.json.text(row, "id")}$place${if at.is_empty() { "" } else { " · written $at" }}${if tags.is_empty() { "" } else { " [${std.text.join(tags, ", ")}]" }} ${js.json.text(row, "text")}\n"
     let turns = notes.turns(row)
     for i in 1..turns.len() {

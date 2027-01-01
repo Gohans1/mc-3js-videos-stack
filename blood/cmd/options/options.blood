@@ -3,18 +3,25 @@ namespace options
 
 const HELP: str = """
     Send the creator pictures or short videos to choose from, mixed as you like: on a note that asks for them (bun run notes
-    says "wants about 5 options"), or when pictures ask better than words: camera angles, colours, characters, sets, light. A
+    says "wants 5 options"), or when pictures ask better than words: camera angles, colours, characters, sets, light. A
     video when it is about motion: a move, a cut, timing, an effect. In doubt what they mean, build your best guess
     and send it, alone or with the other readings. Also when a note and something that must always be so cannot both hold
     (the end tells how).
       bun run options ID <list.json>   ID: the id or number bun run notes lists
         --text "one short sentence"    only what the options cannot show; best left out
         --against 31,40                the Always or rules (numbers or ids) this note cannot hold together with
+        --heavy "a few words"          for a choice that costs much to turn back: what it costs. The creator sees it before they choose
+    Ask something of your own, without a note of theirs and at any time, also before there is anything to play:
+      bun run options <list.json> --ask "Which house does he live in?"
+        --t <seconds|mm:ss>            only when it is about one moment of the film
+        --heavy, --text, --against     as above
+    It waits with the rest at "Needs you". Go on with option 1 meanwhile: nobody has to answer before you do.
     The order of the list is your ranking, by your own taste, in every round and also after their answer: 1 is the one you
     would take, 2 what they would most likely take if not 1, the last the weakest. The page shows that order and never sorts.
-    The number they ask for is a wish: "about 10" means 7 good ones or 11 are fine. Never pad with weak ones. 1 to 20 fit.
-    Build option 1 into the film first, as if it were the fix: the creator who likes it keeps it with one press and the note
-    is done. Its picture or video is the film as it is now.
+    How many: as many as they say. Where they say none or are away, 4 pictures or 3 videos are where you start, and you decide:
+    fewer or more as the question needs. Not sure? Take those. Never pad with weak ones. 1 to 20 fit.
+    Build option 1 into the film first, as if it were the fix, a heavy one too: the creator who likes it keeps it with one press
+    and it is done. It stays in the film while the others wait. Its picture or video is the film as it is now.
     Every option is a draft, so that nobody waits: bun run render stills --at 42 (--no-bake when the light is not the
     question) writes renders/still_42s.jpg; copy it under a name of its own. Full quality is for the finished film alone.
       [ { "picture": "renders/options/noon.jpg", "name": "Noon", "why": "Faces read best", "did": "Sun up to 0.9, key light 5200 K" },
@@ -87,8 +94,8 @@ priv fn sent(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
     out
 }
 
-/// The change that sends `list` with these words, against those notes.
-priv fn with_pictures(dir: str, list: Vec<std.json.Value>, text: str, against: Vec<str>) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, films.Trouble, std.sys.IoError } {
+/// The change that sends `list` with these words, against those notes, `heavy` when turning back costs that.
+priv fn with_pictures(dir: str, list: Vec<std.json.Value>, text: str, against: Vec<str>, heavy: str) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, films.Trouble, std.sys.IoError } {
     let options: Vec<std.json.Value> = []
     let seen: Map<str, u64> = Map.new()
     for item in list {
@@ -114,6 +121,7 @@ priv fn with_pictures(dir: str, list: Vec<std.json.Value>, text: str, against: V
     let all = std.json.object()
     if !text.is_empty() { all.push("text", .Str(text.clone())) }
     if !against.is_empty() { all.push("against", js.json.array([.Str(id.clone()) for id in against])) }
+    if !heavy.is_empty() { all.push("heavy", .Str(heavy.clone())) }
     all.push("options", js.json.array(options))
     let out = std.json.object()
     out.push("options", all.finish())
@@ -141,16 +149,43 @@ priv fn against(dir: str, named: str) -> Vec<str> needs { std.sys.Fs } fails { a
     out
 }
 
+priv fn for_the_creator(dir: str, id: str) -> str needs { std.sys.Fs, std.sys.Process } { "creator's link: ${link(dir, id)}   (does not open? bun run studio --detach)\n" }
+
+priv fn said_with(given: args.Given, flag: str) -> str { (given.value(flag) ?? "").trim().clone() }
+
+/// A question of the AI, about the second `at` of the film where it has one.
+priv fn question(dir: str, words: str, at: Option<str>) -> notes.Draft needs { std.sys.Clock, std.sys.Fs } fails { args.Halt } {
+    let end = films.read("", dir).duration
+    let t = if at is .Some(text) { args.second("--t", text, "heard", 0.0, if end > 0.0 { end } else { std.f64.INFINITY })? } else { 0.0 }
+    let now = std.sys.Clock.wall()
+    notes.Draft {
+        id: notes.id_at((now.ns / 1000000).to_u64()), by_ai: true, has_moment: at.is_some(), at: js.iso(now), t, text: words.clone(), wants: .None, kind: .Fix, pin: .None, source: .None, marks: []
+        playing: false, rate: 1.0, muted: false, volume: 1.0, canvas: (0.0, 0.0), screen: (0.0, 0.0), phone: false
+    }
+}
+
 priv fn run(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
-    let given = args.read(args.Rules { help: HELP, options: ["--text WORDS", "--against IDS"], words: .Some(2) }, argv)?
-    if given.words.len() < 2 { fail args.wrong("say which note and which list: bun run options ID <list.json>") }
+    let given = args.read(args.Rules { help: HELP, options: ["--text WORDS", "--against IDS", "--heavy WORDS", "--ask WORDS", "--t SECONDS"], words: .Some(2) }, argv)?
+    let asks = given.has("--ask")
+    if asks && given.words.len() != 1 { fail args.wrong("a question of your own takes only the list: bun run options <list.json> --ask \"...\"; on a note of the creator: bun run options ID <list.json>") }
+    if !asks && given.words.len() < 2 { fail args.wrong("say which note and which list: bun run options ID <list.json>, or ask something of your own: bun run options <list.json> --ask \"...\"") }
+    if !asks && given.has("--t") { fail args.wrong("--t goes with --ask: a note of the creator has its moment") }
+    for flag in ["--ask", "--heavy"] { if given.has(flag) && said_with(given, flag).is_empty() { fail args.wrong("$flag needs a few words") } }
     let dir = film.need(given.film) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
-    let (key, path) = (given.words[0].clone(), js.path.resolve(dir, given.words[1]))
+    let path = js.path.resolve(dir, given.words[given.words.len() - 1])
     try {
-        let id = films.note_id(dir, key)? ?? fail stop("no such note: $key (the ids and numbers: bun run notes)")
+        let id = if asks { "" } else { films.note_id(dir, given.words[0])? ?? fail stop("no such note: ${given.words[0]} (the ids and numbers: bun run notes)") }
+        let draft = if asks { Option<notes.Draft>.Some(question(dir, said_with(given, "--ask"), given.value("--t"))?) } else { Option<notes.Draft>.None }
         let list = read_list(files.read(path)?)?
-        films.change(dir, id, with_pictures(dir, list, (given.value("--text") ?? "").trim(), against(dir, given.value("--against") ?? "")?)?, "")?
-        "$key: sent ${list.len()} ${if list.len() == 1 { "option" } else { "options" }}, waits for the creator\ncreator's link: ${link(dir, id)}   (does not open? bun run studio --detach)\nnext: bun run notes --wait 60 in the background ends when they chose\n"
+        let sent = with_pictures(dir, list, said_with(given, "--text"), against(dir, said_with(given, "--against"))?, said_with(given, "--heavy"))?
+        let what = "${list.len()} ${if list.len() == 1 { "option" } else { "options" }}"
+        if draft is .Some(asked) {
+            films.ask(dir, asked, sent)?
+            let n = if films.called(films.numbers(dir)?, asked.id) is .Some(one) { one.n } else { 0 }
+            return "#$n ${asked.id}: asked with $what\n${for_the_creator(dir, asked.id)}next: go on with option 1. bun run notes --wait 60 in the background ends when they chose\n"
+        }
+        films.change(dir, id, sent, "")?
+        "${given.words[0]}: sent $what, waits for the creator\n${for_the_creator(dir, id)}next: bun run notes --wait 60 in the background ends when they chose\n"
     } catch {
         films.Trouble.Refused { why } => fail stop(why),
         films.Trouble.Disk { why } => fail stop(why),

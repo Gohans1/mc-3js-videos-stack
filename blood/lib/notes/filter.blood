@@ -42,6 +42,7 @@ pub fn Note.video(n: notes.Note) -> str { if n.source is .Some(s) { s.path.clone
 
 pub fn Filter.takes(f: notes.Filter, n: notes.Note) -> bool {
     if f.video is .Some(path) && n.video() != path { return false }
+    if !n.has_moment && (f.near.is_some() || f.from.is_some() || f.to.is_some()) { return false }
     if f.near is .Some(x) && (n.t - x).abs() > (f.within ?? NEAR) { return false }
     if f.from is .Some(x) && n.t < x { return false }
     if f.to is .Some(x) && n.t > x { return false }

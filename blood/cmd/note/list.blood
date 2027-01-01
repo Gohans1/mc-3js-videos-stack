@@ -127,6 +127,7 @@ priv fn as_json(p: Page, is_paged: bool, limit: u64, shows_camera: bool, now: i6
 priv fn after_the_fix(dir: str, row: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let id = js.json.text(row, "id")
     let done = "bun run note done $id"
+    if !notes.has_moment(row) { return "$done --after <a picture of it> or --no-after \"<reason>\", since $NO_MOMENT" }
     let doc = ask_renderer(dir, ["span", id.clone()])
     if js.json.str(doc, "broken") is .Some(why) { return "bun run check, then bun run notes $id again for the span to render: the film does not read now ($why)" }
     let is_free = js.json.truthy(js.json.get(row, "freeCam"))
@@ -144,9 +145,10 @@ priv fn next_step(dir: str, shown: Vec<Listed>) -> str needs { std.sys.Env, std.
     if shown.find_index({ one => is_to_fix(one.row) }) is .Some(i) {
         let row = shown[i].row.clone()
         let id = js.json.text(row, "id")
-        if notes.state_of(row) == .Open { return "next: bun run note claim $id before working. bun run at $id locates the feedback." }
-        if wanted_now(row).is_some() { return "next: make the drafts (bun run at $id locates the feedback), then bun run options $id <list.json>. Option 1 is the one you would take: build it into the film first." }
-        return "next: bun run at $id locates the feedback. After the fix, ${after_the_fix(dir, row)}."
+        if notes.state_of(row) == .Open { return "next: bun run note claim $id before working.${if notes.has_moment(row) { " bun run at $id locates the feedback." } else { "" }}" }
+        let locate = if notes.has_moment(row) { "bun run at $id locates the feedback" } else { "" }
+        if wanted_now(row).is_some() { return "next: make the drafts${if locate.is_empty() { "" } else { " ($locate)" }}, then bun run options $id <list.json>. Option 1 is the one you would take: build it into the film first." }
+        return "next: ${if locate.is_empty() { "" } else { "$locate. " }}After the fix, ${after_the_fix(dir, row)}."
     }
     if shown.find_index({ one => notes.is_to_learn(one.row) }) is .Some(i) { return "next: keep the rule as said above, then bun run note learned ${js.json.text(shown[i].row, "id")} \"the rule, where\"" }
     let what = if shown.any({ one => notes.state_name(one.row) == "check" }) { "these notes wait for the creator" } else if shown.all({ one => notes.kind_of(one.row) == .Reference }) { "these notes describe the reference" } else if shown.all({ one => notes.kind_of(one.row).stands() }) { "there is nothing to fix here, only to keep in mind" } else { "these notes are done" }

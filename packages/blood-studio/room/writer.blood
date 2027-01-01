@@ -149,14 +149,14 @@ pub fn Room.edit(mut r: room.Room, id: str) {
     let n: view notes.Note = r.book.notes[i]
     let keeps = n.always_once_done || r.always_of(id).is_some()
     // A note from before there were commands wants them without a word of it.
-    let words = if n.wants is .Some(k) && notes.options_in(n.text).is_none() { "`/image ${if k == 0 { 3 } else { k }}` ${n.text}" } else { n.text.clone() }
+    let words = if n.wants is .Some(k) && notes.options_in(n.text).is_none() { "`/image ${if k == 0 { 4 } else { k }}` ${n.text}" } else { n.text.clone() }
     r.writer = Writer { mode: .Edit, id: n.id.clone(), keeps, was_keeping: keeps, was: words.clone(), words, kind: n.kind, was_kind: n.kind, t: n.t, path: r.tape.path.clone(), was_playing, resume: was_playing }
     r.focus_on("note")
 }
 
 /// The Always that came out of the note `id`, by its id.
 pub fn Room.always_of(r: room.Room, id: str) -> Option<str> {
-    .Some(r.book.notes[r.book.notes.find_index({ n => n.kind == .Always && n.from is .Some(from) && from.note == id }) ?? return .None].id.clone())
+    .Some(r.book.notes[r.book.notes.find_index({ n => (n.kind == .Always || !n.has_moment) && n.from is .Some(from) && from.note == id }) ?? return .None].id.clone())
 }
 
 pub fn Room.press_kind(mut r: room.Room, kind: notes.Kind) {

@@ -312,7 +312,18 @@ priv fn step_of(key: str, value: std.json.Value) -> std.json.Value {
 /// How a message names a note.
 priv fn title_of(kind: notes.Kind, t: f64) -> str { if kind == .Rule { "Rule" } else { "Note at ${ink.stamp(t)}" } }
 
-priv fn Room.moment_of(r: room.Room, id: str) -> str { ink.stamp(if r.book.find(id) is .Some(i) { r.book.notes[i].t } else { 0.0 }) }
+/// How a message names the note `id`.
+priv fn Room.called(r: room.Room, id: str) -> str {
+    let i = r.book.find(id) ?? return title_of(.Fix, 0.0)
+    let n: view notes.Note = r.book.notes[i]
+    if n.by_ai { "The AI’s question" } else { title_of(n.kind, n.t) }
+}
+
+priv fn Room.answer_sent(r: room.Room, id: str) -> str {
+    let i = r.book.find(id) ?? return "Answer sent to the AI"
+    let n: view notes.Note = r.book.notes[i]
+    "Answer sent to the AI: ${if n.by_ai { "its question" } else { "note at ${ink.stamp(n.t)}" }}"
+}
 
 priv fn Room.visit(mut r: room.Room, id: str, t: f64) {
     if r.writer.mode == .Saving { return }
@@ -345,7 +356,7 @@ priv fn Room.next(mut r: room.Room, forward: bool) {
     let edge: Option<u64> = .None
     for i in 0..r.book.notes.len() {
         let n: view notes.Note = r.book.notes[i]
-        if n.state == .Done || n.kind.stands() { continue }
+        if n.state == .Done || n.kind.stands() || !n.has_moment { continue }
         let beyond = if forward { n.t > r.tape.t + 0.05 } else { n.t < r.tape.t - 0.05 }
         if beyond && r.is_nearer(best, i, forward) { best = .Some(i) }
         if r.is_nearer(edge, i, forward) { edge = .Some(i) }
@@ -427,15 +438,15 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .DeleteNow => {
             let .Some(id) = std.mem.replace(mut r.deleting, .None) else { return }
             let i = r.book.find(id) ?? return
-            let title = title_of(r.book.notes[i].kind, r.book.notes[i].t)
+            let title = r.called(id)
             let had = r.answering(id)
             r.post_change(id, step_of("remove", .Bool(true)))
             if r.writer.mode == .Edit && r.writer.id == id { r.writer = Writer {} }
             r.notices.retain { n => n.about != id }
             r.offer("$title deleted", .Deleted { id, had })
         }
-        .Done { id } => { let _ = r.change(id, step_of("done", .Bool(true)), "Note at ${r.moment_of(id)} done") }
-        .Reopen { id } => { let _ = r.change(id, step_of("done", .Bool(false)), "Note at ${r.moment_of(id)} moved back to To fix") }
+        .Done { id } => { let _ = r.change(id, step_of("done", .Bool(true)), "${r.called(id)} done") }
+        .Reopen { id } => { let _ = r.change(id, step_of("done", .Bool(false)), "${r.called(id)} moved back to To fix") }
         .Remember { id, scope } => {
             let said = match scope { "all" => "Remember for every film", "film" => "Remember for this film", _ => "No longer marked to remember" }
             let _ = r.change(id, step_of("remember", if scope.is_empty() { .Null } else { .Str(scope.clone()) }), said)
@@ -450,7 +461,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             let refs = r.with_feedback(id, mut again)
             let steps: Vec<std.json.Value> = [step_of("again", again.finish())]
             if notes.options_in(words) is .Some(n) { steps.push(step_of("wantsOptions", js.json.of(n))) }
-            if !r.change_with(id, steps, refs, "Answer sent to the AI: note at ${r.moment_of(id)}") { return }
+            if !r.change_with(id, steps, refs, r.answer_sent(id)) { return }
             r.drop_words("answer/$id")
             let _ = r.feedback.remove(id)
             if next is .Some(look) { r.decide(look) }
@@ -503,7 +514,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .SendPicks { id } => {
             let view = r.seen_of(id) ?? if r.options_of(id) is .Options { seen } { seen.clone() } else { return }
             let answer = r.answer(view) ?? return
-            let said = if answer.ends { "Option 1 kept, note done" } else if answer.picked.is_empty() { "Answer sent to the AI: note at ${r.moment_of(id)}" } else { "Sent ${std.text.join(["$n" for n in answer.picked], ", ")} to the AI" }
+            let said = if answer.ends { "Option 1 kept, note done" } else if answer.picked.is_empty() { r.answer_sent(id) } else { "Sent ${std.text.join(["$n" for n in answer.picked], ", ")} to the AI" }
             r.answer_options(view, answer.picked, if view.always && !answer.picked.is_empty() { "$said, + Always" } else { said })
         }
         .SendNone { id } => if r.seen_of(id) is .Some(view) && r.says_more(id) { r.answer_options(view, [], "Answer sent to the AI: none of the options") }

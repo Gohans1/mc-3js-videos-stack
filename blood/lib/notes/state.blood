@@ -19,7 +19,7 @@ const REFERENCE: str = "this reference cue guides matching the source and cannot
 
 const STANDS: str = "this says what must always be so: there is nothing to fix, only to keep in mind"
 
-/// How many options the creator can ask for at a time. It is a wish: the AI may send fewer or more.
+/// How many options the creator can ask for at a time. Nothing refuses an AI that sends fewer or more.
 pub const FEWEST_OPTIONS: u64 = 1
 pub const MOST_OPTIONS: u64 = 20
 
@@ -54,9 +54,6 @@ pub fn state_of(row: std.json.Value) -> notes.State {
         _ => if js.json.truthy(js.json.get(row, "done")) { .Done } else { .Open }
     }
 }
-
-/// A rule that was written as one is about no moment.
-priv fn is_everywhere(row: std.json.Value) -> bool { kind_of(row) == .Rule && js.json.get(row, "shot") is .Null && !js.json.has(row, "compareVideo") }
 
 /// `done` tells programs that know nothing else to leave the note alone.
 priv fn turned(row: std.json.Value, state: notes.State) -> std.json.Value {
@@ -191,7 +188,7 @@ priv fn with_better_fix(row: std.json.Value, fix: std.json.Value, at: str) -> st
 }
 
 /// What the AI sends the creator to choose from, the first the one it would take: `text` says what the options cannot,
-/// `against` names the notes that must always hold and cannot hold together with this one.
+/// `against` names the notes that must always hold and cannot hold together with this one, `heavy` what turning back costs.
 priv fn with_options(row: std.json.Value, sent: std.json.Value, at: str) -> std.json.Value fails { notes.Refused } {
     if kind_of(row) == .Reference { fail Refused { why: REFERENCE } }
     if js.json.has(row, "tookBackAt") { fail Refused { why: TOOK_BACK } }
@@ -223,6 +220,8 @@ priv fn with_options(row: std.json.Value, sent: std.json.Value, at: str) -> std.
     let text = js.json.text(sent, "text").trim()
     if !text.is_empty() { round.push("text", .Str(text)) }
     if !against.is_empty() { round.push("against", js.json.get(sent, "against")) }
+    let heavy = js.json.text(sent, "heavy").trim()
+    if !heavy.is_empty() { round.push("heavy", .Str(heavy)) }
     round.push("options", js.json.array(options))
     turned(added(row, "rounds", round.finish()), .Waiting)
 }
@@ -264,7 +263,7 @@ priv fn with_picks(row: std.json.Value, pick: std.json.Value, at: str) -> std.js
         let fix = std.json.object()
         fix.push("what", js.json.get(options[0], "did"))
         fix.push("after", js.json.get(options[0], "picture"))
-        fix.push("t", js.json.get(row, "t"))
+        if has_moment(row) { fix.push("t", js.json.get(row, "t")) }
         return with_fix(out, fix.finish(), at)
     }
     if wants is .Some(n) { out = js.json.set(out, "wantsOptions", js.json.of(n)) }
@@ -292,13 +291,21 @@ priv fn with_wish(row: std.json.Value, asked: std.json.Value) -> std.json.Value 
 /// The Always a step made or renewed: its id, empty for none, and the note it `was`, `Null` for a new one.
 pub struct Kept { pub id: str = "", pub was: std.json.Value = .Null }
 
-/// The place in `rows` of the Always that came out of the note `id`: there is one at most.
+/// The place in `rows` of what came out of the note `id` and must always be so: there is one at most.
 pub fn kept_of(rows: std.Vec<std.json.Value>, id: str) -> Option<u64> {
-    rows.find_index { one => kind_of(one) == .Always && From.read(js.json.get(one, "from")) is .Some(from) && from.note == id }
+    rows.find_index { one => (kind_of(one) == .Always || !has_moment(one)) && From.read(js.json.get(one, "from")) is .Some(from) && from.note == id }
+}
+
+/// What must stay, where the creator gave no words for it: a rule has no moment to show it.
+priv fn outcome(n: notes.Note) -> str {
+    if n.has_moment { return unsaid(.Always, .None) }
+    let round = n.round() ?? return n.text.clone()
+    "${n.text} ${std.text.join([round.options[k - 1].name.clone() for k in round.picked], ", ")}".trim().clone()
 }
 
 /// Once `rows[i]` is done and its outcome must always stay so, the Always that says it shows the moment as it is after
-/// the fix: a new one, or the one an earlier fix of the same note made. Whoever stores a change calls this.
+/// the fix: a new one, or the one an earlier fix of the same note made. Of a question about no moment it is a rule.
+/// Whoever stores a change calls this.
 pub fn keep_outcome(mut rows: std.Vec<std.json.Value>, i: u64, at: str) -> notes.Kept {
     let row = rows[i].clone()
     if state_of(row) != .Done || kind_of(row) != .Fix { return Kept {} }
@@ -316,12 +323,12 @@ pub fn keep_outcome(mut rows: std.Vec<std.json.Value>, i: u64, at: str) -> notes
         let fresh = std.json.object()
         fresh.push("id", .Str(id.clone()))
         fresh.push("at", .Str(at.clone()))
-        fresh.push("purpose", .Str(Kind.Always.name()))
+        fresh.push("purpose", .Str((if note.has_moment { Kind.Always } else { Kind.Rule }).name()))
         fresh.push("done", .Bool(false))
         out = fresh.finish()
     }
     let words = js.json.text(wish, "text")
-    if !words.is_empty() || held.is_none() { out = js.json.set(out, "text", .Str(if words.is_empty() { unsaid(.Always, .None) } else { words })) }
+    if !words.is_empty() || held.is_none() { out = js.json.set(out, "text", .Str(if words.is_empty() { outcome(note) } else { words })) }
     let from = std.json.object()
     from.push("note", .Str(note.id.clone()))
     from.push("fix", made_by)
@@ -443,7 +450,7 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
         "purpose" => {
             let .Some(kind) = Kind.named(if value is .Str(name) { name.clone() } else { "" }) else { fail Refused { why: "purpose takes \"feedback\", \"always\" or \"rule\"" } }
             if reference || kind == .Reference { fail Refused { why: "a note on a reference stays one, and no other becomes one" } }
-            if kind != .Rule && is_everywhere(row) { fail Refused { why: "this rule has no moment in the film: write a new note where you mean it" } }
+            if kind != .Rule && !has_moment(row) { fail Refused { why: "this has no moment in the film: write a new note where you mean it" } }
             let out = js.json.without(row, if kind.stands() { ["purpose", "wantsOptions", "always"] } else { ["purpose"] })
             turned(if kind.stands() { js.json.set(out, "purpose", .Str(kind.name())) } else { out }, .Open)
         }

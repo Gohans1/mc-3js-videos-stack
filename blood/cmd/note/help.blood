@@ -28,7 +28,8 @@ const HELP: str = """
                                                 carries over; the earlier one stays in the history
       bun run note ask ID "your question"       only what you cannot build before you know: it waits for their answer
                                                 Something to show, or a collision with what must always be so: bun run
-                                                options ID <list.json>. Both reach the creator at "Needs you", as often as needed
+                                                options ID <list.json>. Both reach the creator at "Needs you", as often as needed.
+                                                A question that belongs to no note of theirs: bun run options <list.json> --ask "..."
       bun run note learned ID "the rule, where" for a note they asked you to remember (bun run notes lists those): the
                                                 lasting rule you drew and where you kept it (this film: src or lessons/,
                                                 every film: ../../lessons/, nested .md ok), shown on their note
@@ -41,7 +42,8 @@ const HELP: str = """
                                                 the same for a moment that has no note (without a picture)
       bun run note rule "what must hold"        a rule for the whole film
       bun run note edit ID "new words"          other words for either of the two (the old ones stay in its history)
-      bun run note delete ID                    delete either of the two (bun run note restore ID brings it back)
+      bun run note delete ID                    delete either of the two, or a question you asked that nobody answered yet
+                                                (bun run note restore ID brings it back)
     Options for done / edit (ask also accepts --after, --cam, --t):
       --after <path>                            After proof picture copied into notes/img/ alongside the note's Before shot
                                                 (done without it takes the draft's or a span's frame)
@@ -50,8 +52,8 @@ const HELP: str = """
       --cam px,py,pz,lx,ly,lz[,fov[,roll]]      Custom FreeCam pose for clicking After when the fixed view shifted
       --t <seconds|mm:ss>                       Custom playback second for After when timing/position shifted
     The creator reopens a note whose fix they do not like: it is back in bun run notes with their words.
-    A `/command` in backticks in their words is a wish of theirs, not text for the film: `/image 5` about five pictures to choose
-    from, `/video 3` about three short videos, `/quality high` how fine to render them. bun run notes ID and claim say what each asks of you.
+    A `/command` in backticks in their words is a wish of theirs, not text for the film: `/image 5` five pictures to choose
+    from, `/video 3` three short videos, `/quality high` how fine to render them. bun run notes ID and claim say what each asks of you.
     Read creator notes with bun run notes (one in detail: bun run notes ID; lesson matches return file names and headings by line).
     """
 

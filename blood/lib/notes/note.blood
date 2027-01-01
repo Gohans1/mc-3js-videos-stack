@@ -31,6 +31,12 @@ pub fn Kind.stands(k: notes.Kind) -> bool { k == .Always || k == .Rule }
 
 pub fn kind_of(row: std.json.Value) -> notes.Kind { Kind.named(js.json.text(row, "purpose")) ?? .Fix }
 
+/// Whether the AI wrote it, to ask the creator something.
+pub fn is_by_ai(row: std.json.Value) -> bool { js.json.text(row, "by") == "ai" }
+
+/// Whether it is about a moment: a rule holds everywhere, and the AI can ask before there is a film. Its `t` is 0 then.
+pub fn has_moment(row: std.json.Value) -> bool { !((is_by_ai(row) || kind_of(row) == .Rule) && js.json.get(row, "shot") is .Null && !js.json.has(row, "compareVideo")) }
+
 /// A place on the picture somebody pointed at.
 @derive(Eq)
 pub struct Pin {
@@ -98,6 +104,8 @@ pub struct Round {
     pub text: str = ""
     /// The notes that must always hold and collide with this one.
     pub against: Vec<str> = []
+    /// What turning back from it costs, where that is much.
+    pub heavy: str = ""
     pub options: Vec<notes.Choice>
     /// What the creator chose, as numbers from 1; empty once `answered` says they wanted others.
     pub picked: Vec<u64> = []
@@ -196,6 +204,10 @@ pub struct Note {
     pub text: str
     pub state: notes.State
     pub kind: notes.Kind = .Fix
+    /// The AI wrote it, to ask the creator something: `text` is its question.
+    pub by_ai: bool = false
+    /// `has_moment`; without one `t` says nothing.
+    pub has_moment: bool = true
     /// Its shot in the film; `.None` for a note on a reference.
     pub shot: Option<u64> = .None
     pub shot_name: str = ""
@@ -263,7 +275,7 @@ pub fn Round.read(row: std.json.Value) -> notes.Round {
         let n = if item is .Number(x) { std.num.parse_u64(x.text) ?? 0 } else { 0 }
         if n > 0 && n <= options.len() { picked.push(n) }
     }
-    Round { at: js.json.text(row, "at"), text: js.json.text(row, "text"), against: js.json.strs(js.json.get(row, "against")), options, picked, answered: js.json.text(row, "answeredAt") }
+    Round { at: js.json.text(row, "at"), text: js.json.text(row, "text"), against: js.json.strs(js.json.get(row, "against")), heavy: js.json.text(row, "heavy"), options, picked, answered: js.json.text(row, "answeredAt") }
 }
 
 /// `.None` when it names no note.
@@ -309,6 +321,8 @@ pub fn Note.read(row: std.json.Value) -> Option<notes.Note> {
         text: js.json.text(row, "text")
         state: state_of(row)
         kind: kind_of(row)
+        by_ai: is_by_ai(row)
+        has_moment: has_moment(row)
         shot: if js.json.number(row, "shot") is .Some(n) && n >= 0.0 { .Some(n.to_u64()) } else { .None }
         shot_name: js.json.text(row, "shotName").trim()
         pin: if js.json.number(pin, "x") is .Some(x) && js.json.number(pin, "y") is .Some(y) { .Some(Pin { at: ink.Point { x, y }, what: js.json.text(pin, "what") }) } else { .None }

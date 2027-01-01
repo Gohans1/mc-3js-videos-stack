@@ -50,13 +50,16 @@ pub fn state_name(state: notes.State) -> str {
 /// It was answered, and it is the AI's turn.
 const SENT_BACK: str = "Sent to AI"
 
+/// Over a question of the AI that belongs to no note of the creator.
+const AI_ASKS: str = "AI asks"
+
 /// What stands over a note.
 priv fn title_of(n: notes.Note) -> str {
     match n.kind {
         .Always => "Always"
         .Rule => "Rule"
         .Reference => if n.state == .Open { "On the reference" } else { state_name(n.state) }
-        .Fix => if n.is_sent_back() { SENT_BACK } else if n.state == .Open && !n.fixes.is_empty() { "Needs work" } else { state_name(n.state) }
+        .Fix => if n.by_ai && n.state == .Waiting { AI_ASKS } else if n.is_sent_back() { SENT_BACK } else if n.state == .Open && !n.fixes.is_empty() { "Needs work" } else { state_name(n.state) }
     }
 }
 
@@ -173,7 +176,7 @@ priv fn history(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, prior: Ve
     steps.push(lines_step([label], .Small, .Some(.Toggle { part })))
     if !open { return }
     for e in prior {
-        let who = if e.reworded { "Previous wording" } else if !e.by_ai { "You asked" } else if e.ask { "AI asked" } else { "Earlier fix" }
+        let who = if e.reworded { "Previous wording" } else if !e.by_ai { if n.by_ai { "You answered" } else { "You asked" } } else if e.ask { "AI asked" } else { "Earlier fix" }
         steps.push(small_line(s, entry_line(s, who, e.at, e.worked, e.checkpoint), w))
         steps.push(lines_step(s.fonts.wrapped(e.text, w, app.BODY, 0), if e.reworded { .Struck } else { .Soft }, .None))
     }
@@ -202,9 +205,13 @@ priv fn link_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, agains
 /// `Collides with Always #31: “the hallway stays dark”`
 pub fn collision(s: app.Model, id: str) -> str { "Collides with ${s.room.name_of(id)}: “${if s.room.book.find(id) is .Some(i) { one_line(s.room.book.notes[i].text) } else { "" }}”" }
 
+/// Before what turning back from a choice costs.
+const HEAVY: str = "Hard to undo"
+
 /// What the AI sent and waits for, right under what it is about.
 priv fn sent_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, round: notes.Round, w: f32) {
     if !round.text.is_empty() { steps.push(lines_step(s.fonts.wrapped(round.text, w, app.STRONG, 6), .Strong, .None)) }
+    if !round.heavy.is_empty() { steps.push(lines_step(s.fonts.wrapped("$HEAVY: ${one_line(round.heavy)}", w, app.BODY, 0), .Collides, .None)) }
     for id in s.room.standing(round) { steps.push(lines_step(s.fonts.wrapped(collision(s, id), w, app.BODY, 2), .Collides, .None)) }
     if !s.room.option_pictures(round).any({ one => !one.is_empty() }) { for i in 0..round.options.len() { steps.push(lines_step([s.fonts.fitted("${i + 1}  ${round.options[i].name}", w, app.BODY)], .Body, .Some(.OpenOptions { id: n.id.clone() }))) } }
 }
@@ -219,9 +226,9 @@ pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
     let t = moment_for(n, media)
     let asked: Option<notes.Round> = if n.state == .Waiting { n.round() } else { .None }
     let against: Vec<str> = if asked is .Some(round) { s.room.standing(round) } else { [] }
-    steps.push(Step { h: 22.0, piece: .Head { number, tone: app.note_tone(n), state: title_of(n), collides: n.state == .Waiting && !against.is_empty(), claimed: n.state == .Fixing, t, clock: if n.kind == .Rule { "" } else { ink.clock(t) } } })
-    let shot = if n.kind == .Rule { "" } else if n.shot is .Some(k) { "Shot $k" } else { "No film shot" }
-    steps.push(small_line(s, joined([shot, if n.kind == .Rule { "" } else { n.shot_name.clone() }, day_words(s.room.local(n.at))]), w))
+    steps.push(Step { h: 22.0, piece: .Head { number, tone: app.note_tone(n), state: title_of(n), collides: n.state == .Waiting && !against.is_empty(), claimed: n.state == .Fixing, t, clock: if n.kind == .Rule || !n.has_moment { "" } else { ink.clock(t) } } })
+    let shot = if n.kind == .Rule || !n.has_moment { "" } else if n.shot is .Some(k) { "Shot $k" } else { "No film shot" }
+    steps.push(small_line(s, joined([if n.by_ai && n.state != .Waiting { "The AI’s question" } else { "" }, shot, if n.kind == .Rule { "" } else { n.shot_name.clone() }, day_words(s.room.local(n.at))]), w))
     let seen = covers(s, n, media, w)
     if asked.is_none() && seen is .Some(step) { steps.push(step.clone()) }
     if !media.no_after.is_empty() { steps.push(small_line(s, "No after image: ${media.no_after}", w)) }
@@ -233,7 +240,7 @@ pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
     let most: u64 = if n.state == .Done { 1 } else { SHORT }
     let lines = if open || all.len() <= most { all.clone() } else { s.fonts.wrapped(words, w, app.BODY, most) }
     let long = all.len() > most
-    steps.push(lines_step(lines, if n.state == .Done { .Soft } else { .Body }, if n.kind == .Rule { Option<room.Act>.None } else { .Some(.Visit { id: n.id.clone(), t }) }))
+    steps.push(lines_step(lines, if n.state == .Done { .Soft } else { .Body }, if n.kind == .Rule { Option<room.Act>.None } else if n.has_moment { .Some(.Visit { id: n.id.clone(), t }) } else if n.rounds.is_empty() { .None } else { .Some(.OpenOptions { id: n.id.clone() }) }))
     let tags = tags_of(s, n)
     if !tags.is_empty() { steps.push(lines_step(s.fonts.wrapped(tags, w, app.SMALL, 2), .Small, .None)) }
     if asked is .Some(round) {
@@ -245,7 +252,7 @@ pub fn note_row(s: app.Model, at: u64, width: f32, forms: bool) -> app.NoteRow {
     let thread = n.thread()
     history(s, mut steps, n, thread.prior, w)
     if thread.ask is .Some(ask) {
-        steps.push(small_line(s, entry_line(s, "You asked", ask.at, .None, ""), w))
+        steps.push(small_line(s, entry_line(s, if n.by_ai { "You answered" } else { "You asked" }, ask.at, .None, ""), w))
         steps.push(lines_step(s.fonts.wrapped(ask.text, w, app.BODY, if open { 0 } else { 4 }), .Body, .None))
         if s.fonts.wrapped(ask.text, w, app.BODY, 0).len() > 4 { long = true }
     }
@@ -300,7 +307,7 @@ priv fn form_steps(s: app.Model, mut steps: Vec<app.Step>, n: notes.Note, w: f32
         let label = match n.remember { "film" => "Remembered: this film", "all" => "Remembered: every film", _ => "Remember" }
         list.push(Choice { label, act: .Remember { id: id.clone(), scope: next } })
         list.push(Choice { label: "Reopen", act: .Reopen { id: id.clone() } })
-    } else { list.push(Choice { label: "Edit", act: .Edit { id: id.clone() } }) }
+    } else if !n.by_ai { list.push(Choice { label: "Edit", act: .Edit { id: id.clone() } }) }
     list.push(Choice { label: "Delete", act: .Delete { id } })
     steps.push(buttons_step(s, list, 0, w))
 }

@@ -120,7 +120,7 @@ const GROUPS = [
         "the creator's full notes and replies, oldest first (15 per page; --help for combined topic, --grep text, reference, video, score, state, and time filters)",
       note: "claim one or more repairs before work (note claim <id1> <id2>), then submit with done or return with release (bun run note --help)",
       options:
-        "1 to 20 draft pictures in the order of your taste, best first, for the creator to choose from, on a note that wants options or when pictures ask better than words; they choose in Blood Studio (bun run options ID <list.json>; --help)",
+        "1 to 20 draft pictures or short videos in the order of your taste, best first, for the creator to choose from, on a note that wants options or when pictures ask better than words; they choose in Blood Studio (bun run options ID <list.json>; without a note: bun run options <list.json> --ask \"...\"; --help)",
     },
   ],
   [

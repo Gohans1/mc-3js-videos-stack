@@ -210,6 +210,29 @@ pub fn add(dir: str, arrived: notes.Arrived) needs { std.sys.Clock, std.sys.Fs, 
     })?
 }
 
+/// The size of the first picture `change` is to store.
+priv fn shape_of(pictures: Vec<(str, str)>) -> (f64, f64) fails { films.Trouble } {
+    if pictures.is_empty() { return (0.0, 0.0) }
+    let first = image.decode(picture_bytes(pictures[0].1)?, image.Caps.default()) catch { _ => fail Trouble.Refused { why: "the picture of option 1 cannot be read" } }
+    (first.w.to_f64(), first.h.to_f64())
+}
+
+/// Asks the creator something nobody wrote a note about: the note `draft` with `sent`, what `change` takes.
+pub fn ask(dir: str, draft: notes.Draft, sent: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
+    let film = read("", dir)
+    let shots = [notes.Shot { t: s.t, name: s.name.clone() } for s in film.shots]
+    let made_of = made_from(dir)
+    alone(dir, { =>
+        let all = rows(dir)?
+        let (named, pictures) = with_names(draft.json(shots, film.duration), sent)?
+        let asked = notes.Draft { canvas: shape_of(pictures)?, ..draft.clone() }
+        let row = step(asked.json(shots, film.duration), named)?
+        for one in pictures { let _ = keep_picture(dir, one.0, one.1)? }
+        all.push(js.json.set(row, "version", .Str(made_of.clone())))
+        write_rows(dir, all)?
+    })?
+}
+
 /// So many of the creator's last steps can be taken back.
 const STEPS_KEPT: u64 = 60
 

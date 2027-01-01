@@ -24,7 +24,7 @@ pub fn turns(row: std.json.Value) -> Vec<notes.Turn> {
     for ask in js.json.list(js.json.get(row, "asks")) { later.push(Turn { by_ai: false, text: js.json.text(ask, "text"), at: js.json.text(ask, "at"), said: ask.clone() }) }
     for edit in js.json.list(js.json.get(row, "edits")) { later.push(Turn { by_ai: false, text: js.json.text(edit, "was"), at: js.json.text(edit, "at"), reworded: true }) }
     later.sort_by { (a: notes.Turn, b: notes.Turn) -> std.Ordering => a.at.cmp(b.at) }
-    let out: Vec<notes.Turn> = [Turn { by_ai: false, text: js.json.text(row, "text"), at: js.json.text(row, "at") }]
+    let out: Vec<notes.Turn> = [Turn { by_ai: is_by_ai(row), text: js.json.text(row, "text"), at: js.json.text(row, "at") }]
     out.append_cloned(later)
     out
 }

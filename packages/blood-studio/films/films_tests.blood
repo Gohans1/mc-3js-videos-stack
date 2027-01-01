@@ -178,6 +178,30 @@ test "options are stored with their pictures under names of their own, and one w
     }
 }
 
+test "the AI asks in a film without a video or a note, and the answer can be taken back" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [])?
+        let white = "data:image/png;base64,"
+        let png = image.png_encode(image.Image { w: 200, h: 100, pixels: Vec.filled<u8>(80000, 255) })?
+        std.enc.push_base64(mut white, png.view_of(), png.len(), .Standard)
+        let draft = notes.Draft {
+            id: "q", by_ai: true, has_moment: false, at: "2026-12-27T00:00:00.000Z", t: 0.0, text: "Which house?", wants: .None, kind: .Fix, pin: .None, source: .None, marks: []
+            playing: false, rate: 1.0, muted: false, volume: 1.0, canvas: (0.0, 0.0), screen: (0.0, 0.0), phone: false
+        }
+        ask(dir, draft, json("{\"options\":{\"options\":[{\"name\":\"Brick\",\"data\":\"$white\",\"did\":\"brick\"},{\"name\":\"Wood\"}]}}"))?
+        let .Some(asked) = notes.Note.read(rows(dir)?[0]) else { assert false; return }
+        let .Some(round) = asked.round() else { assert false; return }
+        assert asked.by_ai && asked.state == .Waiting && asked.canvas == .Some((200.0, 100.0)) && std.sys.Fs.exists("$dir/${round.options[0].picture}")?
+        change(dir, "q", json("{\"pick\":{\"round\":\"${round.at}\",\"picked\":[1]}}"), "op1")?
+        assert notes.state_of(rows(dir)?[0]) == .Done
+        change(dir, "q", json("{\"undo\":\"op1\"}"), "op2")?
+        assert notes.state_of(rows(dir)?[0]) == .Waiting
+    }
+}
+
 test "the creator's answer keeps the pictures they added, and what they drew is painted on a copy of the option" {
     provide { std.sys.Host } {
         let home = std.r#test.TempDir.with_prefix("films-")?

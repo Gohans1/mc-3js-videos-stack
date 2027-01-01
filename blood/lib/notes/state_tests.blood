@@ -158,7 +158,7 @@ test "options need a name, and the first is in the film" {
     assert why(door(), "{\"options\":{\"options\":[{\"name\":\"Dusk\",\"picture\":\"p\"},$one]}}", "t").contains("build it into the film first")
     assert why(door(), "{\"options\":{\"options\":[$one,$one]}}", "t").contains("option 2 has a did")
     assert state_of(after(door(), "{\"options\":{\"options\":[$one]}}", "t")) == .Waiting
-    // How many the creator asked for is a wish.
+    // Nothing refuses another number than the creator asked for.
     assert state_of(after(after(door(), "{\"wantsOptions\":10}", "t0"), "{\"options\":{\"options\":[$one]}}", "t")) == .Waiting
     assert why(door(), "{\"options\":{\"options\":[]}}", "t").contains("1 to 20 options at a time, got 0")
     assert why(door(), "{\"options\":{\"options\":[$one,{\"picture\":\"p\"}]}}", "t") == "option 2 needs its name"
@@ -267,4 +267,17 @@ test "a choice that must stay waits for the AI to finish, and another choice dro
 test "a rule written for the whole film cannot become a note about a moment" {
     let rule = json("{\"id\":\"a\",\"text\":\"no text on screen\",\"t\":0,\"time\":\"0:00\",\"shot\":null,\"purpose\":\"rule\"}")
     for name in ["always", "feedback"] { assert why(rule, "{\"purpose\":\"$name\"}", "t").contains("no moment") }
+}
+
+test "what the AI asks about no moment is answered as a note is, and what must stay of it holds in the whole film" {
+    let asks = Draft { by_ai: true, text: "Which house?", wants: .None, ..draft(.None, 3.0) }
+    assert Note.read(asks.json([], 9.0)) is .Some(placed) && placed.by_ai && placed.has_moment && placed.t == 3.0
+    let row = Draft { has_moment: false, ..asks }.json([], 9.0)
+    assert Note.read(row) is .Some(n) && n.by_ai && !n.has_moment && !Filter { near: .Some(0.0) }.takes(n) && Filter {}.takes(n)
+    let sent = after(row, "{\"options\":{\"heavy\":\" all its shots \",\"options\":[{\"name\":\"Brick\",\"did\":\"brick house\",\"picture\":\"p\"},{\"name\":\"Wood\",\"picture\":\"q\"}]}}", "t1")
+    assert state_of(sent) == .Waiting && Round.read(js.json.list(js.json.get(sent, "rounds"))[0]).heavy == "all its shots"
+    let kept = after(sent, "{\"pick\":{\"round\":\"t1\",\"picked\":[1],\"always\":{\"id\":\"k\"}}}", "t2")
+    assert state_of(kept) == .Done && member(kept, "fixes") == "[{\"what\":\"brick house\",\"at\":\"t2\",\"after\":\"p\"}]"
+    let (_, lasting) = parted(kept)
+    assert Note.read(lasting) is .Some(rule) && rule.kind == .Rule && rule.text == "Which house? Brick" && !rule.has_moment && !rule.by_ai
 }

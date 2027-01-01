@@ -7042,7 +7042,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "options",
     category: "daily",
     summary:
-      "Send the creator 1 to 20 options to decide on a note, also when it collides with an Always or a rule; they choose in Blood Studio.",
+      "Send the creator 1 to 20 options to decide on a note, or with --ask on a question of the AI's own; they choose in Blood Studio.",
     runner: "bun-script",
     target: "options",
     cwdModes: ["film"],
@@ -7051,8 +7051,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         key: "id",
         label: "Note ID / #N",
         type: "choice",
-        required: true,
         choiceSource: "notes",
+        hint: "Left out with --ask.",
       },
       {
         key: "list",
@@ -7061,6 +7061,26 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         required: true,
         placeholder: "renders/options/list.json",
         hint: "An array of { picture, name, why, make? } in the order of the AI's taste, best first: that one is already built into the film, with did: what it changed. bun run options --help shows one.",
+      },
+      {
+        key: "--ask",
+        label: "Ask Without a Note",
+        type: "string",
+        placeholder: "Which house does he live in?",
+        hint: "The AI's own question, at any time, also before there is a video.",
+      },
+      {
+        key: "--t",
+        label: "Second",
+        type: "string",
+        placeholder: "12.5",
+        hint: "With --ask, only when it is about one moment of the film.",
+      },
+      {
+        key: "--heavy",
+        label: "Cost of Turning Back",
+        type: "string",
+        hint: "A few words, only for a choice that costs much to turn back.",
       },
       {
         key: "--text",

@@ -9,6 +9,8 @@ const FRAME_NS: u64 = 180_000_000_000
 /// Why one note could not be worked on; the others still are.
 priv struct Refused { why: str }
 
+const NO_MOMENT: str = "your question is about no moment of the film"
+
 priv fn has_at(bytes: Vec<u8>, at: u64, part: [u8]) -> bool { bytes.len() >= at + part.len() && bytes[at..at + part.len()] == part }
 
 /// The picture as `films.change` stores it.
@@ -75,6 +77,7 @@ priv fn ask_renderer(dir: str, words: Vec<str>) -> std.json.Value needs { std.sy
 /// Takes the frame of the draft, or of a span, at the note's second into `out` and answers which video it came from.
 priv fn take_frame(dir: str, row: std.json.Value, out: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refused } {
     let id = js.json.text(row, "id")
+    if !notes.has_moment(row) { fail Refused { why: "$NO_MOMENT: pass --after <image> or --no-after \"<reason>\"" } }
     if js.json.truthy(js.json.get(row, "freeCam")) {
         fail Refused { why: "written through the free camera, which the draft does not show: take that view (bun run notes $id, bun run render stills --inspect ...) and pass --after <image> --cam ... --t ..." }
     }

@@ -31,6 +31,9 @@ pub fn place_at(shots: Vec<notes.Shot>, duration: f64, t: f64) -> notes.Place {
 /// What a new note is made of.
 pub struct Draft {
     pub id: str
+    /// `Note.by_ai` and `Note.has_moment`.
+    pub by_ai: bool = false
+    pub has_moment: bool = true
     /// Now, as `js.iso` writes it.
     pub at: str
     pub t: f64
@@ -65,12 +68,13 @@ pub fn shot_of(source: Option<notes.Source>, shots: Vec<notes.Shot>, duration: f
 /// The note as the file keeps it.
 pub fn Draft.json(d: notes.Draft, shots: Vec<notes.Shot>, duration: f64) -> std.json.Value {
     // A rule holds in the whole film: it has words and no moment.
-    let has_moment = d.kind != .Rule
+    let has_moment = d.has_moment && d.kind != .Rule
     let t = if has_moment { js.rounded(std.num.max(d.t, 0.0), 3) } else { 0.0 }
     let place = if has_moment { shot_of(d.source, shots, duration, d.t) } else { Option<notes.Place>.None }
     let out = std.json.object()
     out.push("id", .Str(d.id.clone()))
     out.push("at", .Str(d.at.clone()))
+    if d.by_ai { out.push("by", .Str("ai")) }
     out.push("t", js.json.of(t))
     out.push("time", .Str(ink.stamp(t)))
     out.push("frame", js.json.of(js.round(t * ink.FPS)))

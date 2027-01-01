@@ -220,6 +220,7 @@ priv struct Told {
     /// What the creator said before.
     answered: Vec<str>
     says: Vec<str>
+    heavy: Vec<str>
     collides: Vec<Vec<str>>
 }
 
@@ -227,6 +228,7 @@ priv fn collides_h(lines: Vec<str>) -> f32 { std.num.max(lines.len().to_f32() * 
 
 priv fn Told.h(t: Told) -> f32 {
     let h = (t.note.len() + t.answered.len() + t.says.len()).to_f32() * LINE_H
+    if !t.heavy.is_empty() { h += collides_h(t.heavy) }
     for lines in t.collides { h += collides_h(lines) }
     if h == 0.0 { 0.0 } else { h + 12.0 }
 }
@@ -262,7 +264,7 @@ priv fn choosing(s: app.Model, width: f32, height: f32) -> Option<Choosing> {
     let area = rect(0.0, top, width, height - top)
     let before = s.room.media(n).before
     let ratio = picture_ratio(s, n)
-    let number = if s.room.book.numbers.lookup(n.id) is .Some(k) { "#$k" } else { "" }
+    let number = joined([if s.room.book.numbers.lookup(n.id) is .Some(k) { "#$k" } else { "" }, if n.by_ai { AI_ASKS } else { "" }])
     let pictures = s.room.option_pictures(round)
     let wide = width >= WIDE_W
     let w = if wide { std.num.min(width - OPTIONS_PAD * 2.0, OVER_W) } else { width - PHONE_PAD * 2.0 }
@@ -274,6 +276,7 @@ priv fn choosing(s: app.Model, width: f32, height: f32) -> Option<Choosing> {
         note: if in_head || note.is_empty() { [] } else { s.fonts.wrapped(note, w, app.BODY, 0) }
         answered: if last == 0 || n.state != .Waiting { [] } else { s.fonts.wrapped("You said: ${one_line(n.asks[last - 1].text)}", w, app.BODY, 0) }
         says: if round.text.is_empty() { [] } else { s.fonts.wrapped(round.text, w, app.STRONG, 0) }
+        heavy: if round.heavy.is_empty() { [] } else { s.fonts.wrapped(one_line(round.heavy), w - heavy_w(s), app.BODY, 0) }
         collides: [s.fonts.wrapped(collision(s, id), w - 80.0, app.BODY, 0) for id in against]
     }
     let over = if wide { std.num.min(words.h(), std.f32.floor(height * WORDS_MOST)) } else { 0.0 }
@@ -310,12 +313,25 @@ priv fn put_all_of(mut v: ui.View<app.Msg>, own: app.RoomLook, key: str, r: ui.R
     })
 }
 
+/// What `HEAVY` takes before the words of it.
+priv fn heavy_w(s: app.Model) -> f32 { s.fonts.width(HEAVY, app.LABEL) + 22.0 }
+
+/// What turning back costs, where that is much.
+priv fn heavy_line(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, c: Choosing) {
+    if c.words.heavy.is_empty() { return }
+    v.row("heavy", ui.Box { h: .Fixed(collides_h(c.words.heavy)), gap: 8.0 }, |mut v| {
+        word_chip(s, mut v, "mark", HEAVY, .Conflict)
+        text_lines(mut v, "cost", c.words.heavy, own.collides)
+    })
+}
+
 /// The note and what the AI says to it.
 priv fn words_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, c: Choosing) {
     v.col("lines", ui.Box {}, |mut v| {
         text_lines(mut v, "note", c.words.note, look.body)
         text_lines(mut v, "answered", c.words.answered, look.soft)
         text_lines(mut v, "says", c.words.says, look.strong)
+        heavy_line(s, mut v, own, c)
         for i in 0..c.words.collides.len() {
             let lines = c.words.collides[i].clone()
             v.row_ix(i, ui.Box { h: .Fixed(collides_h(lines)), gap: 8.0 }, |mut v| {
@@ -744,7 +760,10 @@ priv fn option_alone(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, o
     let words_w = w - PHONE_PAD * 2.0
     let words = std.num.min(highest_words(s.fonts, c.options, words_w), std.f32.floor(c.area.h * WORDS_MOST))
     written(s, mut v, look, own, c, at, "why", rect(PHONE_PAD, strip_y - 10.0 - words, words_w, words))
-    let stage = rect(0.0, c.area.y + OPTIONS_HEAD, w, strip_y - 10.0 - words - WORDS_GAP - bar - c.area.y - OPTIONS_HEAD)
+    let heavy = if c.words.heavy.is_empty() { 0.0 } else { collides_h(c.words.heavy) + 6.0 }
+    if heavy > 0.0 { put_at(mut v, "heavy place", rect(PHONE_PAD, c.area.y + OPTIONS_HEAD, words_w, heavy), own.clear, |mut v| { heavy_line(s, mut v, own, c) }) }
+    let top = c.area.y + OPTIONS_HEAD + heavy
+    let stage = rect(0.0, top, w, strip_y - 10.0 - words - WORDS_GAP - bar - top)
     clip_bar(s, mut v, look, own, c, rect(PHONE_PAD, stage.y + stage.h + 2.0, w - PHONE_PAD * 2.0, TOUCH))
     let swaps = c.seen.before && !c.before.is_empty()
     put_at(mut v, "stage", stage, own.clip, |mut v| {

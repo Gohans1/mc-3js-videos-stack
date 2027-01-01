@@ -24,8 +24,8 @@ const answer = (dir, ...args) => spawnSync(MC, ["note", ...args], { cwd: dir, en
 
 test("a note that wants options says so wherever the AI reads it, and gives the pick back with how it was made", () => {
   const dir = film({ id: "a", t: 10, time: "0:10.000", shot: 2, text: "warmer light", wantsOptions: 5, at: "2026-11-01" });
-  assert.match(list(dir).stdout, /wants about 5 options/);
-  assert.match(answer(dir, "claim", "a").stdout, /about 5 draft pictures.*bun run options a/);
+  assert.match(list(dir).stdout, /wants 5 options/);
+  assert.match(answer(dir, "claim", "a").stdout, /5 draft pictures.*bun run options a/);
   assert.match(answer(dir, "done", "a", "--no-after", "x").stderr, /bun run options/);
 
   const data = `data:image/png;base64,${PNG_1X1.toString("base64")}`;

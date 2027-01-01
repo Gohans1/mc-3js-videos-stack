@@ -1,4 +1,5 @@
-/// `always`, `rule`, `delete`, and `edit` of the two: what must hold at a moment or in the whole film, written down for the creator.
+/// `always`, `rule`, and `edit` of the two: what must hold at a moment or in the whole film, written down for the creator.
+/// `delete` takes those, and questions of the AI that nobody answered.
 namespace note
 
 priv fn words_after(asked: Asked, from: u64) -> str { std.text.join(asked.words.slice(std.num.min(from, asked.words.len()), asked.words.len()), " ").trim().clone() }
@@ -62,9 +63,10 @@ priv fn reword(dir: str, asked: Asked, one: films.Called, row: std.json.Value) n
 }
 
 priv fn delete(dir: str, asked: Asked) needs { Work } fails { args.Halt, std.sys.IoError } {
-    if asked.words.len() != 2 || has_options(asked) { fail wrong("which one? bun run note delete ID (one always or rule)") }
+    if asked.words.len() != 2 || has_options(asked) { fail wrong("which one? bun run note delete ID (an always, a rule, or a question you asked)") }
     let (one, row) = find(dir, asked.words[1]) catch { Refused { why } => fail wrong(why) }
-    if !notes.kind_of(row).stands() { fail wrong("only an always or a rule can be deleted here: a note to fix is the creator's to delete") }
+    let is_mine = notes.is_by_ai(row) && js.json.list(js.json.get(row, "asks")).is_empty()
+    if !notes.kind_of(row).stands() && !is_mine { fail wrong("only an always, a rule, or a question you asked and nobody answered can be deleted here: a note of the creator is theirs to delete") }
     change(dir, one.id, member("remove", .Bool(true))) catch { Refused { why } => fail wrong(why) }
     std.sys.Stdio.write_out("${label(one, row)}: deleted (bring it back: bun run note restore ${one.id})\n")?
 }

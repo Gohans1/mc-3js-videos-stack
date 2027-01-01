@@ -22,7 +22,7 @@ pub struct Command {
 
 pub fn commands() -> Vec<notes.Command> {
     [
-        Command { name: "image", what: "Pictures to choose from", values: [Value { name: "3", what: "pictures" }, Value { name: "5", what: "pictures" }, Value { name: "10", what: "pictures" }, Value { name: "20", what: "pictures, the most at once" }], counts: true }
+        Command { name: "image", what: "Pictures to choose from", values: [Value { name: "4", what: "pictures" }, Value { name: "5", what: "pictures" }, Value { name: "10", what: "pictures" }, Value { name: "20", what: "pictures, the most at once" }], counts: true }
         Command { name: "video", what: "Short videos to choose from", values: [Value { name: "3", what: "videos" }, Value { name: "5", what: "videos" }, Value { name: "10", what: "videos" }, Value { name: "20", what: "videos, the most at once" }], counts: true }
         Command {
             name: "quality", what: "How fine the pictures are rendered"
