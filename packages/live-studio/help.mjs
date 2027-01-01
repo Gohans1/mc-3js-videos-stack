@@ -19,9 +19,9 @@ const GROUPS = [
   [
     "Make the film",
     {
-      studio:
       "studio:old":
         "archived, use studio: the older JavaScript studio with the live 3D scene, timeline and Compare; it still starts, but gets no more work (bun run studio:old --detach; --status, --stop, --lan)",
+      studio:
         "watch the rendered videos and write notes in Blood Studio, on the computer or the phone (zero 3D; bun run studio [port] [--detach|--status|--stop|--lan])",
       "blood-studio":
         "Blood Studio: every asset, person, motion, camera move, sound, look and film of the repo in one window, each to look at, adjust and copy (repo root; bun run blood-studio)",
