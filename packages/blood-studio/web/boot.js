@@ -2,6 +2,7 @@ import { start } from './host.js'
 import { createPortals, place } from './portals.js'
 import { openDrafts, watchServer } from './alive.js'
 import { bindTouchScroll, bindRightClick, bindShortcuts } from './input.js'
+import { liftWords } from './layers.js'
 
 const RETRY_MS = 2000
 const REJECTED = 0
@@ -277,6 +278,7 @@ const PERFORM = {
 const drafts = await openDrafts(id => id.startsWith(ROOM) && tellRoom({ NotKept: { id: id.slice(ROOM.length) } }))
 
 app = await start({
+  beforePaint: liftWords,
   onFrame(frame) {
     for (const control of frame.controls) control.name ||= control.value
     portals.sync(frame)
@@ -297,7 +299,7 @@ const usesPointer = yes => {
 addEventListener('pointerdown', () => usesPointer(true), { capture: true })
 addEventListener('keydown', () => usesPointer(false), { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
-bindTouchScroll(surface, app.send, (x, y) => room?.isStage(x, y) ?? false)
+bindTouchScroll(surface, app, (x, y) => room?.isStage(x, y) ?? false)
 bindRightClick(surface, app.send, (x, y) => room?.isPicture(x, y) ?? false, (x, y) => room?.isStage(x, y) ?? false)
 bindShortcuts(surface, app.send, () => location.hash.startsWith('#/film/'), () => byPointer)
 function route() {

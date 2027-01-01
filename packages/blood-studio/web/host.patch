@@ -2,15 +2,16 @@ diff --git a/host.js b/host.js
 index fb2cd6e..10b401a 100644
 --- a/host.js
 +++ b/host.js
-@@ -917,6 +917,7 @@ export async function start(opts = {}) {
+@@ -917,6 +917,8 @@ export async function start(opts = {}) {
  
    function paint(frame) {
++    opts.beforePaint?.(frame)
      lastInterleaved = !!draw(frame, width, height, scale, { baseInk: ink, overlayInk, showShapes, showLabels })
 +    opts.onFrame?.(frame, { width, height, scale })
    }
  
    function releasePointer() {
-@@ -1248,6 +1249,8 @@ export async function start(opts = {}) {
+@@ -1248,6 +1250,8 @@ export async function start(opts = {}) {
        accessOverlay.classList.toggle('inspect', e.target.checked)
      })
      teardown.announce = announcer.announce
@@ -19,7 +20,7 @@ index fb2cd6e..10b401a 100644
      if (!showShapes) applyShapesVis()
      if (!showLabels) applyLabelsVis()
      resize()
-@@ -1267,6 +1270,6 @@ function fail(err) {
+@@ -1267,6 +1271,6 @@ function fail(err) {
    }
  }
  

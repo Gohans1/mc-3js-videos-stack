@@ -20,6 +20,10 @@ Blood Studio viết bằng Blood. Trình duyệt và WebView2 vẫn giữ nhữn
 | Bàn phím | Ô chữ nhận bàn phím ngay khi có lệnh Field, vì chỗ của nó có thể đã trên màn hình và không có khung hình nào tới nữa. Mặt vẽ giữ focus để chuyển phím cho thẻ Blood chọn, và nút vừa được bấm bằng chuột không giữ mất phím cách. |
 | Ảnh của video | toDataURL chạy ngay. toBlob và convertToBlob đợi lúc trình duyệt rảnh, có khi tới một giây. Khung hình và ảnh cắt lấy cùng lúc, trước khi video trên màn hình chạy tiếp. Ảnh ở giây khác lấy từ một video riêng. |
 | Kéo thanh thời gian | Chỉ chỗ mới nhất được nhảy tới, vì tay kéo hỏi nhiều chỗ hơn video kịp đi. |
+| Vuốt bằng ngón tay | Chạy như trang thường của Chrome trên Android: đường trượt, cách đo tốc độ và cách cộng dồn hai cú vuốt lấy từ mobile_scroller.cc, velocity_tracker.cc và fling_booster.cc. Đừng chỉnh số theo Chrome trên Windows, nó dùng đường khác và dừng sau ba màn hình. |
+| Cú chạm được giữ lại | Blood nhận cú chạm sau 100 ms hoặc khi nhấc tay, nên ngón tay bắt đầu vuốt không làm sáng dòng nào. Chạm để dừng danh sách đang trượt không mở gì. Hết danh sách thì cú trượt dừng ngay để lần chạm sau có tác dụng. |
+| Một bước cuộn vẽ một lần | Con trỏ tới, cuộn, con trỏ rời đi là ba bước của Blood trong cùng một thời điểm, chỉ bước cuối được vẽ. |
+| Chữ nằm trên hình | Blood chỉ đoán thô hình nào đè lên chữ, và mỗi lần đoán có thì cả cửa sổ bị chép thêm vài lần mỗi khung. layers.js xét đúng từng ô và chỉ để lại khi hình thật sự che chữ. |
 | Rời món 3D | Quay lại món 3D trong một thời gian ngắn không dựng lại 3D. Sau đó card màn hình được trả lại. |
 | Vẽ ảnh mẫu | tools/pictures dùng đúng một thư mục trang, dọn trước mỗi lần chạy. Chỉ người giữ draw.lock được vẽ, nên lần chạy bị giết chỉ để lại tối đa một thư mục. |
 | Ảnh của chuyển cảnh và cú máy | Chọn khoảnh khắc khác cả hai đầu nhất chứ không lấy giữa, vì phần lớn cú máy đã gần xong ở giữa. |

@@ -1,71 +1,133 @@
 import { EV } from './abi.js'
+import { flingOf, velocityOf } from './fling.js'
 
 const SLOP_PX = 8
-const FRICTION_MS = 325
-const STOP_PX_PER_MS = 0.02
+const PRESS_AFTER_MS = 100
+const PAUSE_MS = 50
+const BOOSTED_FROM_PX_S = 350
 
-export function bindTouchScroll(surface, send, isDrawnOn) {
+const isField = event => event.target.matches?.('input, textarea') ?? false
+
+const WITHHELD = 'withheld from the surface'
+const PRESSED = 'pressed on the surface'
+const CAUGHT = 'caught a moving list'
+const SCROLLING = 'scrolling'
+
+export function bindTouchScroll(surface, app, isDrawnOn) {
   let touch = null
-  let momentum = 0
-  const leave = () => send(EV.move, 0, -16, -16)
+  let drag = null
+  let fling = null
+  let ticking = 0
+  let lastPlaces = ''
 
-  // What scrolls is what lies under the pointer, and a pointer left there lights up every row that passes.
-  function scroll(x, y, dy) {
-    send(EV.move, 0, Math.round(x * 16), Math.round(y * 16))
-    send(EV.scroll, 0, 0, Math.round(dy * 16))
-    leave()
+  const leave = () => app.send(EV.move, 0, -16, -16)
+
+  function scrollInOnePaint({ x, y }, dy) {
+    const now = performance.now()
+    app.ui.step(now, EV.move, 0, Math.round(x * 16), Math.round(y * 16))
+    app.ui.step(now, EV.scroll, 0, 0, Math.round(dy * 16))
+    return app.send(EV.move, 0, -16, -16, now)
   }
 
-  function fling(x, y, velocity) {
-    let before = performance.now()
-    const step = now => {
-      const dt = now - before
-      before = now
-      velocity *= Math.exp(-dt / FRICTION_MS)
-      if (Math.abs(velocity) < STOP_PX_PER_MS) return
-      scroll(x, y, velocity * dt)
-      momentum = requestAnimationFrame(step)
-    }
-    momentum = requestAnimationFrame(step)
+  function hasListMoved(frame) {
+    const before = lastPlaces
+    lastPlaces = frame ? frame.runs.map(run => `${run.y} ${run.text}`).join() : ''
+    return lastPlaces !== before
   }
 
-  const owns = event => event.pointerType === 'touch' && surface.contains(event.target)
+  function coast(now) {
+    const { curve, from, began, gone } = fling
+    const seconds = Math.max(now - began, 0) / 1000
+    const dy = Math.round((curve.positionAt(seconds) - gone) * 16) / 16
+    fling.gone += dy
+    const isAtEnd = dy !== 0 && !hasListMoved(scrollInOnePaint(from, dy)) && Math.abs(dy) >= 1
+    if (isAtEnd || seconds >= curve.duration) fling = null
+  }
+
+  function tick(now) {
+    ticking = 0
+    if (drag) scrollInOnePaint(drag.from, drag.dy)
+    drag = null
+    if (fling) coast(now)
+    if (fling) moveSoon()
+  }
+
+  const moveSoon = () => { ticking ||= requestAnimationFrame(tick) }
+
+  function press() {
+    clearTimeout(touch.pressing)
+    touch.phase = PRESSED
+    touch.down.target.dispatchEvent(new PointerEvent('pointerdown', touch.down))
+  }
+
+  function beginScroll(y) {
+    if (touch.phase === PRESSED) app.ui.step(performance.now(), EV.blur)
+    clearTimeout(touch.pressing)
+    touch.phase = SCROLLING
+    touch.lastY += Math.sign(y - touch.y) * SLOP_PX
+  }
+
+  function follow(event) {
+    const { clientY: y, timeStamp } = event
+    if (timeStamp - touch.path.at(-1)[0] > PAUSE_MS || (y - touch.lastY) * touch.boost < 0) touch.boost = 0
+    drag = { from: touch, dy: (drag?.dy ?? 0) + y - touch.lastY }
+    touch.lastY = y
+    for (const each of event.getCoalescedEvents?.() ?? []) touch.path.push([each.timeStamp, each.clientY])
+    if (touch.path.at(-1)[0] < timeStamp) touch.path.push([timeStamp, y])
+    moveSoon()
+  }
+
+  function letGo(from, at) {
+    if (at - from.path.at(-1)[0] > PAUSE_MS) return
+    const own = velocityOf(from.path)
+    const velocity = own * from.boost > 0 && Math.abs(own) >= BOOSTED_FROM_PX_S ? own + from.boost : own
+    const curve = flingOf(velocity)
+    if (!curve) return
+    fling = { curve, from, velocity, began: performance.now(), gone: 0 }
+    moveSoon()
+  }
+
+  function boostOf(stopped) {
+    const left = stopped ? stopped.curve.velocityAt((performance.now() - stopped.began) / 1000) : 0
+    return Math.abs(left) >= BOOSTED_FROM_PX_S ? stopped.velocity : 0
+  }
 
   addEventListener('pointerdown', event => {
-    cancelAnimationFrame(momentum)
-    if (!owns(event) || !event.isPrimary || isDrawnOn(event.clientX, event.clientY)) return
+    if (!event.isTrusted) return
+    const stopped = fling
+    fling = null
+    if (event.pointerType !== 'touch' || !event.isPrimary || !surface.contains(event.target) || isDrawnOn(event.clientX, event.clientY)) return
     const { pointerId: id, clientX: x, clientY: y, timeStamp } = event
-    touch = { id, x, y, lastY: y, scrolling: false, samples: [[timeStamp, y]] }
+    touch = { id, x, y, lastY: y, phase: PRESSED, down: event, pressing: 0, path: [[timeStamp, y]], boost: boostOf(stopped) }
+    if (isField(event)) return
+    event.stopPropagation()
+    event.preventDefault()
+    touch.phase = stopped ? CAUGHT : WITHHELD
+    if (!stopped) touch.pressing = setTimeout(press, PRESS_AFTER_MS)
   }, { capture: true })
 
   addEventListener('pointermove', event => {
-    if (!touch || event.pointerId !== touch.id) return
-    const { clientX: x, clientY: y, timeStamp } = event
-    if (!touch.scrolling) {
-      if (Math.abs(y - touch.y) < SLOP_PX || Math.abs(y - touch.y) < Math.abs(x - touch.x)) return
-      touch.scrolling = true
-      send(EV.blur)
-    }
-    event.stopPropagation()
-    scroll(touch.x, touch.y, y - touch.lastY)
-    touch.lastY = y
-    touch.samples.push([timeStamp, y])
-    while (touch.samples.length > 2 && timeStamp - touch.samples[0][0] > 80) touch.samples.shift()
+    if (event.pointerId !== touch?.id) return
+    const [aside, along] = [Math.abs(event.clientX - touch.x), Math.abs(event.clientY - touch.y)]
+    if (touch.phase === WITHHELD && aside >= SLOP_PX && aside > along) press()
+    if (touch.phase !== SCROLLING && along >= SLOP_PX && along >= aside) beginScroll(event.clientY)
+    if (touch.phase !== PRESSED) event.stopPropagation()
+    if (touch.phase === SCROLLING) follow(event)
   }, { capture: true })
 
   addEventListener('pointerup', event => {
-    if (!touch || event.pointerId !== touch.id) return
-    const { scrolling, samples, x, y } = touch
+    if (event.pointerId !== touch?.id) return
+    if (touch.phase === WITHHELD) press()
+    const from = touch
     touch = null
-    setTimeout(leave)
-    if (!scrolling) return
-    const [t0, y0] = samples[0]
-    const [t1, y1] = samples[samples.length - 1]
-    if (t1 > t0 && event.timeStamp - t1 < 60) fling(x, y, (y1 - y0) / (t1 - t0))
+    if (from.phase === PRESSED) setTimeout(leave)
+    else event.stopPropagation()
+    if (from.phase === SCROLLING) letGo(from, event.timeStamp)
   }, { capture: true })
 
   addEventListener('pointercancel', event => {
     if (event.pointerId !== touch?.id) return
+    clearTimeout(touch.pressing)
     touch = null
     setTimeout(leave)
   }, { capture: true })

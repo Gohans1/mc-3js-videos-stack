@@ -28,8 +28,10 @@ test("the page starts with its own parts alone: no viewer, no 3D, no room", () =
     "web/abi.js",
     "web/alive.js",
     "web/boot.js",
+    "web/fling.js",
     "web/host.js",
     "web/input.js",
+    "web/layers.js",
     "web/pictures.js",
     "web/portals.js",
   ]);
