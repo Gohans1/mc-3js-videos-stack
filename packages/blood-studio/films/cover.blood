@@ -1,0 +1,32 @@
+/// The picture a film has in the list of films: a moment of its newest whole render.
+namespace films
+
+const WHOLE: [str; 4] = ["final.mp4", "draft.mp4", "final_video.mp4", "draft_video.mp4"]
+/// Parts of the film, past its titles. A moving camera blurs some of them.
+const COVER_MOMENTS: [f64; 3] = [0.3, 0.5, 0.7]
+/// Three to four, sharp at 72 points on a phone's screen.
+const COVER_SCALE: str = "scale=216:288:force_original_aspect_ratio=increase,crop=216:288"
+
+priv fn newest_render(dir: str) -> Option<Found> needs { std.sys.Fs } {
+    let best = Found { path: "", size: 0, made: 0 }
+    for name in WHOLE {
+        if stat_of(dir, "renders/$name") is .Some(f) && f.made > best.made { best = f.clone() }
+    }
+    if best.path.is_empty() { .None } else { .Some(best) }
+}
+
+/// Names the cover the film has now; empty while nothing was rendered.
+pub fn cover_version(dir: str) -> str needs { std.sys.Fs } { if newest_render(dir) is .Some(f) { "${f.size}-${modified_ms(f.made)}" } else { "" } }
+
+/// The cover, as JPEG: the sharpest of the moments, which takes the most bytes.
+pub fn cover(dir: str) -> Option<Vec<u8>> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let made = newest_render(dir) ?? return .None
+    let file = "$dir/${made.path}"
+    let about = measured(file) ?? return .None
+    let best: Vec<u8> = []
+    for part in COVER_MOMENTS {
+        let picture = frame_at(file, about.duration * part, COVER_SCALE, 5) ?? continue
+        if picture.len() > best.len() { best = move picture }
+    }
+    if best.is_empty() { .None } else { .Some(best) }
+}

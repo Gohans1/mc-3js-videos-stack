@@ -309,6 +309,26 @@ test "the list of films starts with what changed last and counts the notes that 
         assert [f.id.clone() for f in found] == ["new", "old"]
         assert found[0].name == "portrait" && found[0].open == 1 && found[0].waiting == 1 && found[0].place == "new"
         assert found[1].changed_ms == 1000 && found[1].open == 0
+        assert found[0].cover == "" && found[1].cover == (version("$repo/films/old", "renders/draft.mp4") ?? "gone")
+    }
+}
+
+test "a film shows its newest whole render in the list, cut to the shape of its card" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [])?
+        assert cover_version(dir) == "" && cover(dir) is .None
+        let _ = ffmpeg.run("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=10:duration=2", "-pix_fmt", "yuv420p", "$dir/renders/draft.mp4"], 60)?
+        std.sys.write_text("$dir/renders/final.mp4", "an older one")?
+        std.sys.write_text("$dir/renders/span_0-4.mp4", "a part")?
+        let time = std.sys.FileTime.At { value: std.time.Timestamp { ns: 1000000000 } }
+        std.sys.Fs.set_times("$dir/renders/final.mp4", time, time)?
+        assert cover_version(dir) == (version(dir, "renders/draft.mp4") ?? "gone")
+        std.sys.Fs.write("$dir/cover.jpg", cover(dir) ?? [])?
+        let shape = measured("$dir/cover.jpg") ?? return
+        assert shape.width == 216 && shape.height == 288
     }
 }
 

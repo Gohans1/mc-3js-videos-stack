@@ -1,0 +1,70 @@
+namespace app
+
+priv fn film_row(place: str, waiting: u64) -> protocol.FilmRow { protocol.FilmRow { id: place.clone(), name: place.replace("_khoahoc-", "").clone(), place: place.clone(), changed_ms: 5, waiting, cover: "1-2" } }
+
+priv fn films_page(width: f32, rows: Vec<protocol.FilmRow>) -> app.Model {
+    let model = app.Model {}
+    app.plan(mut model, width, HEIGHT)
+    app.receive(mut model, .Route { path: "films" })
+    let _ = app.hear(mut model, .Films { films: protocol.Films { films: rows.clone() } })
+    app.plan(mut model, width, HEIGHT)
+    model
+}
+
+/// The list from top to bottom: heads, folders of films, and the line that shows the copies.
+priv fn listed(s: app.Model) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in film_lines(s, app.frame_of(s, s.width)) {
+        match line.piece {
+            .Head { title, count, .. } => out.push("$title $count")
+            .Cards { films } => for i in films { out.push(s.films.list[i].place.clone()) }
+            .Copies { count, .. } => out.push("copies $count")
+            .Nothing => out.push("nothing")
+            .End => {}
+        }
+    }
+    out
+}
+
+const PLACES: [(str, u64); 5] = [("prison-bus", 0), ("_khoahoc-tank-man", 0), ("drip-groove", 7), ("_khoahoc-farm-stay", 2), ("tank-man", 0)]
+
+priv fn five_films(width: f32) -> app.Model { films_page(width, [film_row(place.0, place.1) for place in PLACES]) }
+
+test "films that need the person come first, and copies stay folded until somebody opens them" {
+    let model = five_films(412.0)
+    assert listed(model) == ["Needs you 2", "drip-groove", "_khoahoc-farm-stay", "Films 2", "prison-bus", "tank-man", "copies 1"]
+    assert listed(presses(model, .ToggleCopies)) == ["Needs you 2", "drip-groove", "_khoahoc-farm-stay", "Films 2", "prison-bus", "tank-man", "copies 1", "_khoahoc-tank-man"]
+}
+
+test "a search finds a film by the words of its card, copies too" {
+    let model = five_films(412.0)
+    assert listed(presses(model, .FindFilm("Tank man"))) == ["Films 1", "tank-man", "copies 1", "_khoahoc-tank-man"]
+    assert listed(presses(model, .FindFilm("tank-m"))) == ["Films 1", "tank-man", "copies 1", "_khoahoc-tank-man"]
+    assert listed(presses(model, .FindFilm("whale"))) == ["nothing"]
+    model.scroll = 200.0
+    assert presses(model, .FindFilm("tank")).scroll == 0.0
+}
+
+test "a card is called what a person would call the film, and a copy by its folder" {
+    assert film_title(film_row("cant-sleep-at-night", 0)) == "Cant sleep at night"
+    assert film_title(film_row("_khoahoc-tank-man", 0)) == "Khoahoc tank man"
+    assert film_title(protocol.FilmRow { id: "x", name: "đêm-trắng", place: "x" }) == "đêm trắng"
+}
+
+test "the end of a long list is in view when it is scrolled all the way, on a phone and on a wide screen" {
+    for width in [412.0f32, 1920.0f32] {
+        let model = films_page(width, [film_row("film-$i", 0) for i in 0..40])
+        model.scroll = 1000000.0
+        let frame = app.frame_of(model, width)
+        let places = film_places(model, frame, HEIGHT)
+        assert places.end == places.lines.len() && places.first > 0
+        let bottom = places.top
+        for i in places.first..places.end { bottom += places.lines[i].h }
+        assert (bottom - places.reach.view_h).abs() < 0.5
+    }
+}
+
+test "the host is told where the picture of every film is" {
+    let model = five_films(412.0)
+    for film in model.films.list { assert model.room.slot("api/films/${film.id}/cover?v=1-2").is_some() }
+}

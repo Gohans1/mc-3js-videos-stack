@@ -96,6 +96,8 @@ pub struct FilmRow {
     pub waiting: u64 = 0
     /// Those the AI is fixing are among them.
     pub open: u64 = 0
+    /// Names the picture of the film: another one is another picture. Empty while nothing was rendered.
+    pub cover: str = ""
 }
 
 /// `GET /api/films`, the newest change first.

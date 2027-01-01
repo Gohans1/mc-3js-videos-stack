@@ -157,6 +157,7 @@ pub enum Msg {
     OpenFilm(str)
     CloseFilm
     FindFilm(str)
+    ToggleCopies
     WriteFolder(str)
     /// Looks for films in the folder that was written.
     AddFolder
@@ -573,7 +574,8 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
             leave_film(mut model)
             model.outbox.push(.Address { path: "films" })
         }
-        .FindFilm(query) => { model.films.query = move query }
+        .FindFilm(query) => { model.films.query = move query; model.scroll = 0.0 }
+        .ToggleCopies => { model.films.copies = !model.films.copies }
         .WriteFolder(path) => { model.films.folder = move path; model.films.refused = "" }
         .AddFolder => if !model.films.folder.trim().is_empty() { model.outbox.push(.SetFolder { path: model.films.folder.trim().clone(), remove: false }) }
         .RemoveFolder(path) => { model.films.folder = path.clone(); model.outbox.push(.SetFolder { path, remove: true }) }
@@ -781,6 +783,7 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
         .Film { news } => { let _ = hear_film(mut model, news) }
         .Films { films } => {
             model.films.list = films.films.clone()
+            model.room.name_addresses(film_covers(model))
             model.films.folders = films.folders.clone()
             model.films.at_home = films.at_home
             model.films.known = true

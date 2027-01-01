@@ -59,7 +59,6 @@ pub fn Room.slot(r: room.Room, address: str) -> Option<u32> { r.slots.lookup(add
 
 /// Tells the host the pictures it does not know yet.
 pub fn Room.name_pictures(mut r: room.Room) {
-    let fresh: Vec<str> = []
     let wanted: Vec<str> = []
     for n in r.book.notes {
         let media = r.media(n)
@@ -80,6 +79,12 @@ pub fn Room.name_pictures(mut r: room.Room) {
         if r.look is .Pictures { id, .. } && id == n.id { for one in [media.before.clone(), media.crop.clone(), media.after.clone()] { wanted.push(one.clone()) }; for one in media.refs { wanted.push(one.clone()) } }
     }
     for one in r.writer.refs { wanted.push(one.clone()) }
+    r.name_addresses(wanted)
+}
+
+/// Gives each address a slot and tells the host those it does not know yet.
+pub fn Room.name_addresses(mut r: room.Room, wanted: Vec<str>) {
+    let fresh: Vec<str> = []
     let first = PICTURES + r.slots.len().to_u32()
     for address in wanted {
         if address.is_empty() || r.slots.contains(address) { continue }

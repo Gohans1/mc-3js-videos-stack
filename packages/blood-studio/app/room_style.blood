@@ -64,6 +64,13 @@ pub struct RoomLook {
     pub card_near: ui.StyleId
     /// A note without a ground of its own that was looked for.
     pub plain_near: ui.StyleId
+    /// A film in the list, and one with notes that wait for the creator; the place of its picture, with a letter until
+    /// there is one, and the picture.
+    pub film: ui.StyleId
+    pub film_yours: ui.StyleId
+    pub no_cover: ui.StyleId
+    pub cover: ui.StyleId
+    pub cover_letter: ui.StyleId
     /// A tile over the notes, the one whose notes show, and one that counts none.
     pub tile: ui.StyleId
     pub tile_on: ui.StyleId
@@ -127,6 +134,11 @@ pub fn room_look(s: app.Model, mut v: ui.View<app.Msg>) -> app.RoomLook {
         card: v.style(ui.Style { bg: .Some(rgb(c.panel)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.line)) })
         card_near: v.style(ui.Style { bg: .Some(rgb(c.panel)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.accent_line)) })
         plain_near: v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.accent_line)) })
+        film: v.style(ui.Style { radius: RADIUS + 3.0, border_w: 1.0, border: .Some(rgb(c.line)), ..pressable(c, swift, .Some(c.panel), c.raised, c.lifted) })
+        film_yours: v.style(ui.Style { radius: RADIUS + 3.0, border_w: 1.0, border: .Some(rgb(tint(s.light, .Yours).ink)), ..pressable(c, swift, .Some(c.panel), c.raised, c.lifted) })
+        no_cover: v.style(ui.Style { bg: .Some(rgb(c.lifted)), radius: RADIUS })
+        cover: v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: RADIUS })
+        cover_letter: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.COUNT, c.soft) })
         tile: v.style(pressable(c, swift, .Some(c.raised), c.lifted, c.held))
         tile_on: v.style(pressable(c, swift, .Some(c.held), c.held, c.held))
         tile_quiet: v.style(ui.Style { border_w: 1.0, border: .Some(rgb(c.line)), ..pressable(c, swift, .None, c.raised, c.lifted) })

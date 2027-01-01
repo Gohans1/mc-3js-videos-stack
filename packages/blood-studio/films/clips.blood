@@ -35,7 +35,7 @@ pub fn clip(dir: str, path: str) -> films.Clip needs { std.sys.Clock, std.sys.Fs
 }
 
 /// The picture a stored clip shows at its second `t`, as a player shows it: the last one that began by then.
-priv fn clip_frame(file: str, t: f64) -> Option<Vec<u8>> needs { std.sys.Clock, std.sys.Process } { frame_at(file, t - 0.9 / CLIP_FPS, MOST_PIXELS, 3) }
+priv fn clip_frame(file: str, t: f64) -> Option<Vec<u8>> needs { std.sys.Clock, std.sys.Process } { frame_at(file, t - 0.9 / CLIP_FPS, within(MOST_PIXELS), 3) }
 
 /// Whether `name` is one the video of an option has: `<id>_o0_3.mp4`.
 pub fn is_clip(name: str) -> bool { name.ends_with(".mp4") && name.contains("_o") && is_picture("${name[..name.len() - 4]}.jpg") }

@@ -204,6 +204,11 @@ priv fn menu_row(mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, 
     })
 }
 
+const PHONE_LINK: str = "phone link"
+
+/// The address of the open film on the person's other devices; empty while none is known.
+priv fn phone_link(s: app.Model) -> str { if s.films.links.phone.is_empty() { "" } else { "${s.films.links.phone}${protocol.film_page(s.room.id)}" } }
+
 /// Everything else, where there is no room for buttons, and what is seldom changed.
 priv fn more_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame) {
     let roomy = frame.bar.w >= 720.0
@@ -220,6 +225,8 @@ priv fn more_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
         menu_row(mut v, look, own, h, "sound", if s.room.loudness() > 0.0 { .Sound } else { .Silent }, "Sound", s.room.loudness() > 0.0, .Film(.Mute))
         v.row("rates", ui.Box { h: .Hug, pad: insets(10.0, 6.0, 10.0, 6.0) }, |mut v| { choices(s, mut v, look, "list", rate_choices(s), MORE_MENU_W - 20.0) })
     }
+    let link = phone_link(s)
+    if !link.is_empty() { menu_row(mut v, look, own, h, "link", .Link, if s.copied && s.copy_of == PHONE_LINK { "Copied" } else { "Copy link for a phone" }, false, .Copy { of: PHONE_LINK, text: link }) }
     if !s.room.phone { menu_row(mut v, look, own, h, "keys", .Keys, "Keyboard", false, .Film(.Look { look: .Menu { name: "keys" } })) }
 }
 
@@ -233,6 +240,7 @@ priv fn more_menu_h(s: app.Model, frame: app.FilmFrame) -> f32 {
     if s.room.tape.has_light || !s.room.saves_data() { rows += 1.0 }
     if frame.bar.w < 720.0 { rows += 4.0 }
     if !s.room.phone { rows += 1.0 }
+    if !phone_link(s).is_empty() { rows += 1.0 }
     let rates = if frame.scrub.w < 560.0 { h + choices_h(s, rate_choices(s), MORE_MENU_W - 20.0) + 12.0 } else { 0.0 }
     rows * h + rates + 12.0
 }

@@ -22,7 +22,7 @@ pub fn rendered_ms(dir: str) -> u64 needs { std.sys.Fs } { std.num.max(changed("
 priv fn film_row(repo: str, place: films.Place) -> protocol.FilmRow needs { std.sys.Fs } {
     let dir = place.dir.clone()
     let name = (js.json.str(json_at("$dir/package.json"), "name") ?? "").trim().clone()
-    let out = protocol.FilmRow { id: place.id.clone(), name: if name.is_empty() { js.path.name(dir) } else { name }, place: shown(repo, dir) }
+    let out = protocol.FilmRow { id: place.id.clone(), name: if name.is_empty() { js.path.name(dir) } else { name }, place: shown(repo, dir), cover: cover_version(dir) }
     for part in ["notes/notes.jsonl", "renders", "renders/reference", "references"] { out.changed_ms = std.num.max(out.changed_ms, changed("$dir/$part")) }
     for row in (try rows(dir)).ok() ?? [] {
         if !notes.is_note(row) || notes.kind_of(row) != .Fix { continue }

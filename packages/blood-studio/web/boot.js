@@ -320,6 +320,7 @@ async function readFolders() {
 push({ Look: { light: document.documentElement.dataset.look === 'light' } })
 measureFonts()
 if (location.hash) route()
+if (location.hash.startsWith('#/film/')) loadLinks()
 let version
 const firstFolders = readFolders().then(read => { version = read }).catch(report)
 
