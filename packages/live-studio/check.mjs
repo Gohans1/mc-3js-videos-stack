@@ -92,12 +92,13 @@ every "look" and "handheld" preset name and misspelt keys, every sound name in t
 options) against the sounds the studio can play (with the nearest names or the other film whose own sound it is), and that
 every take said on screen ("by") has its mouth shapes (bun run voice:lips). Warns (⚠, still exit 0) of camera keys setting
 both "mm" and "fov", shot "hits[].t" outside its shot, unpicked mod blocks, invalid blockstate property values, stale picked.zip,
-and on-screen text too brief to read or too small for a phone, keyFiles arrays hiding nested {t} rows that Studio cannot load,
+and on-screen text too brief to read or too small for a phone, a film that runs on after its narration, keyFiles arrays hiding nested {t} rows that Studio cannot load,
 and lookdev source-hygiene hazards (deprecated PCFSoftShadowMap, shadow.radius > 4, un-disposed PMREMGenerator, per-frame Fog, shader tone-map/colorspace includes under EffectComposer, unwired lights.json, ad-hoc EffectComposer+N8AO); where text sits and how it reads over the picture: bun run render stills --check text.
 For rendered motion, run bun run render stills --check pops (or pops:20,45 for a range), and bun run render final runs it before encoding.
 Scene code and draw(t) are evaluated by Studio and render commands.
 Exit 0 ok, 1 problems found. Find a sound, 3D object or preset: bun run find <words>.`;
 
+const TIGHTEN_TAIL_SECONDS = 0.25;
 const RENDER_CHECKS = new Set(["pops", "text", "motion", "seen", "touch", "probe", "order", "lighting", "clearance", "lens", "threshold-seam"]);
 const rawArgv = process.argv.slice(2);
 const badCheckArg = rawArgv.find(
@@ -823,6 +824,17 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
       )
         covered.sfx.push(c.at);
     });
+    const voiceEnds = heard.sfx.flatMap((c, i) => {
+      const clip = selected.sfx[i];
+      if (!clip._narration || clip._off || clip.muted || muted.has(clip.track)) return [];
+      const seconds = c.length ?? (soundDurations[c.name] - (c.start ?? 0)) / (c.rate ?? 1);
+      return Number.isFinite(seconds) ? [c.at + seconds] : [];
+    });
+    const silence = ends.film - Math.max(...voiceEnds);
+    if (voiceEnds.length && silence > TIGHTEN_TAIL_SECONDS + 0.1)
+      warnings.push(
+        `⚠ the film runs ${silence.toFixed(2)} s past the end of its narration (${ends.film.toFixed(2)} s heard): a Short ends within ${TIGHTEN_TAIL_SECONDS} s of its last word; bring "end" in src/edit.json forward, or leave it when a silent ending is meant`,
+      );
     const late = [
       ...heard.beds.flatMap((c, i) => {
         const end = clipEnd(selected.beds[i], "beds");

@@ -613,7 +613,7 @@
   { "id": "polyhaven:golden_gate_hills", "res": "2k" },
   { "id": "polyhaven:noon_grass", "res": "2k" },
   { "id": "polyhaven:rural_asphalt_road", "res": "2k" },
-  { "id": "polyhaven:meadow_2", "res": "2k" },
+  { "id": "polyhaven:meadow_2", "res": "8k" },
   { "id": "polyhaven:je_gray_02", "res": "2k" },
   { "id": "polyhaven:autumn_park", "res": "2k" },
   { "id": "polyhaven:cannon", "res": "2k" },
@@ -925,7 +925,7 @@
   { "id": "ambientcg:Plastic006", "res": "1k" },
   { "id": "ambientcg:PaintedMetal004", "res": "1k" },
   { "id": "ambientcg:PaintedMetal006", "res": "1k" },
-  { "id": "ambientcg:PaintedWood008C", "res": "1k" },
+  { "id": "ambientcg:PaintedWood008C", "res": "2k" },
   { "id": "ambientcg:PaintedWood009C", "res": "1k" },
   { "id": "ambientcg:PaintedWood007C", "res": "1k" },
   { "id": "ambientcg:Road012A", "res": "2k" },
@@ -1621,5 +1621,7 @@
   { "id": "polyhaven:road_damaged", "res": "1k" },
   { "id": "polyhaven:cracked_concrete", "res": "1k" },
   { "id": "polyhaven:ganges_river_pebbles", "res": "1k" },
-  { "id": "polyhaven:rectangular_facade_tiles", "res": "1k" }
+  { "id": "polyhaven:rectangular_facade_tiles", "res": "1k" },
+  { "id": "sketchfab:ae9559912f6240a8a87057911b69edd0" },
+  { "id": "sketchfab:216d3aff33b9439f87bd0e79c677f9eb" }
 ]

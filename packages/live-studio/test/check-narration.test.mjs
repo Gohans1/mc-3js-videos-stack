@@ -114,6 +114,22 @@ test("check flags voice:true with narration name when sfx has no active unmuted 
   assert.equal(off.status, 0, off.stdout + off.stderr);
 });
 
+test("check warns when the film runs on after the narration, and not when it ends with the last word", (t) => {
+  const narrated = (at) => ({
+    voice: true,
+    narration: "narration",
+    beds: [],
+    sfx: [{ name: "narration", at, gain: 0, dialogue: true }],
+  });
+  const { setAudio, runCheck } = makeFilm(t, narrated(3.9));
+  const warningsOf = () => JSON.parse(runCheck().stdout).warnings.join("\n");
+
+  assert.match(warningsOf(), /runs 0\.60 s past the end of its narration/);
+
+  setAudio(narrated(4.25));
+  assert.doesNotMatch(warningsOf(), /past the end of its narration/);
+});
+
 test("check ignores beats.ts metadata keys in audio.json while still flagging real typos", (t) => {
   const { setAudio, runCheck } = makeFilm(t, {
     voice: false,
