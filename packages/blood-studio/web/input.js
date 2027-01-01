@@ -7,10 +7,13 @@ const STOP_PX_PER_MS = 0.02
 export function bindTouchScroll(surface, send, isDrawnOn) {
   let touch = null
   let momentum = 0
+  const leave = () => send(EV.move, 0, -16, -16)
 
+  // What scrolls is what lies under the pointer, and a pointer left there lights up every row that passes.
   function scroll(x, y, dy) {
     send(EV.move, 0, Math.round(x * 16), Math.round(y * 16))
     send(EV.scroll, 0, 0, Math.round(dy * 16))
+    leave()
   }
 
   function fling(x, y, velocity) {
@@ -54,14 +57,18 @@ export function bindTouchScroll(surface, send, isDrawnOn) {
     if (!touch || event.pointerId !== touch.id) return
     const { scrolling, samples, x, y } = touch
     touch = null
-    setTimeout(send, 0, EV.move, 0, -16, -16)
+    setTimeout(leave)
     if (!scrolling) return
     const [t0, y0] = samples[0]
     const [t1, y1] = samples[samples.length - 1]
     if (t1 > t0 && event.timeStamp - t1 < 60) fling(x, y, (y1 - y0) / (t1 - t0))
   }, { capture: true })
 
-  addEventListener('pointercancel', () => { touch = null }, { capture: true })
+  addEventListener('pointercancel', event => {
+    if (event.pointerId !== touch?.id) return
+    touch = null
+    setTimeout(leave)
+  }, { capture: true })
 }
 
 const RIGHT_BUTTON = 1 << 16
