@@ -389,11 +389,13 @@ priv fn beside_row(s: app.Model, n: notes.Note, media: room.Media, width: f32, f
     let cut = stands || n.state == .Fixing
     let open = !cut || s.room.open.contains(part)
     let steps: Vec<app.Step> = [words_step(s, n, t, w, if open { 0 } else { SHORT })]
-    if cut && s.fonts.wrapped(n.text.trim(), w, app.BODY, 0).len() > SHORT { steps.push(lines_step([if open { "Show less" } else { "Show more" }], .Small, .Some(.Toggle { part }))) }
+    let is_long = s.fonts.wrapped(n.text.trim(), w, app.BODY, 0).len() > SHORT
     if n.thread().ask is .Some(ask) {
         steps.push(small_line(s, entry_line(s, if n.by_ai { "You answered" } else { "You asked" }, ask.at, .None, ""), w))
-        steps.push(lines_step(s.fonts.wrapped(ask.text, w, app.BODY, 0), .Body, .None))
+        steps.push(lines_step(s.fonts.wrapped(ask.text, w, app.BODY, if open { 0 } else { SHORT }), .Body, .None))
+        is_long = is_long || s.fonts.wrapped(ask.text, w, app.BODY, 0).len() > SHORT
     }
+    if cut && is_long { steps.push(lines_step([if open { "Show less" } else { "Show more" }], .Small, .Some(.Toggle { part }))) }
     steps.push(Step { h: 18.0, piece: .Meta { t, clock: clock_of(n, t), rest: where_of(s, n, names_state, false), menu: false, main: .None } })
     let tags = tags_of(s, n)
     if !tags.is_empty() { steps.push(lines_step(s.fonts.wrapped(tags, w, app.SMALL, 2), .Small, .None)) }

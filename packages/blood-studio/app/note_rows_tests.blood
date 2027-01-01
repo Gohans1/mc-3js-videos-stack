@@ -2,6 +2,8 @@ namespace app
 
 const SAID: str = "đoạn cam ở đây giật cục, nó đang đi xong lại khựng xong thỉnh thoảng lại nhanh quá trong đúng 1 khoảnh khắc, t muốn nó trôi đều từ đầu đến cuối cảnh, không dừng ở cái cột điện nữa"
 
+const ANSWER: str = "lấy cái số hai, nhưng cái xe nổ hơi lâu, rút xuống còn không phẩy bảy giây tính từ lúc bom chạm vào xe cho đến đoạn tua ngược, khúc ngồi xem xác xe cháy thì bỏ luôn"
+
 /// A note in a film, `more` after its words.
 priv fn a_note(id: str, more: str) -> str { "{\"id\":\"$id\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"$SAID\",$more}" }
 
@@ -12,7 +14,7 @@ priv fn five_options() -> str {
 
 priv fn with_notes(width: f32) -> app.Model {
     let model = in_a_film(width)
-    let all: Vec<str> = [a_note("wait", five_options()), a_note("open", "\"done\":false"), a_note("done", "\"state\":\"done\",\"done\":true"), a_note("stay", "\"kind\":\"always\",\"done\":false")]
+    let all: Vec<str> = [a_note("wait", five_options()), a_note("open", "\"done\":false"), a_note("done", "\"state\":\"done\",\"done\":true"), a_note("stay", "\"kind\":\"always\",\"done\":false"), a_note("busy", "\"state\":\"fixing\",\"asks\":[{\"at\":\"2026-12-28T00:00:00.000Z\",\"text\":\"$ANSWER\"}]")]
     let _ = app.hear(mut model, .Film { news: .Notes { film: "cruise", body: "{\"notes\":[${std.text.join(all, ",")}],\"numbers\":{\"wait\":1,\"open\":2,\"done\":3,\"stay\":4}}" } })
     app.plan(mut model, width, HEIGHT)
     model
@@ -37,6 +39,14 @@ test "his words stand in full on what needs him and on what is to fix, however n
             assert all_words(row).contains(SAID)
         }
     }
+}
+
+test "a long answer on what is being fixed shows in full once somebody asks for it" {
+    let model = with_notes(WIDTH)
+    let .Some(shut) = row_at(model, "busy") else { assert false; return }
+    assert !all_words(shut).contains(ANSWER)
+    let .Some(open) = row_at(presses(model, .Film(.Toggle { part: "more/busy" })), "busy") else { assert false; return }
+    assert all_words(open).contains(SAID) && all_words(open).contains(ANSWER)
 }
 
 test "an option pressed on a card opens at itself" {
