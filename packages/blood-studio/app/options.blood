@@ -420,7 +420,7 @@ priv fn option_tile(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, ow
                         }
                     }
                     if !option.video.is_empty() { video_mark(s, mut v, own, option.long, if words.is_some() { rect(4.0, y, r.w, 20.0) } else { rect(r.w - 22.0, r.h - 24.0, 18.0, 20.0) }, words.is_none()) }
-                    if picked { tick(mut v, own, r.w - 28.0, 4.0) } else if selects { put_at(mut v, "not picked", rect(r.w - 28.0, 4.0, 24.0, 24.0), own.untick, |mut v| {}) }
+                    if picked { tick(mut v, own, r.w - 28.0, 4.0) } else if selects { put_at(mut v, "not picked", rect(r.w - 28.0, 4.0, 24.0, 24.0), own.untick, |mut _v| {}) }
                     // A finger has no second button: where a tap selects, this is what shows the option.
                     if selects && !c.frame.wide && words.is_some() && !address.is_empty() { put_at(mut v, "look", rect(r.w - TOUCH - 4.0, 34.0, TOUCH, TOUCH), own.video_ground, |mut v| { sign_button(mut v, "eye", .Eye, "Show option $at large", TOUCH, own.clear, own.on_accent, .Film(.LookClose { option: at })) }) }
                 })
@@ -581,7 +581,7 @@ priv fn answer_label(a: room.Answer, count: u64, always: bool) -> str {
 /// Sends what was said without any of the options.
 const SEND_NONE: str = "None of these + comments"
 
-/// Whether that can be meant: of the only option it is what the other button says, and who selects some wants those.
+/// Whether that can be meant: to the only option the words say what to change, and who selects some wants those.
 priv fn can_be_none(c: Choosing) -> bool { c.round.options.len() > 1 && !c.seen.selects() }
 
 priv fn none_button(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, c: Choosing, w: f32, h: f32) {

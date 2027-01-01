@@ -485,7 +485,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .StopSelecting => if r.look is .Options { seen: before } && before.selects() {
             let seen = before.clone()
             r.change_options(|mut view| { view.picked = [] })
-            if seen.picked.len() > 1 { r.offer("${seen.picked.len()} options no longer selected", .Choice { seen }) }
+            r.offer(if seen.picked.len() == 1 { "Option ${seen.picked[0]} no longer selected" } else { "${seen.picked.len()} options no longer selected" }, .Choice { seen })
         }
         .PickAlways { option } => if r.look is .Options { seen: before } {
             let seen = before.clone()
@@ -617,12 +617,12 @@ priv fn Room.seen_of(r: room.Room, id: str) -> Option<room.OptionsView> {
 pub fn Room.says_more(r: room.Room, id: str) -> bool { !r.picks_words(id).is_empty() || r.feedback_on(id).has_pictures() }
 
 /// What sending the choice in `view` says. The note ends where the film holds the first option already and nothing is
-/// said to it. What is said to the only option is what they want in its place.
+/// said to it.
 pub fn Room.answer(r: room.Room, view: room.OptionsView) -> Option<room.Answer> {
     let round = r.book.notes[r.book.find(view.id) ?? return .None].round() ?? return .None
     if round.options.is_empty() { return .None }
     let says = r.says_more(view.id)
-    let picked: Vec<u64> = if says && round.options.len() == 1 && !view.always { [] } else { view.choice() }
+    let picked = view.choice()
     .Some(Answer { picked, ends: round.is_built() && !says && picked == [1], says })
 }
 

@@ -473,6 +473,17 @@ test "the option that shows is the choice, until some are selected" {
     assert r.look == .Nothing && r.notices.is_empty()
 }
 
+test "the only one selected comes back too after the selection was left" {
+    let r = ready()
+    let _ = r.hear(with_options(ROUND, 3))
+    r.act(.OpenOptions { id: "c3" })
+    r.act(.PickOption { option: 2 })
+    r.act(.StopSelecting)
+    assert looked(r).choice() == [1]
+    r.act(.TakeBack { notice: r.notices[r.notices.len() - 1].id })
+    assert looked(r).choice() == [2]
+}
+
 test "words go with the option that shows, or say that it is none of them" {
     for (act, said) in [(room.Act.SendPicks { id: "c3" }, "Picked 2 (Look 2): warmer `/image 4`"), (.SendNone { id: "c3" }, "None of these: warmer `/image 4`")] {
         let r = ready()
@@ -486,6 +497,15 @@ test "words go with the option that shows, or say that it is none of them" {
         r.act(act)
         assert r.look == .Nothing && r.book.notes[0].state == .Open && r.book.notes[0].wants == .Some(4) && r.book.notes[0].asks[0].text == said
     }
+}
+
+test "what is said to the only option goes with it, and is no refusal" {
+    let r = ready()
+    let _ = r.hear(options_sent(ROUND, 1, "sun lower"))
+    r.act(.OpenOptions { id: "c3" })
+    let _ = r.hear(.Wrote { id: "picks/c3", text: "a bit darker" })
+    r.act(.SendPicks { id: "c3" })
+    assert r.book.notes[0].state == .Open && r.book.notes[0].asks[0].text == "Picked 1 (Look 1): a bit darker"
 }
 
 test "the first option is kept with one press where the film holds it, by Enter in an empty line too" {
