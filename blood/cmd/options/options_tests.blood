@@ -31,7 +31,8 @@ test "options reach the note with their pictures no larger than a draft, and a w
         assert ask(dir, "[{\"video\":\"small.webp\",\"did\":\"warm key\",\"name\":\"Dusk\",\"why\":\"calm\"},{\"picture\":\"small.webp\",\"name\":\"Noon\",\"why\":\"clear\"}]")?.contains("small.webp")
         assert std.sys.Fs.read_text("$dir/notes/notes.jsonl")? == NOTE
 
-        assert ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\",\"why\":\"calm\",\"make\":\"KEY 3200 K\"},{\"picture\":\"small.webp\",\"name\":\"Noon\",\"why\":\"clear\"},{\"video\":\"move.mp4\",\"name\":\"Pan\",\"why\":\"slow\"}]")?.contains("sent 3 options")
+        let told = ask(dir, "[{\"picture\":\"large.png\",\"did\":\"warm key\",\"name\":\"Dusk\",\"why\":\"calm\",\"make\":\"KEY 3200 K\"},{\"picture\":\"small.webp\",\"name\":\"Noon\",\"why\":\"clear\"},{\"video\":\"move.mp4\",\"name\":\"Pan\",\"why\":\"slow\"}]")?
+        assert told.contains("sent 3 options") && told.contains("no \"make\" on 2, 3")
         let .Some(note) = notes.Note.read(films.rows(dir)?[0]) else {
             assert false
             return

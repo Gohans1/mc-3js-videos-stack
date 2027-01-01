@@ -3,10 +3,10 @@ namespace options
 
 const HELP: str = """
     Send the creator pictures or short videos to choose from, mixed as you like: on a note that asks for them (bun run notes
-    says "wants 5 options"), or when pictures ask better than words: camera angles, colours, characters, sets, light. A
-    video when it is about motion: a move, a cut, timing, an effect. In doubt what they mean, build your best guess
-    and send it, alone or with the other readings. Also when a note and something that must always be so cannot both hold
-    (the end tells how).
+    says "wants 5 options"), when they say so in chat ("give me 10 options"), or when pictures ask better than words: camera
+    angles, colours, characters, sets, light. A video when it is about motion: a move, a cut, timing, an effect. In doubt
+    what they mean, build your best guess and send it, alone or with the other readings. Also when a note and something
+    that must always be so cannot both hold (the end tells how).
       bun run options ID <list.json>   ID: the id or number bun run notes lists
         --text "one short sentence"    only what the options cannot show; best left out
         --against 31,40                the Always or rules (numbers or ids) this note cannot hold together with
@@ -36,21 +36,23 @@ const HELP: str = """
                 it still has going for it
       did       option 1 only, and it needs one: what you changed in the film, as you would tell it with note done
       breaks    with --against: true for an option that gives up what must always be so
-      make      optional, for you: the values, pose or file that make it real; bun run notes ID gives it back with the pick
+      make      for you, on every option but the first: the values, pose or file that make it real. bun run notes ID gives it
+                back with the pick, and whoever builds the pick may know nothing else of it
     Let each one answer the note its own way, at the note's second and framing unless those are the question. Open every
     one before you send it: the creator sees them large, beside the film before.
     Drawings on a video say its second (0 is where the clip starts), and bring the frame of that second with the marks on it.
     The note then waits. The creator keeps option 1, or sends it back with picks, words, pictures of their own and marks drawn
     on yours (bun run notes ID lists them all; open them); bun run notes --wait 60 ends when they did. Kept option 1: nothing
-    is left to do. Else put what they asked for in the film in its place, then bun run note done ID as for any fix; still a
-    collision or something to decide: send again, as many rounds as it takes.
+    is left to do. Else put what they asked for in the film in its place, then bun run note done ID as for any fix. Several
+    picked: put together what goes together, else send the next round from those. Still a collision or something to decide:
+    send again, as many rounds as it takes.
     Sending again before they choose replaces what they see.
 
     Most notes need none of this: fix them and hand them in with bun run note done. A collision is one only when no way
     meets both the note and what must always be so. Build your way all the same, name what gives way, and say it in pictures:
       bun run options 12 list.json --against 31
       [ { "picture": "renders/options/lamp.jpg", "name": "Lamp only", "why": "Reads, and the hall stays dark", "did": "Lamp up, the hall as dark as #31 wants" },
-        { "picture": "renders/options/sun.jpg", "name": "Light it all", "why": "Clearest, but the night is gone", "breaks": true } ]
+        { "picture": "renders/options/sun.jpg", "name": "Light it all", "why": "Clearest, but the night is gone", "make": "sun 0.9 in src/lights.json", "breaks": true } ]
     """
 
 /// The long side of a stored picture: a draft that is sharp in the place a 1080p screen has for it.
@@ -128,6 +130,12 @@ priv fn with_pictures(dir: str, list: Vec<std.json.Value>, text: str, against: V
     out.finish()
 }
 
+/// Names the options after the first that do not say how they are made: a pick of one could not be built.
+priv fn unmade(list: Vec<std.json.Value>, key: str) -> str {
+    let missing = ["${i + 1}" for i in 1..list.len() if js.json.text(list[i], "make").trim().is_empty()]
+    if missing.is_empty() { "" } else { "no \"make\" on ${std.text.join(missing, ", ")}: a pick would not say how to build it. Add it and send again: bun run options $key <list.json>\n" }
+}
+
 /// Where the creator opens the options, on the phone when there is an address for it.
 priv fn link(dir: str, id: str) -> str needs { std.sys.Fs, std.sys.Process } {
     let root = (try repo.root()).ok() ?? ""
@@ -182,10 +190,10 @@ priv fn run(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.F
         if draft is .Some(asked) {
             films.ask(dir, asked, sent)?
             let n = if films.called(films.numbers(dir)?, asked.id) is .Some(one) { one.n } else { 0 }
-            return "#$n ${asked.id}: asked with $what\n${for_the_creator(dir, asked.id)}next: go on with option 1. bun run notes --wait 60 in the background ends when they chose\n"
+            return "#$n ${asked.id}: asked with $what\n${for_the_creator(dir, asked.id)}${unmade(list, asked.id)}next: go on with option 1. bun run notes --wait 60 in the background ends when they chose\n"
         }
         films.change(dir, id, sent, "")?
-        "${given.words[0]}: sent $what, waits for the creator\n${for_the_creator(dir, id)}next: bun run notes --wait 60 in the background ends when they chose\n"
+        "${given.words[0]}: sent $what, waits for the creator\n${for_the_creator(dir, id)}${unmade(list, given.words[0])}next: bun run notes --wait 60 in the background ends when they chose\n"
     } catch {
         films.Trouble.Refused { why } => fail stop(why),
         films.Trouble.Disk { why } => fail stop(why),
