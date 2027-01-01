@@ -84,7 +84,7 @@ priv fn claim_or_release(dir: str, asked: Asked) -> u8 needs { Work } fails { ar
             std.sys.Stdio.write_out("  the creator already chose that what comes out of it always stays so${if words.is_empty() { "" } else { ": \"$words\"" }}. That is written down by itself when you hand in the fix\n")?
         }
         if step == "claim" && notes.wanted(row).is_some() {
-            std.sys.Stdio.write_out("  the creator wants to choose. Make ${wished(row)}: rank them by your taste, best first, build that one into the film, then bun run options ${one.id} <list.json> (bun run options --help)${if chosen(row).is_empty() { "" } else { ". They chose ${chosen(row)}" }}\n")?
+            std.sys.Stdio.write_out("  ${wish(row)}\n")?
         }
     }
     if step == "claim" && !taken.is_empty() { std.sys.Stdio.write_out(reminders(dir, load(dir, films.numbers(dir)?, false)?, taken))? }

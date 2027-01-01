@@ -107,7 +107,7 @@ pub fn fix_issue(row: std.json.Value, fix: std.json.Value) -> str {
         .Open | .Fixing => {}
     }
     if ask { return "" }
-    if wanted(row).is_some() { return "the creator wants pictures to choose from first: bun run options ID <list.json> (bun run options --help)" }
+    if wanted(row).is_some() { return "the creator wants options to choose from first: bun run options ID <list.json> (bun run options --help)" }
     let claimed = js.json.str(row, "claimedAt")
     if state != .Fixing || moment(claimed.clone() ?? "").is_none() { return "claim this note first (bun run note claim ID)" }
     if js.json.str(fix, "claimedAt") is .Some(at) && claimed != .Some(at.clone()) { return "this note's claim changed; read it again" }

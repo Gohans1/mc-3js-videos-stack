@@ -149,7 +149,7 @@ pub fn Room.edit(mut r: room.Room, id: str) {
     let n: view notes.Note = r.book.notes[i]
     let keeps = n.always_once_done || r.always_of(id).is_some()
     // A note from before there were commands wants them without a word of it.
-    let words = if n.wants is .Some(k) && notes.options_in(n.text).is_none() { "`/image ${if k == 0 { 4 } else { k }}` ${n.text}" } else { n.text.clone() }
+    let words = if n.wants is .Some(k) && notes.options_in(n.text).is_none() { "${if k == 0 { "`/image`" } else { "`/image $k`" }} ${n.text}" } else { n.text.clone() }
     r.writer = Writer { mode: .Edit, id: n.id.clone(), keeps, was_keeping: keeps, was: words.clone(), words, kind: n.kind, was_kind: n.kind, t: n.t, path: r.tape.path.clone(), was_playing, resume: was_playing }
     r.focus_on("note")
 }

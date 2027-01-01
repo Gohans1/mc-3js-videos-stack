@@ -97,10 +97,7 @@ priv fn head(row: std.json.Value) -> str {
 
 priv fn option_lines(dir: str, row: std.json.Value) -> Vec<str> {
     let out: Vec<str> = []
-    if wanted_now(row).is_some() {
-        let made = chosen(row)
-        out.push("WANTS OPTIONS: make ${wished(row)} that each answer the note another way, put them in the order of your taste, best first, build that one into the film, then bun run options ${js.json.text(row, "id")} <list.json> (bun run options --help)${if made.is_empty() { "" } else { ". They chose $made" }}")
-    }
+    if wants_now(row) { out.push(wish(row)) }
     let rounds = js.json.list(js.json.get(row, "rounds"))
     if rounds.is_empty() { return out }
     let raw = rounds[rounds.len() - 1].clone()

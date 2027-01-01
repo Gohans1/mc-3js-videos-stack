@@ -1,0 +1,15 @@
+namespace note
+
+test "the order for options says whose the number is" {
+    let cases: Vec<(str, str)> = [
+        ("`/image`", "WANTS OPTIONS: pictures, how many is your call (about 4). The note has no words: take the subject from its moment, frame and drawing. Each")
+        ("`/image 2` `/video` warmer", "WANTS OPTIONS: exactly 2 pictures; and videos, how many is your call (about 3 unless the note says). Each")
+        ("warmer `/image 7` `/quality high`", "WANTS OPTIONS: exactly 7 pictures. Each")
+    ]
+    for c in cases {
+        let row = std.json.object()
+        row.push("id", .Str("a1"))
+        row.push("text", .Str(c.0.clone()))
+        assert wish(row.finish()).starts_with(c.1)
+    }
+}

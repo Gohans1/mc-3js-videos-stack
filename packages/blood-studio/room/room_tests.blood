@@ -763,15 +763,15 @@ test "a command is chosen by its keys, and Enter saves the note only when nothin
     press(mut r, ["Down"])
     assert r.orders.any { o => o is .Offer { at: 1, .. } }
     press(mut r, ["Down", "Up", "Enter"])
-    assert r.writer.words == "warm `/image 5` " && r.menu.is_none() && r.writer.mode == .New && r.writer.wants() == .Some(5)
+    assert r.writer.words == "warm `/image 4` " && r.menu.is_none() && r.writer.mode == .New && r.writer.wants() == .Some(4)
     type_out(mut r, "/quality max ")
-    assert r.writer.words == "warm `/image 5` `/quality max` "
+    assert r.writer.words == "warm `/image 4` `/quality max` "
     type_out(mut r, "/")
     press(mut r, ["Escape"])
     type_out(mut r, "q")
     assert r.menu.is_none() && r.writer.mode == .New
     press(mut r, ["Enter"])
-    assert r.writer.mode == .Saving && r.writer.said() == "warm `/image 5` `/quality max` /q"
+    assert r.writer.mode == .Saving && r.writer.said() == "warm `/image 4` `/quality max` /q"
 }
 
 test "the Options button writes the command and takes it out again" {
@@ -780,10 +780,20 @@ test "the Options button writes the command and takes it out again" {
     type_out(mut r, "warm")
     r.act(.WantOptions)
     assert r.writer.words == "warm /image " && r.menu is .Some(_)
-    let _ = r.hear(.Chose { at: 2 })
-    assert r.writer.words == "warm `/image 10` "
+    press(mut r, ["Enter"])
+    assert r.writer.words == "warm `/image` " && r.writer.wants() == .Some(0) && r.menu.is_none()
     r.act(.WantOptions)
     assert r.writer.words == "warm " && r.writer.wants().is_none() && r.menu.is_none()
+}
+
+test "a note that is nothing but a command is saved as it stands, the number left open" {
+    let r = ready()
+    r.act(.NewNote)
+    let _ = r.hear(.Wrote { id: "note", text: "/image" })
+    r.act(.Save)
+    let _ = r.hear(.Captured { id: r.saving.clone(), frame: "", crop: "", more: [] })
+    let note = js.json.get(std.json.Value.parse((went(taken(mut r)) ?? ("", "")).1) ?? .Null, "note")
+    assert js.json.text(note, "text") == "`/image`" && js.json.number(note, "wantsOptions") == .Some(0.0)
 }
 
 test "a slash that was closed and taken out offers again when it is written anew, and so does the Options button" {

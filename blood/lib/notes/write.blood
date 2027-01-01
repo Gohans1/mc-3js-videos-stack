@@ -188,8 +188,11 @@ priv fn check_note(note: std.json.Value) fails { notes.Refused } {
     }
 }
 
+/// The words of a note that only wants options.
+pub const SHOW_OPTIONS: str = "Show me options"
+
 /// The words of a note nobody wrote any on; empty where it needs some.
-priv fn unsaid(kind: notes.Kind, wants: Option<u64>) -> str { if kind == .Always { "Always like this" } else if wants.is_some() { "Show me options" } else { "" } }
+priv fn unsaid(kind: notes.Kind, wants: Option<u64>) -> str { if kind == .Always { "Always like this" } else if wants.is_some() { SHOW_OPTIONS.clone() } else { "" } }
 
 /// `POST /notes`
 pub fn Arrived.read(body: std.json.Value) -> notes.Arrived fails { notes.Refused } {

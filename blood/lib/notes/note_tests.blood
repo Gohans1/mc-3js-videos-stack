@@ -48,15 +48,16 @@ test "the thread shows what counts now and the rest by age" {
 
 test "commands in the words of a note say how many options and how fine, and stand in backticks" {
     let cases: Vec<(str, Option<u64>, str, str)> = [
-        ("/image", .Some(4), "`/image 4`", ""), ("/image 2 /video", .Some(5), "`/image 2` `/video 3`", ""), ("other chairs /image 5, please", .Some(5), "other chairs `/image 5`, please", "other chairs, please")
+        ("/image", .Some(0), "`/image`", ""), ("/image 2 /video", .Some(0), "`/image 2` `/video`", ""), ("/image 2 /video 3", .Some(5), "`/image 2` `/video 3`", ""), ("`/image` 5 chairs", .Some(0), "`/image` 5 chairs", "5 chairs"), ("other chairs /image 5, please", .Some(5), "other chairs `/image 5`, please", "other chairs, please")
         ("`/image 5` warm `/quality high`", .Some(5), "`/image 5` warm `/quality high`", "warm"), ("/IMAGE 100 ghế", .Some(20), "`/image 100` ghế", "ghế")
-        ("/image two chairs", .Some(4), "`/image 4` two chairs", "two chairs"), ("/image 1/2 of it", .Some(4), "`/image 4` 1/2 of it", "1/2 of it")
+        ("/image two chairs", .Some(0), "`/image` two chairs", "two chairs"), ("/image 1/2 of it", .Some(0), "`/image` 1/2 of it", "1/2 of it")
         ("one\n/10\ntwo", .Some(10), "one\n`/image 10`\ntwo", "one\n\ntwo"), ("/quality", .None, "`/quality draft`", "")
         ("half, 1/2", .None, "half, 1/2", "half, 1/2"), ("cars / trucks", .None, "cars / trucks", "cars / trucks")
         ("sofa/image https://a.b/image /images /3d /image/3", .None, "sofa/image https://a.b/image /images /3d /image/3", "sofa/image https://a.b/image /images /3d /image/3")
     ]
     for c in cases { assert (options_in(c.0), written(c.0), plain(c.0)) == (c.1, c.2.clone(), c.3.clone()) }
-    assert things_in("`/video 1` or `/image 2`", "draft ") == "2 draft pictures and 1 draft video" && things_in("`/quality high`", "").is_empty()
+    let wishes: Vec<(str, str)> = [("`/video 1` or `/image 2`", "2 pictures and 1 video"), ("`/image 2` `/video`", "2 pictures and videos"), ("`/image`", "pictures"), ("`/quality high`", "")]
+    for c in wishes { assert things_in(wishes_in(c.0)) == c.1 }
 }
 
 priv fn offered(before: str, after: str) -> str {
@@ -67,14 +68,14 @@ priv fn offered(before: str, after: str) -> str {
 test "what is offered follows what is typed, and nothing is in words, paths and commands that are whole" {
     assert offered("warm /", "") == "5-6 /image /video /quality > /image "
     assert offered("/q", "") == "0-2 /quality > /quality "
-    assert offered("/image ", "") == "0-7 4* 5 10 20 > `/image 4` "
+    assert offered("/image ", "") == "0-7 Auto* 4 5 10 20 > `/image` "
     assert offered("/image 1", " x") == "0-8 1 10 > `/image 1`"
     assert offered("/quality ", "") == "0-9 draft* high final max > `/quality draft` "
-    assert offered("a `/image ", "3` b") == "2-12 4* 5 10 20 > `/image 4`"
+    assert offered("a `/image ", "3` b") == "2-12 Auto* 4 5 10 20 > `/image`"
     assert offered("`/im", "age 5` b") == "0-10 /image > /image "
     assert offered("`/image 5", " of the hat, `/quality high`") == "0-9 5 > `/image 5`"
     assert offered("/10", "") == "0-3 /image 10 /video 10 > `/image 10` "
-    for whole in ["`/image 3`", "`/image 3` ", "a/", "https:/", "/image x", "/image 3 ", "/nothing", "/\n", "no"] { assert offered(whole, "").is_empty() }
+    for whole in ["`/image 3`", "`/image 3` ", "`/image`", "`/image` ", "a/", "https:/", "/image x", "/image 3 ", "/nothing", "/\n", "no"] { assert offered(whole, "").is_empty() }
 }
 
 priv fn split() -> ink.Sides { ink.Sides { category: "compare", layout: "hstack" } }

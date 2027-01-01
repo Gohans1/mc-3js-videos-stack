@@ -15,20 +15,22 @@ priv fn on_it(row: std.json.Value, now: i64) -> Option<i64> {
     if notes.moment(js.json.text(row, "claimedAt")) is .Some(from) { .Some(std.num.max(now - from, 0)) } else { .None }
 }
 
-/// How many options the creator waits for, in words, when it is the AI's turn to send them.
-priv fn wanted_now(row: std.json.Value) -> Option<str> {
+/// Whether the creator waits for options and it is the AI's turn to send them.
+priv fn wants_now(row: std.json.Value) -> bool {
     let state = notes.state_of(row)
-    if state != .Open && state != .Fixing { return .None }
-    if notes.wanted(row) is .Some(n) { .Some(if n == 0 { "several" } else { "$n" }) } else { .None }
+    (state == .Open || state == .Fixing) && notes.wanted(row).is_some()
 }
 
-/// What the creator chose with their other commands, and what to do about it: `quality high (1080p: bun run …)`.
-priv fn chosen(row: std.json.Value) -> str { std.text.join(["${one.0.name} ${one.1.name} (${one.1.what}: ${one.1.how})" for one in notes.choices_of(row)], ", ") }
-
-/// What to make for them to choose from.
-priv fn wished(row: std.json.Value) -> str {
-    let things = notes.things_of(row, "draft ")
-    if things.is_empty() { "as many draft pictures or videos as make sense (4 pictures or 3 videos to start from, you decide)" } else { "$things (the number is theirs; never pad with weak ones)" }
+/// The order for the AI to make options.
+priv fn wish(row: std.json.Value) -> str {
+    let is_wordless = notes.is_wordless(row)
+    let unless = if is_wordless { "" } else { " unless the note says" }
+    let asked = [if w.count.is_some() { "exactly ${w.thing()}" } else { "${w.thing()}, how many is your call (about ${w.command.values[0].name}$unless)" } for w in notes.wishes_of(row)]
+    let things = if asked.is_empty() { "pictures or videos, how many is your call (about 4 pictures or 3 videos$unless)" } else { std.text.join(asked, "; and ") }
+    let subject = if is_wordless { " The note has no words: take the subject from its moment, frame and drawing." } else { "" }
+    let chosen = [" Use ${one.0.name} ${one.1.name} (${one.1.what}): ${one.1.how}." for one in notes.choices_of(row)]
+    let how = if chosen.is_empty() { " Drafts are enough." } else { std.text.join(chosen, "") }
+    "WANTS OPTIONS: $things.$subject Each a different answer, none to fill up.$how Rank best first, build #1 into the film, then: bun run options ${js.json.text(row, "id")} <list.json> (--help shows the list)"
 }
 
 priv fn scope_name(scope: str) -> str { if scope == "film" { "this film" } else { "every film" } }
@@ -68,7 +70,10 @@ priv fn entry_tags(row: std.json.Value, now: i64) -> Vec<str> {
     if !(js.json.get(row, "remember") is .Null) { tags.push("remember") }
     let state = state_tag(row, now)
     if !state.is_empty() { tags.push(state) }
-    if wanted_now(row) is .Some(count) { tags.push("wants $count options to choose from") }
+    if wants_now(row) {
+        let things = notes.things_in(notes.wishes_of(row))
+        tags.push("wants ${if things.is_empty() { "options" } else { things }} to choose from")
+    }
     tags
 }
 

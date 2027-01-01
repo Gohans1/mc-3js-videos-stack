@@ -16,7 +16,8 @@ pub struct Command {
     pub what: str
     /// The first is meant where none is given.
     pub values: Vec<notes.Value>
-    /// It asks for so many options, and takes any whole number.
+    /// It asks for so many options, and takes any whole number. Without one the AI decides; the first value is about what
+    /// it starts from.
     pub counts: bool = false
 }
 
@@ -36,12 +37,12 @@ pub fn commands() -> Vec<notes.Command> {
     ]
 }
 
-/// A command in words, from its first byte to the one behind it.
+/// A command in words, from its first byte to the one behind it. `value` is empty where the number is left open.
 @derive(Eq)
 pub struct Found { pub name: str, pub value: str, pub from: u64, pub to: u64 }
 
 /// As it stands in a note.
-pub fn Found.written(f: notes.Found) -> str { "`/${f.name} ${f.value}`" }
+pub fn Found.written(f: notes.Found) -> str { if f.value.is_empty() { "`/${f.name}`" } else { "`/${f.name} ${f.value}`" } }
 
 priv fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' }
 
@@ -90,7 +91,7 @@ priv fn found_at(text: str, at: u64) -> Option<notes.Found> {
         // `/image 1/2 of it` asks for pictures of half of it.
         let is_whole = to == text.len() || text.byte(to) != '/'
         let said = if to > end + 1 && is_whole { command.value(text[end + 1..to].clone()) } else { Option<str>.None }
-        if said is .Some(value) { Found { name: command.name.clone(), value: value.clone(), from, to } } else { Found { name: command.name.clone(), value: command.values[0].name.clone(), from, to: end } }
+        if said is .Some(value) { Found { name: command.name.clone(), value: value.clone(), from, to } } else { Found { name: command.name.clone(), value: if command.counts { "" } else { command.values[0].name.clone() }, from, to: end } }
     }
     if out.to < text.len() && text.byte(out.to) == '/' { return .None }
     if from < at && out.to < text.len() && text.byte(out.to) == '`' { out.to += 1 }
@@ -130,32 +131,43 @@ pub fn plain(text: str) -> str {
     out.trim().clone()
 }
 
-/// How many options the words ask for, never more than an AI may send at a time.
-pub fn options_in(text: str) -> Option<u64> {
-    let counting = [c.name.clone() for c in commands() if c.counts]
-    let sum: Option<u64> = .None
-    for f in found_in(text) {
-        if !counting.contains(f.name) { continue }
-        let n = std.num.min(std.num.parse_u64(f.value) ?? MOST_OPTIONS, MOST_OPTIONS)
-        sum = .Some((sum ?? 0) + n)
-    }
-    .Some(std.num.clamp(sum ?? return .None, FEWEST_OPTIONS, MOST_OPTIONS))
-}
+/// Options of one kind that somebody asks for, `.None` for as many as the AI finds right.
+pub struct Wish { pub command: notes.Command, pub count: Option<u64> }
 
-/// What the words ask to choose from: `3 pictures and 2 videos`, each named with `kind` before it. Empty where they ask
-/// for nothing.
-pub fn things_in(text: str, kind: str) -> str {
-    let out: Vec<str> = []
+/// What the words ask to choose from, a kind once.
+pub fn wishes_in(text: str) -> Vec<notes.Wish> {
+    let out: Vec<notes.Wish> = []
     for c in commands() {
         if !c.counts { continue }
-        let sum: u64 = 0
-        for f in found_in(text) { if f.name == c.name { sum += std.num.min(std.num.parse_u64(f.value) ?? MOST_OPTIONS, MOST_OPTIONS) } }
-        let all = c.values[0].what.clone()
-        let things = if sum == 1 { all[..all.len() - 1].clone() } else { all.clone() }
-        if sum > 0 { out.push("$sum $kind$things") }
+        let (is_asked, count): (bool, Option<u64>) = (false, .None)
+        for f in found_in(text) {
+            if f.name != c.name { continue }
+            is_asked = true
+            if !f.value.is_empty() { count = .Some((count ?? 0) + std.num.clamp(std.num.parse_u64(f.value) ?? MOST_OPTIONS, FEWEST_OPTIONS, MOST_OPTIONS)) }
+        }
+        if is_asked { out.push(Wish { command: c.clone(), count }) }
     }
-    std.text.join(out, " and ")
+    out
 }
+
+/// How many options the words ask for, never more than an AI may send at a time; 0 where the AI decides about any.
+pub fn options_in(text: str) -> Option<u64> {
+    let wishes = wishes_in(text)
+    if wishes.is_empty() { return .None }
+    let sum: u64 = 0
+    for w in wishes { sum += w.count ?? return .Some(0) }
+    .Some(std.num.min(sum, MOST_OPTIONS))
+}
+
+/// `3 pictures`, or `pictures` where the number is open.
+pub fn Wish.thing(w: notes.Wish) -> str {
+    let all = w.command.values[0].what.clone()
+    let n = w.count ?? return all
+    "$n ${if n == 1 { all[..all.len() - 1].clone() } else { all }}"
+}
+
+/// `3 pictures and videos`
+pub fn things_in(wishes: Vec<notes.Wish>) -> str { std.text.join([w.thing() for w in wishes], " and ") }
 
 /// The words of the creator, the newest last.
 priv fn words_of(row: std.json.Value) -> Vec<str> {
@@ -164,16 +176,19 @@ priv fn words_of(row: std.json.Value) -> Vec<str> {
     out
 }
 
-/// What the creator waits for to choose from, as `things_in` says it; empty where they leave the number to the AI.
-pub fn things_of(row: std.json.Value, kind: str) -> str {
-    let n = wanted(row) ?? 0
-    let last = if n == 1 { "1 ${kind}picture" } else if n > 1 { "$n ${kind}pictures" } else { "" }
+/// What the creator waits for to choose from; empty where nothing but the wish for options is known.
+pub fn wishes_of(row: std.json.Value) -> Vec<notes.Wish> {
+    let last: Vec<notes.Wish> = []
+    if wanted(row) is .Some(n) && n > 0 { last = wishes_in("/image $n") }
     for text in words_of(row) {
-        let said = things_in(text, kind)
+        let said = wishes_in(text)
         if !said.is_empty() { last = said }
     }
     last
 }
+
+/// Whether the creator never wrote more than commands.
+pub fn is_wordless(row: std.json.Value) -> bool { words_of(row).all { text => text == SHOW_OPTIONS || plain(text).is_empty() } }
 
 /// What the creator said last with commands that are no number of options: the value of each.
 pub fn choices_of(row: std.json.Value) -> Vec<(notes.Command, notes.Value)> {
@@ -238,9 +253,10 @@ pub fn offers(before: str, after: str) -> Option<notes.Offers> {
         let value = std.text.ascii_lower_str(after_name).clone()
         if typed.byte(end) != ' ' || word_end(value, 0) != value.len() { return .None }
         if command.counts && is_number(value) && !command.values.any({ v => v.name == value }) { list.push(Offer { label: value.clone(), what: command.values[0].what.clone(), put: "`/${command.name} $value`$gap" }) }
+        if command.counts && value.is_empty() { list.push(Offer { label: "Auto", what: "AI decides", is_default: true, put: "`/${command.name}`$gap" }) }
         for i in 0..command.values.len() {
             let v: view notes.Value = command.values[i]
-            if v.name.starts_with(value) { list.push(Offer { label: v.name.clone(), what: v.what.clone(), is_default: i == 0, put: "`/${command.name} ${v.name}`$gap" }) }
+            if v.name.starts_with(value) { list.push(Offer { label: v.name.clone(), what: v.what.clone(), is_default: i == 0 && !command.counts, put: "`/${command.name} ${v.name}`$gap" }) }
         }
     }
     if list.is_empty() { return .None }

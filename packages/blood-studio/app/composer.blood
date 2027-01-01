@@ -18,9 +18,7 @@ priv enum Part {
     Ends
 }
 
-priv fn wish_line(words: str) -> str { "The AI sends about ${notes.things_in(words, "")} and you choose." }
-
-/// The same for a note whose outcome must stay.
+/// What becomes of a note whose outcome must stay.
 priv fn kept_line(wants: Option<u64>) -> str { if wants.is_some() { "You choose first. Once done, it always stays so." } else { "The AI fixes it. Once done, it always stays so." } }
 
 priv fn kinds_of(r: room.Writer) -> Vec<app.Choice> {
@@ -39,7 +37,7 @@ priv fn composer_parts(s: app.Model, frame: app.FilmFrame) -> Vec<Part> {
     if !r.refs.is_empty() { out.push(.Pictures) }
     match r.kind {
         .Always => out.push(.Wish { line: "The AI is reminded when it works close to this moment." })
-        .Fix | .Reference | .Rule => if r.keeps { out.push(.Wish { line: kept_line(r.wants()) }) } else if r.wants().is_some() { out.push(.Wish { line: wish_line(r.words) }) }
+        .Fix | .Reference | .Rule => if r.keeps { out.push(.Wish { line: kept_line(r.wants()) }) }
     }
     out.push(.Ends)
     out
@@ -124,7 +122,7 @@ priv fn composer_tools(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette,
     let r: view room.Writer = s.room.writer
     let size = icon_size(s)
     let wants = r.wants()
-    let label = if wants is .Some(n) { "Options $n" } else { "Options" }
+    let label = if wants is .Some(n) && n > 0 { "Options $n" } else { "Options" }
     let tools: Vec<(ink.Kind, app.Sign, str)> = [(.Pen, .Pen, "Draw freely"), (.Arrow, .Arrow, "Draw an arrow"), (.Box, .Box, "Draw a box"), (.Path, .Path, "Mark a path over time")]
     v.row("tools", ui.Box { h: .Fill, gap: 4.0 }, |mut v| {
         for tool in tools {
