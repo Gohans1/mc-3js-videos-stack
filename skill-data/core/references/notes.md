@@ -26,7 +26,7 @@ bun run note claim 3                          # claim before editing and start t
 bun run at '#3'                              # where note 3 is heard now, and every row there
                                              # fix it, then look at the new frames (references/review.md)
 bun run render clip --span 40,44              # just the stretch you changed: done takes its After picture from it
-bun run options 3 renders/options/list.json   # the note "wants 5 options": send those first (see Options)
+bun run options 3 renders/options/list.json   # the note "wants 5 pictures": send those first (see Options)
 bun run note done 3                           # open the printed picture to check the fix
 bun run note done 3 --after img.png --cam 2,3,8,0,1.5,0,50 --t 4.2   # custom camera/time if moved
 bun run note done 3 --no-after "Audio-only level change"  # reason when a picture says nothing
@@ -41,7 +41,7 @@ Everything a note does not name stays as it was. For a note that changes the pic
 
 ## Options
 
-A note tagged `[wants 5 options to choose from]` (or `[wants options …]`: as many as make sense) asks for pictures or short videos before the fix; `note done` refuses it until the creator picked. "Give me 10 options" in chat is the same wish: send them on the note it is about, or with `--ask` when there is none, so that each keeps its number, picture and values; pictures in chat do not. Send options unasked too when pictures ask better than words: camera angles, colours, characters, sets, light. Use a video for what only motion shows (a move, a cut, timing, an effect); one list may hold both.
+A note tagged `[wants 5 pictures to choose from]` (or `[wants pictures …]`: as many as make sense) asks for pictures or short videos before the fix; `note done` refuses it until the creator picked. "Give me 10 options" in chat is the same wish: send them on the note it is about, or with `--ask` when there is none, so that each keeps its number, picture and values; pictures in chat do not. Send options unasked too when pictures ask better than words: camera angles, colours, characters, sets, light. Use a video for what only motion shows (a move, a cut, timing, an effect); one list may hold both.
 
 1. Claim the note, then make each option its own answer to it, at the note's second and framing unless those are the question. How many: as many as the creator says. Where they say none or are away, 4 pictures or 3 videos are where you start, and you decide: fewer or more, as the question needs. Not sure? Take those. Nothing refuses another number, so never pad. Make drafts only: `bun run render stills --at` that second (`--no-bake` when the light is not the question), never `poster` or `final`. For a video render only the seconds in question, at most 10: `bun run render clip --span 40,43`, then copy `renders/span_40-43.mp4` under a name of its own. Write every option's values in its `make`: whoever builds the pick, perhaps another session, knows only that. Leave the one you would take in the film, finished as a fix would be: it is option 1, and a creator who likes it only keeps it.
 2. Open every picture and video, and drop the ones you would not defend.

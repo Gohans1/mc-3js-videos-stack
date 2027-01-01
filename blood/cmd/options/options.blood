@@ -3,7 +3,7 @@ namespace options
 
 const HELP: str = """
     Send the creator pictures or short videos to choose from, mixed as you like: on a note that asks for them (bun run notes
-    says "wants 5 options"), when they say so in chat ("give me 10 options"), or when pictures ask better than words: camera
+    says "wants 5 pictures to choose from"), when they say so in chat ("give me 10 options"), or when pictures ask better than words: camera
     angles, colours, characters, sets, light. A video when it is about motion: a move, a cut, timing, an effect. In doubt
     what they mean, build your best guess and send it, alone or with the other readings. Also when a note and something
     that must always be so cannot both hold (the end tells how).
