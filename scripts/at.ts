@@ -867,7 +867,7 @@ if (isMain) {
     }
     if (!n) {
       console.error(
-        `no note ${asked} in notes/notes.jsonl: bun run notes lists them (#N or the id), or give a second (bun run at 35.6)`,
+        `no note ${asked} in notes/notes.jsonl: bun run notes --state all lists them (#N or the id), or give a second (bun run at 35.6)`,
       );
       process.exit(2);
     }

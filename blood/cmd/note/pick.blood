@@ -3,7 +3,7 @@ namespace note
 
 const TYPES: [str; 12] = ["normal", "sfx", "transition", "camera-angle", "camera-movement", "motion-blur", "blur", "clipping", "acting", "lighting", "emotion", "assets-sets"]
 const TEMPLATES: [str; 9] = ["match-transition", "match-framing", "match-movement", "match-acting", "match-assets", "match-lighting", "match-focus", "match-sound", "match-timing"]
-const STATES: [str; 4] = ["open", "fixing", "check", "done"]
+const STATES: [str; 6] = ["open", "fixing", "claimed", "check", "done", "all"]
 const SORTS: [(str, str); 5] = [
     ("written", "oldest first"), ("back", "back-to-you first, then order written"), ("film", "earliest recorded second first")
     ("film-reverse", "latest recorded second first"), ("newest", "newest first")
@@ -70,7 +70,7 @@ priv fn read_wanted(argv: Vec<str>) -> Wanted needs { std.sys.Fs, std.sys.Proces
     choice(given, "--ref-template", TEMPLATES.to_vec())?
     choice(given, "--ref-direction", ["more", "less", "none"])?
     choice(given, "--key-action", ["yes", "no"])?
-    choice(given, "--state", ["open", "fixing", "claimed", "check", "done"])?
+    choice(given, "--state", STATES.to_vec())?
     choice(given, "--sort", [pair.0.clone() for pair in SORTS])?
     let _ = whole(given, "--shot", 0.0, 9007199254740991.0, 0)?
     for flag in ["--rating", "--review-rating"] { let _ = whole(given, flag, 1.0, 10.0, 0)? }
@@ -127,14 +127,24 @@ priv fn is_score(asked: Option<str>, score: Option<f64>) -> bool {
 
 priv fn is_named(asked: Option<str>, name: str) -> bool { if asked is .Some(text) { text == name } else { true } }
 
+/// Whether nobody said which states to list, so that only open notes are.
+priv fn is_open_only(w: Wanted) -> bool {
+    let g = w.given.clone()
+    g.words.is_empty() && !g.has("--state") && !g.has("--done") && !g.has("--deleted") && last(g, "--purpose") != Option.Some("always") && last(g, "--purpose") != Option.Some("rule")
+}
+
+/// Whether a note is in the state asked for.
+priv fn is_in_state(w: Wanted, row: std.json.Value) -> bool {
+    let state = last(w.given, "--state") ?? (if is_open_only(w) { "open" } else { "all" })
+    state == "all" || !notes.kind_of(row).stands() && notes.state_name(row) == (if state == "claimed" { "fixing" } else { state })
+}
+
+/// Whether a note passes every filter but the state.
 priv fn takes(w: Wanted, one: Listed) -> bool {
     let row = one.row.clone()
     let (g, t) = (w.given.clone(), js.json.number(row, "t") ?? 0.0)
     let types = notes.types(row)
     for name in g.values("--type") { if name == "normal" && !types.is_empty() || name != "normal" && !types.contains(name) { return false } }
-    let state = last(g, "--state")
-    if state == Option.Some("claimed") { state = .Some("fixing") }
-    if !is_named(state, notes.state_name(row)) || state.is_some() && notes.kind_of(row).stands() { return false }
     if !is_score(last(g, "--shot"), js.json.number(row, "shot")) || !is_score(last(g, "--rating"), js.json.number(row, "rating")) { return false }
     if !is_score(last(g, "--ai-rating"), newest_score(row, false)) || !is_score(last(g, "--review-rating"), newest_score(row, true)) { return false }
     if !is_named(last(g, "--purpose"), notes.kind_of(row).name()) || !is_named(last(g, "--ref-template"), js.json.text(row, "refTemplate")) { return false }
@@ -213,7 +223,7 @@ priv fn named(all: Vec<Listed>, words: Vec<str>, called: Vec<films.Called>, is_d
         }
         if films.called(called, key) is .Some(one) && one.is_gone && !is_deleted { said.push(deleted_said(one)) } else { missing.push(key.clone()) }
     }
-    if !missing.is_empty() { said.push("no such note: ${std.text.join(missing, ", ")} (the ids: bun run notes)") }
+    if !missing.is_empty() { said.push("no such note: ${std.text.join(missing, ", ")} (the ids: bun run notes --state all)") }
     if !said.is_empty() { fail args.Halt { code: 2, err: "${std.text.join(said, "\n")}\n" } }
     out
 }

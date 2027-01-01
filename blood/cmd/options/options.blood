@@ -182,7 +182,7 @@ priv fn run(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.F
     let dir = film.need(given.film) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
     let path = js.path.resolve(dir, given.words[given.words.len() - 1])
     try {
-        let id = if asks { "" } else { films.note_id(dir, given.words[0])? ?? fail stop("no such note: ${given.words[0]} (the ids and numbers: bun run notes)") }
+        let id = if asks { "" } else { films.note_id(dir, given.words[0])? ?? fail stop("no such note: ${given.words[0]} (the ids and numbers: bun run notes --state all)") }
         let draft = if asks { Option<notes.Draft>.Some(question(dir, said_with(given, "--ask"), given.value("--t"))?) } else { Option<notes.Draft>.None }
         let list = read_list(files.read(path)?)?
         let sent = with_pictures(dir, list, said_with(given, "--text"), against(dir, said_with(given, "--against"))?, said_with(given, "--heavy"))?

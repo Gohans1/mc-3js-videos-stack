@@ -2199,9 +2199,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--state",
         label: "Note State",
         type: "enum",
-        options: ["open", "fixing", "check", "done"],
+        options: ["open", "fixing", "check", "done", "all"],
         tier: "common",
-        hint: "To fix, fixing, waiting for the creator (an answer or a choice), or done",
+        hint: "To fix (default), fixing, waiting for the creator (an answer or a choice), done, or every note",
       },
       {
         key: "--grep",

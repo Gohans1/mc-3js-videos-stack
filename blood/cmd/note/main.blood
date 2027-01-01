@@ -36,7 +36,7 @@ priv fn deleted_said(one: films.Called) -> str { "note #${one.n} (${one.id}) was
 /// The note called `key` with its row.
 priv fn find(dir: str, key: str) -> (films.Called, std.json.Value) needs { std.sys.Fs } fails { Refused } {
     let all = films.numbers(dir) catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
-    let one = films.called(all, key) ?? fail Refused { why: "no such note: $key (the ids and #numbers: bun run notes)" }
+    let one = films.called(all, key) ?? fail Refused { why: "no such note: $key (the ids and #numbers: bun run notes --state all)" }
     if one.is_gone { fail Refused { why: deleted_said(one) } }
     let row = row_of(dir, one.id)?
     (one, row)

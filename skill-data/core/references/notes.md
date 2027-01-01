@@ -7,8 +7,9 @@ The creator pins repair feedback or reference cues to a video frame. For repairs
 Inside a film:
 
 ```bash
-bun run notes                                # full note text and replies, oldest first, 15 per page, all states
-bun run notes --purpose feedback --state open --page 2   # to-fix notes, page 2
+bun run notes                                # open notes in the order the creator wrote them, full text and replies, 15 per page
+bun run notes --state all                    # every note, done ones too
+bun run notes --purpose feedback --page 2     # to-fix notes, page 2
 bun run notes --state fixing                 # active repairs and elapsed time
 bun run notes --type sfx --near 0:12 --within 1.5 --json  # SFX within 1.5 seconds of the recorded time
 bun run notes --type transition --rating 8 --ref-direction more  # combined feedback filters
@@ -115,7 +116,7 @@ The Notes filters of the full Studio combine topics, scores, purpose, template, 
 | `done`   | The fix is handed in with its After picture, or the creator marked the note done                                |
 | Reopened | The creator's pick, answer or follow-up returns the note to `open` and adds it to the thread                   |
 
-A reopened note tags its index line (`[back to you]` or `[back to you: reworded]`, brought to the top with `--sort back`) and heads its detail with why it is back (`BACK TO YOU: the creator answered` or `reworded it after your answer`); its thread reads in the order things happened. Filters apply before paging. Use the next-page command in text output or `nextPage` in JSON with the same filters.
+A reopened note tags its index line (`[back to you]` or `[back to you: reworded]`, brought to the top with `--sort back`) and heads its detail with why it is back (`BACK TO YOU: the creator answered` or `reworded it after your answer`); its thread reads in the order things happened. Without `--state`, every filter looks at open notes only and a `Not listed` line (`notListed` in JSON) counts the matches in other states; to search old notes add `--state all`. Filters apply before paging. Use the next-page command in text output or `nextPage` in JSON with the same filters.
 
 `#N` counts every note ever written, the ones the creator deleted too: a number never moves to another note, and answering a deleted one says so. The answer prints `#N id "words"`: check it is the note you meant.
 

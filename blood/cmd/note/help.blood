@@ -60,7 +60,8 @@ const HELP: str = """
 
 const LIST_HELP: str = """
     The creator's notes from the studio, for the AI about to act on them. Run inside the film.
-      bun run notes                 all states, oldest first; full text and replies, 15 notes per page
+      bun run notes                 open notes, yours to fix, in the order the creator wrote them; full text and replies, 15 per page;
+                                    one line counts the notes in other states
       bun run notes ID [ID ...]     everything about those notes (ID: the id, as mw6hr1fm, or the number, as 3 or #3): where
                                     they tapped, the words, the actions, the version, pictures, and the parts of
                                     lessons/ (this film) and ../../lessons/ (every film), including nested .md folders, Jev says the note needs — returning only file names and headings by line
@@ -77,8 +78,8 @@ const LIST_HELP: str = """
       --review-rating SCORE         exact creator's score of an older note (integer 1–10)
       --ref-direction more|less|none  closer to ref, further from ref, or unset
       --key-action yes|no           filter narration timing markers
-      --state open|fixing|check|done  to claim, being fixed (alias: claimed; includes elapsed time), waiting for the creator, or done;
-                                    the last two purposes have no state
+      --state open|fixing|check|done|all  to claim (default), being fixed (alias: claimed; includes elapsed time), waiting for the creator, done,
+                                    or every note; the last two purposes have no state: --purpose or --state all lists them
       --grep TEXT                   case-insensitive search across note text, replies/asks/fixes, id, and tags
       --from TIME / --to TIME      inclusive recorded playback bounds (seconds or mm:ss)
       --near TIME [--within SEC]    within SEC seconds of recorded playback TIME (default ±2s)
@@ -93,7 +94,7 @@ const LIST_HELP: str = """
       --deleted                     list recoverable deleted notes (restore with bun run note restore ID)
       --json                        return notes, total and page metadata without lesson lookup
       --no-lessons                  skip Jev lesson lookups when reading note details in text mode
-      --done                        compatibility flag; all states are already included
+      --done                        same as --state all
       --cam                         include the film camera line in detail (always shown for free-camera notes)
     For Reference focus, higher priority means closer matching. At 10/10, match the marked detail as faithfully as possible.
     A note may want pictures to choose from before any fix: send them with bun run options ID <list.json> (see bun run options --help).

@@ -95,7 +95,22 @@ priv fn turns_of(p: Page, argv: Vec<str>) -> str {
     out
 }
 
-priv fn as_json(p: Page, is_paged: bool, limit: u64, shows_camera: bool, now: i64) -> str {
+/// How many of the notes that only their state kept off the list are in each state, and how to list them. Empty when there are none.
+priv fn said_left_out(left_out: Vec<Listed>) -> str {
+    let (fixing, waiting, done, standing): (u64, u64, u64, u64) = (0, 0, 0, 0)
+    for one in left_out {
+        if notes.kind_of(one.row).stands() { standing += 1; continue }
+        match notes.state_of(one.row) { .Fixing => fixing += 1, .Waiting => waiting += 1, .Done => done += 1, .Open => {} }
+    }
+    let each: Vec<str> = []
+    if fixing > 0 { each.push("$fixing being fixed (--state fixing)") }
+    if waiting > 0 { each.push("$waiting waiting for the creator (--state check)") }
+    if done > 0 { each.push("$done done (--state done)") }
+    if standing > 0 { each.push("$standing that must always hold (--purpose always, --purpose rule)") }
+    if each.is_empty() { "" } else { "Not listed: ${std.text.join(each, ", ")}. Everything: --state all" }
+}
+
+priv fn as_json(p: Page, left_out: Vec<Listed>, is_paged: bool, limit: u64, shows_camera: bool, now: i64) -> str {
     let rows: Vec<std.json.Value> = []
     for one in p.shown {
         let (row, types) = (one.row.clone(), notes.types(one.row))
@@ -113,6 +128,7 @@ priv fn as_json(p: Page, is_paged: bool, limit: u64, shows_camera: bool, now: i6
     let out = std.json.object()
     out.push("notes", js.json.array(rows))
     out.push("total", js.json.of(p.total))
+    if !left_out.is_empty() { out.push("notListed", .Str(said_left_out(left_out))) }
     if is_paged {
         out.push("page", js.json.of(p.page))
         out.push("limit", js.json.of(limit))
@@ -163,14 +179,14 @@ priv fn shot_count(dir: str) -> Option<u64> needs { std.sys.Fs } {
 }
 
 /// Prints the notes in full with their lessons.
-priv fn show_whole(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64) needs { Work, std.tasks.Tasks, web.Net } fails { std.sys.IoError } {
+priv fn show_whole(dir: str, w: Wanted, p: Page, left_out: Vec<Listed>, argv: Vec<str>, now: i64) needs { Work, std.tasks.Tasks, web.Net } fails { std.sys.IoError } {
     let is_paged = w.given.words.is_empty()
     if is_paged && p.total == 0 {
         let shot = w.given.value("--shot") ?? ""
         let count = shot_count(dir) ?? 0
         std.sys.Stdio.write_out("no matching notes on shot $shot${if count > 0 && js.parse_number(shot) >= count.to_f64() { "; the film has shots 0-${count - 1}" } else { "" }}\n")?
     }
-    if is_paged { std.sys.Stdio.write_out("${p.info()}\n")? }
+    if is_paged { std.sys.Stdio.write_out("${p.info()}\n${if left_out.is_empty() { "" } else { "${said_left_out(left_out)}\n" }}")? }
     let shared = std.sys.Env.var("MC_LESSONS") ?? js.path.join((try repo.root()).ok() ?? "", "lessons")
     let pool = all_lessons(dir, shared)?
     let asked = [one.row.clone() for one in p.shown if !w.given.has("--no-lessons") && !notes.kind_of(one.row).stands() && (notes.state_of(one.row) == .Open || notes.state_of(one.row) == .Fixing || notes.is_to_learn(one.row))]
@@ -202,23 +218,25 @@ priv fn show_whole(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64) needs
 }
 
 /// Prints one entry for each note.
-priv fn show_list(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64, all: Vec<Listed>, gone: u64) needs { Work } fails { std.sys.IoError } {
+priv fn show_list(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64, all: Vec<Listed>, left_out: Vec<Listed>, gone: u64) needs { Work } fails { std.sys.IoError } {
     let order = [pair.1.clone() for pair in SORTS if pair.0 == w.sort]
     let kept = if gone == 0 { "" } else { " (#N counts the $gone the creator deleted too, so a number never moves to another note)" }
-    std.sys.Stdio.write_out("${p.total} ${if p.total == 1 { "note" } else { "notes" }} of ${all.len()}$kept, ${order[0]}. Film now: ${films.made_from(dir)}. Detail: bun run notes ID ...\n${p.info()}\n\n")?
+    std.sys.Stdio.write_out("${p.total} ${if is_open_only(w) { "open " } else { "" }}${if p.total == 1 { "note" } else { "notes" }} of ${all.len()}$kept, ${order[0]}. Film now: ${films.made_from(dir)}. Detail: bun run notes ID ...\n${p.info()}\n${if left_out.is_empty() { "" } else { "${said_left_out(left_out)}\n" }}\n")?
     for one in p.shown {
         std.sys.Stdio.write_out(entry(one, now))?
         if reopened(one.row, all) is .Some(source) { std.sys.Stdio.write_out("  do not protect this as it is now: note ${number_of(source)}, which it came from, is being fixed again\n")? }
     }
     std.sys.Stdio.write_out(turns_of(p, argv))?
     let _ = studio.tell(dir, "Reading notes: ${p.shown.len()} of ${p.total} matching")
-    let learn = [one.clone() for one in p.shown if notes.is_to_learn(one.row)]
+    let seen = p.shown.clone()
+    seen.append_cloned(left_out)
+    let learn = [one.clone() for one in seen if notes.is_to_learn(one.row)]
     if !learn.is_empty() {
         let shared = std.sys.Env.var("MC_LESSONS") ?? js.path.join((try repo.root()).ok() ?? "", "lessons")
         std.sys.Stdio.write_out("\nThe creator asked you to remember these: ${how_to_keep(all_lessons(dir, shared)?)} bun run note learned ID \"the rule, where\"\n")?
         for one in learn { std.sys.Stdio.write_out("${number_of(one)} (${scope_name(js.json.text(js.json.get(one.row, "remember"), "scope"))})\n")? }
     }
-    if p.shown.is_empty() { return }
+    if p.shown.is_empty() && learn.is_empty() { return }
     let next = if p.shown.find_index({ one => is_to_fix(one.row) }) is .Some(i) {
         "bun run notes ${js.json.text(p.shown[i].row, "id")} (${number_of(p.shown[i])} in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
     } else if !learn.is_empty() { "keep the rule as said above, then bun run note learned ${js.json.text(learn[0].row, "id")} \"the rule, where\"" } else { "no notes to fix on this page" }
@@ -243,25 +261,26 @@ priv fn list(argv: Vec<str>, before: Option<str>) needs { Work, std.tasks.Tasks,
     let called = films.numbers(dir)?
     let all = load(dir, called, is_deleted)?
     let is_paged = w.given.words.is_empty()
-    let matching = if is_paged { [one.clone() for one in all if takes(w, one)] } else {
+    let matching = if is_paged { [one.clone() for one in all if takes(w, one) && is_in_state(w, one.row)] } else {
         let hits = named(all, w.given.words, called, is_deleted)?
         [all[i].clone() for i in 0..all.len() if hits.contains(i)]
     }
+    let left_out = if is_open_only(w) { [one.clone() for one in all if takes(w, one) && !is_in_state(w, one.row)] } else { [] }
     let order = sorted(matching, w.sort)
     let total = order.len()
     let pages = if is_paged { std.num.max((total + w.limit - 1) / w.limit, 1) } else { 1 }
     let from = if is_paged { std.num.min((w.page - 1) * w.limit, total) } else { 0 }
     let shown = if is_paged { order.slice(from, std.num.min(from + w.limit, total)) } else { order }
     let p = Page { shown, total, page: w.page, pages }
-    if w.given.has("--json") { std.sys.Stdio.write_out(as_json(p, is_paged, w.limit, w.given.has("--cam"), now))?; return }
+    if w.given.has("--json") { std.sys.Stdio.write_out(as_json(p, left_out, is_paged, w.limit, w.given.has("--cam"), now))?; return }
     if is_deleted {
         std.sys.Stdio.write_out("$total deleted notes. Restore one: bun run note restore ID\n${if is_paged { "${p.info()}\n" } else { "" }}")?
         for one in p.shown { std.sys.Stdio.write_out(entry(one, now))? }
         if is_paged { std.sys.Stdio.write_out(turns_of(p, argv))? }
         return
     }
-    if !is_paged || w.given.has("--shot") { show_whole(dir, w, p, argv, now)?; return }
-    show_list(dir, w, p, argv, now, all, [one.id.clone() for one in called if one.is_gone].len())?
+    if !is_paged || w.given.has("--shot") { show_whole(dir, w, p, left_out, argv, now)?; return }
+    show_list(dir, w, p, argv, now, all, left_out, [one.id.clone() for one in called if one.is_gone].len())?
 }
 
 test "the wait ends with what the creator wrote, gave back or kept, not with a note done another way" {

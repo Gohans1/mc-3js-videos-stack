@@ -194,6 +194,35 @@ test("--limit, --sort, and invalid flags validate before touching film files", (
   }
 });
 
+test("without --state only open notes are listed, as written, and the rest are counted", () => {
+  const dir = film([
+    note("a", 3, "2026-11-06T10:00:00Z"),
+    note("b", 5, "2026-11-06T10:01:00Z"),
+    note("c", 1, "2026-11-06T10:02:00Z"),
+    note("d", 2, "2026-11-06T10:03:00Z", { state: "fixing", claimedAt: "2026-11-06T10:09:00Z" }),
+    note("e", 4, "2026-11-06T10:04:00Z", { state: "check", fixes: [{ what: "which?", ask: true }] }),
+    note("f", 6, "2026-11-06T10:05:00Z", { state: "done" }),
+    note("g", 7, "2026-11-06T10:06:00Z", { purpose: "always" }),
+    note("h", 8, "2026-11-06T10:07:00Z", {
+      state: "done",
+      remember: { scope: "film", at: "2026-11-06T10:08:00Z" },
+    }),
+  ]);
+  const ids = (...args) => JSON.parse(report(dir, ...args, "--json")).notes.map((n) => n.id);
+  assert.deepEqual(ids(), ["a", "b", "c"]);
+  assert.deepEqual(ids("--state", "all"), ["a", "b", "c", "d", "e", "f", "g", "h"]);
+  assert.deepEqual(ids("--purpose", "always"), ["g"]);
+  assert.deepEqual(ids("f"), ["f"]);
+  const counts =
+    "Not listed: 1 being fixed (--state fixing), 1 waiting for the creator (--state check), 2 done (--state done), 1 that must always hold (--purpose always, --purpose rule). Everything: --state all";
+  const out = report(dir);
+  assert.ok(out.includes(counts), out);
+  assert.match(out, /asked you to remember these[^]*#8/);
+  assert.equal(JSON.parse(report(dir, "--json")).notListed, counts);
+  assert.ok(!report(dir, "--state", "all").includes("Not listed"));
+  assert.match(report(dir, "--near", "6", "--within", "0.1"), /^0 open notes[^]*Not listed: 1 done/);
+});
+
 test("fixing work timers, --near boundaries, feedback filters, review history, and NoteIn intake work end-to-end", () => {
   const claimedAt = new Date(Date.now() - 65_000).toISOString();
   const dir = film([
@@ -221,10 +250,10 @@ test("fixing work timers, --near boundaries, feedback filters, review history, a
   assert.match(report(dir, "a"), /^work in progress: \d+:\d\d/m);
   assert.match(report(dir, "b"), /^work: 1:33/m);
   assert.deepEqual(
-    JSON.parse(report(dir, "--near", "0.4", "--within", "0.1", "--json")).notes.map((n) => n.id),
+    JSON.parse(report(dir, "--near", "0.4", "--within", "0.1", "--state", "all", "--json")).notes.map((n) => n.id),
     ["a", "b"],
   );
-  const rev = report(dir, "--type", "transition", "--rating", "8", "--review-rating", "9");
+  const rev = report(dir, "--type", "transition", "--rating", "8", "--review-rating", "9", "--state", "all");
   assert.match(rev, /^#2 b .*\[Transition, 8\/10, .*Last review 9\/10, .*done\]/m);
   assert.equal(
     JSON.parse(report(dir, "--type", "sfx", "--state", "check", "--json")).notes[0].id,
