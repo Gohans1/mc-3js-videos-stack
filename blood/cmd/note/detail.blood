@@ -172,7 +172,7 @@ priv fn turn_lines(dir: str, turn: notes.Turn) -> Vec<str> {
     let fix = turn.fix.clone()
     let made = js.json.text(fix, "checkpoint")
     let build = if made.is_empty() { "" } else { " ($made)" }
-    if turn.reworded { return ["creator reworded it${at_time(turn.at)}, it was: ${turn.text}"] }
+    if turn.reworded { return ["${if turn.by_ai { "you" } else { "creator" }} reworded it${at_time(turn.at)}, it was: ${turn.text}"] }
     if !turn.by_ai {
         let said: Vec<str> = ["creator answered${at_time(turn.at)}: ${turn.text}"]
         for mark in js.json.list(js.json.get(turn.said, "drawn")) {

@@ -2456,7 +2456,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "edit",
         label: "edit",
         summary:
-          "Change the fix you handed in, on a done note (same as done --amend).",
+          "Change the fix you handed in on a done note (same as done --amend), or the words of an always, a rule, or a note that waits for the creator.",
         args: [
           {
             key: "id",
@@ -2621,7 +2621,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "delete",
         label: "delete",
-        summary: "Delete an always or a rule (only when the creator asks).",
+        summary: "Delete a note that waits for the creator, or an always or a rule (those only when the creator asks).",
         args: [
           {
             key: "id",

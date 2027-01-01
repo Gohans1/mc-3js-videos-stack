@@ -306,7 +306,7 @@ export const noteDetailFormat = ({
     for (const m of thread.slice(1)) {
       lines.push(
         m.reworded
-          ? `creator reworded it, it was: ${m.text}`
+          ? `${m.by === "ai" ? "you" : "creator"} reworded it, it was: ${m.text}`
           : m.by === "creator"
             ? `creator answered: ${m.text}`
             : m.ask

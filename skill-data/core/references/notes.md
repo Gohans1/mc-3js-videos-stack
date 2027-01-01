@@ -70,6 +70,8 @@ A doubt needs your best guess, not only a question: build it, then send it with 
 
 A collision is a note and something that must always be so that no fix can meet together; when one can, do that and hand it in. Else, on the very note you are fixing: build the way you would take, make the others worth seeing, then `bun run options ID <list.json> --against 31` (numbers or ids, several with commas). Mark every option that gives the Always or rule up with `"breaks": true`. One option is enough when there is only one good way. If they choose a breaking one, Studio offers them to edit or delete the Always; it is theirs, so leave it alone.
 
+What waits is yours to keep right, whether the creator or you wrote the note: `bun run notes --state check` lists it, `bun run options ID` sends again in place of what they see (`bun run note ask ID` only in place of an earlier question), `bun run note edit ID "new words"` rewords the note, and `bun run note delete ID` takes it away when nobody has to answer it any more (`bun run note restore ID` brings it back). Say so when you deleted a note of theirs. Open and done notes of theirs stay theirs.
+
 ## What must always be so
 
 Besides notes to fix there are two that stay: `always`, what must be so at one moment (the scene starts on the word "so"), and `rule`, what holds in the whole film. Nothing is claimed or done on them. `bun run note claim` tells what bears on the note you take: what is always so within 3 s with its picture, those within 6 s by number and distance, nearest first, and every rule. Read the ones a little further away when your change could reach them. Weigh them as a person would: a newer note that asks for something else wins, and say so when you change what an `always` holds.

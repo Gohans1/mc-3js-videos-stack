@@ -31,7 +31,7 @@ priv fn row_of(dir: str, id: str) -> std.json.Value needs { std.sys.Fs } fails {
     .Null
 }
 
-priv fn deleted_said(one: films.Called) -> str { "note #${one.n} (${one.id}) was deleted by the creator: nothing to answer there (bun run notes --deleted)" }
+priv fn deleted_said(one: films.Called) -> str { "note #${one.n} (${one.id}) was deleted: nothing to answer there (bun run notes --deleted)" }
 
 /// The note called `key` with its row.
 priv fn find(dir: str, key: str) -> (films.Called, std.json.Value) needs { std.sys.Fs } fails { Refused } {
@@ -203,7 +203,7 @@ priv fn run(argv: Vec<str>) -> u8 needs { Work, std.tasks.Tasks, web.Net } fails
     let asked = read_words(given.argv)?
     if asked.words.len() > 1 && asked.words[0] == "edit" {
         let hit = (try find(dir, asked.words[1])).ok()
-        if hit is .Some(pair) && notes.kind_of(pair.1).stands() { reword(dir, asked, pair.0, pair.1)?; return 0 }
+        if hit is .Some(pair) && (notes.kind_of(pair.1).stands() || notes.state_of(pair.1) == .Waiting) { reword(dir, asked, pair.0, pair.1)?; return 0 }
     }
     match asked.words.get_cloned(0) ?? "" {
         "restore" => { restore(dir, asked)?; 0 }

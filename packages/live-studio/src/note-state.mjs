@@ -312,7 +312,7 @@ export const noteThread = (n, { rewordings = false } = {}) => [
     })),
     ...(n.asks ?? []).map((a) => ({ by: "creator", text: a.text, at: a.at })),
     ...(rewordings
-      ? (n.edits ?? []).map((e) => ({ by: "creator", text: e.was, at: e.at ?? "", reworded: true }))
+      ? (n.edits ?? []).map((e) => ({ by: e.by === "ai" ? "ai" : "creator", text: e.was, at: e.at ?? "", reworded: true }))
       : []),
   ].toSorted((a, b) => (a.at > b.at) - (a.at < b.at)),
 ];

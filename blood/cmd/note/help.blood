@@ -29,11 +29,16 @@ const HELP: str = """
       bun run note ask ID "your question"       only what you cannot build before you know: it waits for their answer
                                                 Something to show, or a collision with what must always be so: bun run
                                                 options ID <list.json>. Both reach the creator at "Needs you", as often as needed.
+                                                Again before they answer, it takes the place of the old one (but no question over waiting options).
                                                 A question that belongs to no note of theirs: bun run options <list.json> --ask "..."
       bun run note learned ID "the rule, where" for a note they asked you to remember (bun run notes lists those): the
                                                 lasting rule you drew and where you kept it (this film: src or lessons/,
                                                 every film: ../../lessons/, nested .md ok), shown on their note
       bun run note restore NOTE_ID              recover a deleted note using its stable ID from bun run notes --deleted
+    What waits for the creator (bun run notes --state check), whether they or you wrote it, is yours to keep right:
+      bun run note edit ID "new words"          other words for the note itself (the old ones stay in its history); it goes on waiting
+      bun run note delete ID                    when nobody has to answer it any more: the shot is gone, or another note settled
+                                                it. Never to get rid of work. Tell the creator when the note was theirs
     What must always be so at a moment (always) and in the whole film (rule) is the creator's. Change it only when they ask you to:
       bun run note always ID ["what must stay"] what a done note became stays so: a note of its own, with the After picture.
                                                 On a note still to fix it is both: the fix makes that one by itself when
@@ -42,8 +47,7 @@ const HELP: str = """
                                                 the same for a moment that has no note (without a picture)
       bun run note rule "what must hold"        a rule for the whole film
       bun run note edit ID "new words"          other words for either of the two (the old ones stay in its history)
-      bun run note delete ID                    delete either of the two, or a question you asked that nobody answered yet
-                                                (bun run note restore ID brings it back)
+      bun run note delete ID                    delete either of the two (bun run note restore ID brings any deleted note back)
     Options for done / edit (ask also accepts --after, --cam, --t):
       --after <path>                            After proof picture copied into notes/img/ alongside the note's Before shot
                                                 (done without it takes the draft's or a span's frame)

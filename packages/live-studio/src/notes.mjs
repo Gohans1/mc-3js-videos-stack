@@ -137,7 +137,7 @@ export const findNote = (project, key) => {
   return hit ? { id: hit[0], ...hit[1] } : null;
 };
 export const deletedSaid = ({ id, n }) =>
-  `note #${n} (${id}) was deleted by the creator: nothing to answer there (bun run notes --deleted)`;
+  `note #${n} (${id}) was deleted: nothing to answer there (bun run notes --deleted)`;
 
 export const createNotes = (project) => {
   const file = join(project, "notes/notes.jsonl");

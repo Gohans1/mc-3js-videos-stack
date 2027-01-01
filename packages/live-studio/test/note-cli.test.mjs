@@ -64,6 +64,29 @@ test("a question goes on the note as one from the AI, and learned is refused unt
   assert.equal(readNotes(dir)[1].learned.scope, "film");
 });
 
+test("the AI rewords and deletes what waits for the creator, whoever wrote it, and nothing else of theirs", () => {
+  const options = { rounds: [{ at: "2026-11-02", options: [{ name: "Dusk", picture: "p" }] }], state: "check" };
+  const dir = film([
+    note("theirs", "warmer", options),
+    note("mine", "Which house?", { ...options, by: "ai" }),
+    note("open", "slower"),
+    note("fresh", "louder"),
+  ]);
+  assert.equal(answer(dir, "edit", "theirs", "warmer light").status, 0);
+  const [theirs] = readNotes(dir);
+  assert.equal(theirs.state, "check");
+  assert.equal(theirs.text, "warmer light");
+  assert.match(list(dir, "theirs", "--no-lessons").stdout, /you reworded it.*it was: warmer/);
+  assert.match(answer(dir, "ask", "theirs", "sun or lamp?").stderr, /would hide your question/);
+  for (const words of ["sun?", "sun or lamp?"]) assert.equal(answer(dir, "ask", "open", words).status, 0);
+  assert.match(list(dir, "open", "--no-lessons").stdout, /sun or lamp\?/);
+  for (const id of ["theirs", "mine"]) assert.equal(answer(dir, "delete", id).status, 0);
+  assert.match(answer(dir, "delete", "fresh").stderr, /only an always, a rule, or a note that waits/);
+  assert.deepEqual(readNotes(dir).map((n) => n.id), ["open", "fresh"]);
+  assert.equal(answer(dir, "restore", "theirs").status, 0);
+  assert.equal(readNotes(dir).at(-1).state, "check");
+});
+
 test("a note named by the number bun run notes shows is the one written that many-th, done ones counted", () => {
   const dir = film([
     note("late", "x", { at: "2026-11-02" }),
@@ -83,7 +106,7 @@ test("a note the creator deleted keeps its number, so the numbers read before it
   );
   assert.match(answer(dir, "claim", "2,#3").stdout, /^#2 b: .*\n#3 c: /);
   for (const key of ["1", "a"])
-    assert.match(answer(dir, "claim", key).stderr, /note #1 \(a\) was deleted by the creator/);
+    assert.match(answer(dir, "claim", key).stderr, /note #1 \(a\) was deleted: /);
 });
 
 test("JSON exposes filtered notes in order with stable numbers and recorded coordinates", () => {

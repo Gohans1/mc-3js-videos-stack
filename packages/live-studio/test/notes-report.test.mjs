@@ -57,7 +57,7 @@ test("deleted notes preserve subsequent note numbers and reject querying deleted
   assert.match(report(dir, "#3"), /^## #3 c /m);
   const r = spawnSync(MC, ["notes", "#1"], { cwd: dir, encoding: "utf8" });
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /note #1 \(a\) was deleted by the creator/);
+  assert.match(r.stderr, /note #1 \(a\) was deleted: /);
 });
 
 test("reopened rounds render in chronological order with rewordings, next actions, and rule scope moves", () => {

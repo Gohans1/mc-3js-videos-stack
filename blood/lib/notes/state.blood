@@ -103,7 +103,10 @@ pub fn fix_issue(row: std.json.Value, fix: std.json.Value) -> str {
     if ask && (js.json.str(fix, "what") ?? "").trim().is_empty() { return "a question needs words" }
     match state {
         .Done => return "this note is done: it is yours again when the creator reopens it (bun run note edit ID changes the fix you handed in)"
-        .Waiting => return WAITS
+        .Waiting => {
+            if !ask { return WAITS }
+            if last_round(row) is .Some(round) && Round.read(round).answered.is_empty() { return "options wait on this note, and they would hide your question: send them again with it (bun run options ID <list.json> --text \"your question\")" }
+        }
         .Open | .Fixing => {}
     }
     if ask { return "" }
@@ -445,6 +448,17 @@ pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.
                 out = added(row, "edits", before.finish())
             }
             turned(js.json.set(out, "text", .Str(words.clone())), .Open)
+        }
+        "reword" => {
+            let words = if value is .Str(text) { text.trim().clone() } else { "" }
+            if words.is_empty() { fail Refused { why: "reword takes the note's new words" } }
+            if state != .Waiting { fail Refused { why: "only the words of a note that waits for the creator can be changed" } }
+            if js.json.text(row, "text") == words { return row.clone() }
+            let before = std.json.object()
+            before.push("at", .Str(at.clone()))
+            before.push("was", js.json.get(row, "text"))
+            before.push("by", .Str("ai"))
+            js.json.set(added(row, "edits", before.finish()), "text", .Str(words))
         }
         "purpose" => {
             let .Some(kind) = Kind.named(if value is .Str(name) { name.clone() } else { "" }) else { fail Refused { why: "purpose takes \"feedback\", \"always\" or \"rule\"" } }
