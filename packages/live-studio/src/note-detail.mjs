@@ -67,7 +67,7 @@ export const noteDetailFormat = ({
     topics,
   });
   const isOpen = (n) => noteState(n) === "open";
-  const isBack = (n) => isOpen(n) && Boolean(n.fixes?.length);
+  const isBack = (n) => isOpen(n) && Boolean(n.fixes?.length || n.rounds?.length);
   const backKind = (n, thread = noteThread(n, { rewordings: true })) => {
     const last = thread.slice(thread.findLastIndex((m) => m.by === "ai") + 1).at(-1);
     return !last ? "plain" : last.reworded ? "reworded" : "answered";

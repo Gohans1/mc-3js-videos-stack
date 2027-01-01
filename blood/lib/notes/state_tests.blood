@@ -98,7 +98,7 @@ test "a note that wants options is not done before the creator chose" {
     assert state_of(n) == .Waiting && member(n, "state") == "\"check\"" && member(n, "done") == "true" && !js.json.has(n, "claimedAt")
     assert why(n, "{\"fix\":{}}", "t2").contains("waits for the creator")
     n = after(n, "{\"pick\":{\"round\":\"t1\",\"picked\":[2,1],\"text\":\" darker \"}}", "t2")
-    assert state_of(n) == .Open && wanted(n).is_none()
+    assert state_of(n) == .Open && wanted(n).is_none() && is_back(n) && came_back(n) == Option.Some(false)
     assert member(n, "asks") == "[{\"text\":\"Picked 2 (Noon), 1 (Dusk): darker\",\"at\":\"t2\"}]"
     assert member(n, "rounds").ends_with("\"picked\":[2,1],\"answeredAt\":\"t2\",\"words\":\"darker\"}]")
     assert state_of(fixed(n, "{\"fix\":{}}", "t3")) == .Done

@@ -29,8 +29,8 @@ pub fn turns(row: std.json.Value) -> Vec<notes.Turn> {
     out
 }
 
-/// An open note the AI answered before.
-pub fn is_back(row: std.json.Value) -> bool { state_of(row) == .Open && !kind_of(row).stands() && !(last_fix(row) is .Null) }
+/// An open note the AI answered before, with a fix, a question or options.
+pub fn is_back(row: std.json.Value) -> bool { state_of(row) == .Open && !kind_of(row).stands() && (!(last_fix(row) is .Null) || last_round(row).is_some()) }
 
 /// What the creator did last on a note that is back: `Some(true)` when they reworded it, `Some(false)` when they
 /// answered, `None` when they only reopened it.

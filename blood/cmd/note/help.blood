@@ -85,7 +85,7 @@ const LIST_HELP: str = """
       --near TIME [--within SEC]    within SEC seconds of recorded playback TIME (default ±2s)
       --since DATE / --until DATE   inclusive creation bounds (YYYY-MM-DD in UTC or ISO timestamp with timezone)
       --sort MODE                   written (default) or newest by creation; film or film-reverse by recorded second;
-                                    back puts reopened notes first
+                                    back puts the notes the creator gave back first
       --page N                      page number (default 1)
       --limit N                     notes per page (1–50, default 15)
       --wait MINUTES                block until the creator writes a note or gives one back (reopened, answered, or
