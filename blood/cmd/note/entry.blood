@@ -89,7 +89,7 @@ priv fn entry(one: Listed, now: i64) -> str {
     let turns = notes.turns(row)
     for i in 1..turns.len() {
         let turn: view notes.Turn = turns[i]
-        let label = if turn.reworded { "creator reworded it, it was" } else if !turn.by_ai { "creator answered" } else if turn.ask { "you asked" } else { "tried" }
+        let label = if turn.reworded { "creator reworded it${at_time(turn.at)}, it was" } else if !turn.by_ai { "creator answered${at_time(turn.at)}" } else if turn.ask { "you asked" } else { "tried" }
         let words = turn.text.clone()
         if turn.by_ai && !turn.ask && js.json.has(turn.fix, "rating") { words = "AI ${figure(turn.fix, "rating")}/10${if words.is_empty() { "" } else { " · $words" }}" }
         out.push("  $label: $words${if notes.worked(turn.fix) is .Some(time) { " · work $time" } else { "" }}\n")

@@ -7,7 +7,7 @@ The creator pins repair feedback or reference cues to a video frame. For repairs
 Inside a film:
 
 ```bash
-bun run notes                                # open notes in the order the creator wrote them, full text and replies, 15 per page
+bun run notes                                # open notes: those given back first, then fresh ones, each as written; full text and replies, 15 per page
 bun run notes --state all                    # every note, done ones too
 bun run notes --purpose feedback --page 2     # to-fix notes, page 2
 bun run notes --state fixing                 # active repairs and elapsed time
@@ -98,7 +98,7 @@ Topic keys of the full Studio after tapping the frame: Q Acting, W Camera moveme
 
 Text output labels the saved feedback fields. JSON returns all topics in `types`, with `type` retained for older consumers as the first topic or `normal`. Combine filters before pagination; repeated `--type` requires every listed topic and `--type normal` matches notes with no topics.
 
-Work through `bun run notes --purpose feedback --state open` oldest first, one note at a time. Run `bun run note claim ID` before editing and re-read page 1 for the next unclaimed repair. `note done` stops the clock and records that attempt's elapsed time. Use `note release ID` if you stop without a fix. A question returns the note to the creator and stops any active timer.
+Work through `bun run notes --purpose feedback --state open` from the top, one note at a time: what the creator gave back comes first, since the film may still hold what they did not take. Where two notes disagree, their latest words win, by the times shown, not by the note numbers; still unclear, `bun run note ask`. Run `bun run note claim ID` before editing and re-read page 1 for the next unclaimed repair. `note done` stops the clock and records that attempt's elapsed time. Use `note release ID` if you stop without a fix. A question returns the note to the creator and stops any active timer.
 
 The static track below a note's time shows its position within the full video or recorded clip. The time button still jumps to the note.
 
@@ -116,7 +116,7 @@ The Notes filters of the full Studio combine topics, scores, purpose, template, 
 | `done`   | The fix is handed in with its After picture, or the creator marked the note done                                |
 | Reopened | The creator's pick, answer or follow-up returns the note to `open` and adds it to the thread                   |
 
-A reopened note tags its index line (`[back to you]` or `[back to you: reworded]`, brought to the top with `--sort back`) and heads its detail with why it is back (`BACK TO YOU: the creator answered` or `reworded it after your answer`); its thread reads in the order things happened. Without `--state`, every filter looks at open notes only and a `Not listed` line (`notListed` in JSON) counts the matches in other states; to search old notes add `--state all`. Filters apply before paging. Use the next-page command in text output or `nextPage` in JSON with the same filters.
+A reopened note tags its index line (`[back to you]` or `[back to you: reworded]`, at the top of the list unless another `--sort` is asked for) and heads its detail with why it is back (`BACK TO YOU: the creator answered` or `reworded it after your answer`); its thread reads in the order things happened. Without `--state`, every filter looks at open notes only and a `Not listed` line (`notListed` in JSON) counts the matches in other states; to search old notes add `--state all`. Filters apply before paging. Use the next-page command in text output or `nextPage` in JSON with the same filters.
 
 `#N` counts every note ever written, the ones the creator deleted too: a number never moves to another note, and answering a deleted one says so. The answer prints `#N id "words"`: check it is the note you meant.
 

@@ -2084,7 +2084,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "notes",
     category: "daily",
     summary:
-      "Read creator notes oldest first with full text, filters and pagination. Open IDs for full context and Jev lesson picks.",
+      "Read creator notes, those given back first and then oldest first, with full text, filters and pagination. Open IDs for full context and Jev lesson picks.",
     runner: "bun-script",
     target: "notes",
     cwdModes: ["film"],
@@ -2113,7 +2113,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--sort",
         label: "Sort",
         type: "enum",
-        options: ["written", "newest", "film", "film-reverse", "back"],
+        options: ["back", "written", "newest", "film", "film-reverse"],
         tier: "common",
       },
       {

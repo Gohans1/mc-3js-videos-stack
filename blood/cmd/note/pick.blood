@@ -5,7 +5,7 @@ const TYPES: [str; 12] = ["normal", "sfx", "transition", "camera-angle", "camera
 const TEMPLATES: [str; 9] = ["match-transition", "match-framing", "match-movement", "match-acting", "match-assets", "match-lighting", "match-focus", "match-sound", "match-timing"]
 const STATES: [str; 6] = ["open", "fixing", "claimed", "check", "done", "all"]
 const SORTS: [(str, str); 5] = [
-    ("written", "oldest first"), ("back", "back-to-you first, then order written"), ("film", "earliest recorded second first")
+    ("back", "back-to-you first, then order written"), ("written", "oldest first"), ("film", "earliest recorded second first")
     ("film-reverse", "latest recorded second first"), ("newest", "newest first")
 ]
 const FILTERS: [str; 20] = [
@@ -25,7 +25,7 @@ priv struct Wanted {
     within: f64 = 2.0
     since: Option<i64> = .None
     until: Option<i64> = .None
-    sort: str = "written"
+    sort: str = "back"
     page: u64 = 1
     limit: u64 = 15
 }
@@ -90,7 +90,7 @@ priv fn read_wanted(argv: Vec<str>) -> Wanted needs { std.sys.Fs, std.sys.Proces
     Wanted {
         from, to, near, since, until
         within: film_second(given, "--within")? ?? NEAR
-        sort: last(given, "--sort") ?? "written"
+        sort: last(given, "--sort") ?? "back"
         page: whole(given, "--page", 1.0, 9007199254740991.0, 1)?
         limit: whole(given, "--limit", 1.0, 50.0, 15)?
         given
@@ -159,11 +159,8 @@ priv fn takes(w: Wanted, one: Listed) -> bool {
     (if w.since is .Some(a) { at >= a } else { true }) && (if w.until is .Some(b) { at <= b } else { true })
 }
 
-/// Back to the AI, being fixed, open, waiting, done.
-priv fn rank(row: std.json.Value) -> u64 {
-    if notes.is_back(row) { return 0 }
-    match notes.state_of(row) { .Fixing => 1, .Open => 2, .Waiting => 3, .Done => 4 }
-}
+/// What came back comes first: the film may still hold what the creator did not take.
+priv fn rank(row: std.json.Value) -> u64 { if notes.is_back(row) { 0 } else { 1 } }
 
 priv fn by_written(a: Listed, b: Listed) -> std.Ordering {
     let order = js.json.text(a.row, "at").cmp(js.json.text(b.row, "at"))

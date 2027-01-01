@@ -60,7 +60,8 @@ const HELP: str = """
 
 const LIST_HELP: str = """
     The creator's notes from the studio, for the AI about to act on them. Run inside the film.
-      bun run notes                 open notes, yours to fix, in the order the creator wrote them; full text and replies, 15 per page;
+      bun run notes                 open notes, yours to fix: first those the creator gave back, then the fresh ones, each in the order
+                                    they wrote them; full text and replies, 15 per page;
                                     one line counts the notes in other states
       bun run notes ID [ID ...]     everything about those notes (ID: the id, as mw6hr1fm, or the number, as 3 or #3): where
                                     they tapped, the words, the actions, the version, pictures, and the parts of
@@ -84,8 +85,8 @@ const LIST_HELP: str = """
       --from TIME / --to TIME      inclusive recorded playback bounds (seconds or mm:ss)
       --near TIME [--within SEC]    within SEC seconds of recorded playback TIME (default ±2s)
       --since DATE / --until DATE   inclusive creation bounds (YYYY-MM-DD in UTC or ISO timestamp with timezone)
-      --sort MODE                   written (default) or newest by creation; film or film-reverse by recorded second;
-                                    back puts the notes the creator gave back first
+      --sort MODE                   back (default): the notes the creator gave back first, then by creation; written or newest by creation
+                                    only; film or film-reverse by recorded second
       --page N                      page number (default 1)
       --limit N                     notes per page (1–50, default 15)
       --wait MINUTES                block until the creator writes a note or gives one back (reopened, answered, or

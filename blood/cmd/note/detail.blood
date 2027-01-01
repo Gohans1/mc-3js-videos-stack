@@ -73,6 +73,9 @@ priv fn stamped(at: str) -> str {
     "${at[..dot]}${at[end..]}"
 }
 
+/// When the creator said something, after the words that say they did.
+priv fn at_time(at: str) -> str { if at.is_empty() { "" } else { " at ${stamped(at)}" } }
+
 /// `03:05.250`
 priv fn clock(seconds: f64) -> str {
     let ms = js.round(std.num.max(seconds, 0.0) * 1000.0).to_u64()
@@ -169,9 +172,9 @@ priv fn turn_lines(dir: str, turn: notes.Turn) -> Vec<str> {
     let fix = turn.fix.clone()
     let made = js.json.text(fix, "checkpoint")
     let build = if made.is_empty() { "" } else { " ($made)" }
-    if turn.reworded { return ["creator reworded it, it was: ${turn.text}"] }
+    if turn.reworded { return ["creator reworded it${at_time(turn.at)}, it was: ${turn.text}"] }
     if !turn.by_ai {
-        let said: Vec<str> = ["creator answered: ${turn.text}"]
+        let said: Vec<str> = ["creator answered${at_time(turn.at)}: ${turn.text}"]
         for mark in js.json.list(js.json.get(turn.said, "drawn")) {
             let on = js.json.whole(mark, "on") ?? 0
             let picture = js.json.text(mark, "picture")

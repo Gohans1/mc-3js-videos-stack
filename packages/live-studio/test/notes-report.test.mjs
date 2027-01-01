@@ -83,7 +83,7 @@ test("reopened rounds render in chronological order with rewordings, next action
   ]);
   const a = report(dir, "a");
   assert.match(a, /^## #1 a .* \(BACK TO YOU: the creator reworded it after your answer\)$/m);
-  assert.ok(a.includes("fixed: slowed door (v1)\ncreator reworded it, it was: door too fast\n"));
+  assert.ok(a.includes("fixed: slowed door (v1)\ncreator reworded it at 2026-11-06T12:00:00Z, it was: door too fast\n"));
   assert.match(report(dir, "b"), /^## #2 b .* \(BACK TO YOU: the creator answered\)$/m);
   assert.match(
     report(dir, "c"),
@@ -173,7 +173,7 @@ test("--limit, --sort, and invalid flags validate before touching film files", (
     }),
   ]);
   const ids = (txt) => [...txt.matchAll(/^#\d+ (\w+) /gm)].map((m) => m[1]);
-  assert.deepEqual(ids(report(dir, "--sort", "back")), ["c", "a", "b"]);
+  assert.deepEqual(ids(report(dir, "--sort", "written")), ["a", "b", "c"]);
   assert.deepEqual(ids(report(dir, "--sort", "film")), ["b", "c", "a"]);
   assert.match(report(dir, "--limit", "1"), /Page 1\/3.*bun run notes --limit 1 --page 2/s);
 
@@ -192,6 +192,34 @@ test("--limit, --sort, and invalid flags validate before touching film files", (
     const r = spawnSync(MC, ["notes", ...args], { cwd: tmpdir(), encoding: "utf8" });
     assert.equal(r.status, 2, args.join(" "));
   }
+});
+
+test("notes the creator gave back come first, each group as written, with the time of every answer", () => {
+  const at = (m) => `2026-11-06T10:0${m}:00.000Z`;
+  const choices = [
+    { name: "Dusk", picture: "p" },
+    { name: "Noon", picture: "p" },
+  ];
+  const dir = film([
+    note("a", 3, at(0)),
+    note("b", 5, at(1), {
+      rounds: [{ at: at(5), options: choices, picked: [2], answeredAt: at(8) }],
+      asks: [{ text: "Picked 2 (Noon).", at: at(8) }],
+    }),
+    note("c", 1, at(2)),
+    note("d", 2, at(3), {
+      fixes: [{ what: "which red?", ask: true, at: at(4) }],
+      asks: [{ text: "the dark one", at: at(6) }],
+    }),
+  ]);
+  const ids = (...args) => JSON.parse(report(dir, ...args, "--json")).notes.map((n) => n.id);
+  assert.deepEqual(ids(), ["b", "d", "a", "c"]);
+  assert.deepEqual(ids("--sort", "written"), ["a", "b", "c", "d"]);
+  const out = report(dir);
+  assert.ok(out.includes("creator answered at 2026-11-06T10:08:00Z: Picked 2 (Noon)."), out);
+  assert.ok(report(dir, "d").includes("creator answered at 2026-11-06T10:06:00Z: the dark one"));
+  assert.match(out, /latest words win/);
+  assert.ok(!report(film([note("a", 3, at(0))])).includes("latest words win"));
 });
 
 test("without --state only open notes are listed, as written, and the rest are counted", () => {

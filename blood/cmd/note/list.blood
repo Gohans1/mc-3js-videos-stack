@@ -2,6 +2,7 @@
 namespace note
 
 const LOOK_SECONDS: i64 = 2
+const LATEST_WINS: str = "Where two notes disagree, the creator's latest words win, by the times shown; still unclear: bun run note ask."
 
 /// The active notes, or the deleted ones that can come back, each with its number.
 priv fn load(dir: str, called: Vec<films.Called>, is_deleted: bool) -> Vec<Listed> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
@@ -221,7 +222,7 @@ priv fn show_whole(dir: str, w: Wanted, p: Page, left_out: Vec<Listed>, argv: Ve
 priv fn show_list(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64, all: Vec<Listed>, left_out: Vec<Listed>, gone: u64) needs { Work } fails { std.sys.IoError } {
     let order = [pair.1.clone() for pair in SORTS if pair.0 == w.sort]
     let kept = if gone == 0 { "" } else { " (#N counts the $gone the creator deleted too, so a number never moves to another note)" }
-    std.sys.Stdio.write_out("${p.total} ${if is_open_only(w) { "open " } else { "" }}${if p.total == 1 { "note" } else { "notes" }} of ${all.len()}$kept, ${order[0]}. Film now: ${films.made_from(dir)}. Detail: bun run notes ID ...\n${p.info()}\n${if left_out.is_empty() { "" } else { "${said_left_out(left_out)}\n" }}\n")?
+    std.sys.Stdio.write_out("${p.total} ${if is_open_only(w) { "open " } else { "" }}${if p.total == 1 { "note" } else { "notes" }} of ${all.len()}$kept, ${order[0]}. Film now: ${films.made_from(dir)}. Detail: bun run notes ID ...\n${p.info()}\n${if left_out.is_empty() { "" } else { "${said_left_out(left_out)}\n" }}${if p.shown.any({ one => notes.is_back(one.row) }) { "$LATEST_WINS\n" } else { "" }}\n")?
     for one in p.shown {
         std.sys.Stdio.write_out(entry(one, now))?
         if reopened(one.row, all) is .Some(source) { std.sys.Stdio.write_out("  do not protect this as it is now: note ${number_of(source)}, which it came from, is being fixed again\n")? }
