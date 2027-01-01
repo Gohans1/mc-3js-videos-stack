@@ -217,8 +217,9 @@ priv fn shape_of(pictures: Vec<(str, str)>) -> (f64, f64) fails { films.Trouble 
     (first.w.to_f64(), first.h.to_f64())
 }
 
-/// Asks the creator something nobody wrote a note about: the note `draft` with `sent`, what `change` takes.
-pub fn ask(dir: str, draft: notes.Draft, sent: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
+/// Asks the creator something nobody wrote a note about: the note `draft` with `sent`, what `change` takes,
+/// and `before`, the URL of a picture of the film as it is now, or empty.
+pub fn ask(dir: str, draft: notes.Draft, sent: std.json.Value, before: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
     let film = read("", dir)
     let shots = [notes.Shot { t: s.t, name: s.name.clone() } for s in film.shots]
     let made_of = made_from(dir)
@@ -228,6 +229,7 @@ pub fn ask(dir: str, draft: notes.Draft, sent: std.json.Value) needs { std.sys.C
         let asked = notes.Draft { canvas: shape_of(pictures)?, ..draft.clone() }
         let row = step(asked.json(shots, film.duration), named)?
         for one in pictures { let _ = keep_picture(dir, one.0, one.1)? }
+        if !before.is_empty() { row = js.json.set(row, "img", keep_picture(dir, "${asked.id}.jpg", before)?) }
         all.push(js.json.set(row, "version", .Str(made_of.clone())))
         write_rows(dir, all)?
     })?

@@ -14,14 +14,19 @@ const HELP: str = """
     Ask something of your own, without a note of theirs and at any time, also before there is anything to play:
       bun run options <list.json> --ask "Which house does he live in?"
         --t <seconds|mm:ss>            only when it is about one moment of the film
+        --before <picture>             the film as it is now at that moment: it stands beside the options as Before
         --heavy, --text, --against     as above
-    It waits with the rest at "Needs you". Go on with option 1 meanwhile: nobody has to answer before you do.
+    It waits with the rest at "Needs you". Go on meanwhile: with option 1, or with other work while nothing is built.
     The order of the list is your ranking, by your own taste, in every round and also after their answer: 1 is the one you
     would take, 2 what they would most likely take if not 1, the last the weakest. The page shows that order and never sorts.
     How many: as many as they say. Where they say none or are away, 4 pictures or 3 videos are where you start, and you decide:
     fewer or more as the question needs. Not sure? Take those. Never pad with weak ones. 1 to 20 fit.
-    Build option 1 into the film first, as if it were the fix, a heavy one too: the creator who likes it keeps it with one press
-    and it is done. It stays in the film while the others wait. Its picture or video is the film as it is now.
+    The film as it was is never an option, it is the Before: a note of the creator has that picture, your own question takes --before.
+    Option 1 is in the film or not, and its "did" says which:
+      with did     little work, or you go on with it: build it first, as if it were the fix. Its picture is the film as it is
+                   now. The creator who likes it keeps it with one press and it is done.
+      without did  the drafts are enough to choose from: leave the film alone and give it a "make" like the others. Whichever
+                   they choose comes back to you, and you build that one.
     Every option is a draft, so that nobody waits: bun run render stills --at 42 (--no-bake when the light is not the
     question) writes renders/still_42s.jpg; copy it under a name of its own. Full quality is for the finished film alone.
       [ { "picture": "renders/options/noon.jpg", "name": "Noon", "why": "Faces read best", "did": "Sun up to 0.9, key light 5200 K" },
@@ -34,16 +39,16 @@ const HELP: str = """
       name      two or three words
       why       one sentence for the creator, needed with two or more: why it stands before the next one, and for the last what
                 it still has going for it
-      did       option 1 only, and it needs one: what you changed in the film, as you would tell it with note done
+      did       option 1 only, when it is in the film: what you changed, as you would tell it with note done
       breaks    with --against: true for an option that gives up what must always be so
-      make      for you, on every option but the first: the values, pose or file that make it real. bun run notes ID gives it
+      make      for you, on every option that is not in the film: the values, pose or file that make it real. bun run notes ID gives it
                 back with the pick, and whoever builds the pick may know nothing else of it
     Let each one answer the note its own way, at the note's second and framing unless those are the question. Open every
     one before you send it: the creator sees them large, beside the film before.
     Drawings on a video say its second (0 is where the clip starts), and bring the frame of that second with the marks on it.
-    The note then waits. The creator keeps option 1, or sends it back with picks, words, pictures of their own and marks drawn
+    The note then waits. The creator keeps an option 1 that is in the film, or sends it back with picks, words, pictures of their own and marks drawn
     on yours (bun run notes ID lists them all; open them); bun run notes --wait 60 ends when they did. Kept option 1: nothing
-    is left to do. Else put what they asked for in the film in its place, then bun run note done ID as for any fix. Several
+    is left to do. Else put what they asked for in the film, in place of option 1 if that was there, then bun run note done ID as for any fix. Several
     picked: put together what goes together, else send the next round from those. Still a collision or something to decide:
     send again, as many rounds as it takes.
     Sending again before they choose replaces what they see.
@@ -130,11 +135,14 @@ priv fn with_pictures(dir: str, list: Vec<std.json.Value>, text: str, against: V
     out.finish()
 }
 
-/// Names the options after the first that do not say how they are made: a pick of one could not be built.
+/// Names the options outside the film that do not say how they are made: a pick of one could not be built.
 priv fn unmade(list: Vec<std.json.Value>, key: str) -> str {
-    let missing = ["${i + 1}" for i in 1..list.len() if js.json.text(list[i], "make").trim().is_empty()]
+    let missing = ["${i + 1}" for i in 0..list.len() if (i > 0 || !is_built(list)) && js.json.text(list[i], "make").trim().is_empty()]
     if missing.is_empty() { "" } else { "no \"make\" on ${std.text.join(missing, ", ")}: a pick would not say how to build it. Add it and send again: bun run options $key <list.json>\n" }
 }
+
+/// Whether the film holds the first option already.
+priv fn is_built(list: Vec<std.json.Value>) -> bool { !list.is_empty() && !js.json.text(list[0], "did").trim().is_empty() }
 
 /// Where the creator opens the options, on the phone when there is an address for it.
 priv fn link(dir: str, id: str) -> str needs { std.sys.Fs, std.sys.Process } {
@@ -173,26 +181,28 @@ priv fn question(dir: str, words: str, at: Option<str>) -> notes.Draft needs { s
 }
 
 priv fn run(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
-    let given = args.read(args.Rules { help: HELP, options: ["--text WORDS", "--against IDS", "--heavy WORDS", "--ask WORDS", "--t SECONDS"], words: .Some(2) }, argv)?
+    let given = args.read(args.Rules { help: HELP, options: ["--text WORDS", "--against IDS", "--heavy WORDS", "--ask WORDS", "--t SECONDS", "--before PICTURE"], words: .Some(2) }, argv)?
     let asks = given.has("--ask")
     if asks && given.words.len() != 1 { fail args.wrong("a question of your own takes only the list: bun run options <list.json> --ask \"...\"; on a note of the creator: bun run options ID <list.json>") }
     if !asks && given.words.len() < 2 { fail args.wrong("say which note and which list: bun run options ID <list.json>, or ask something of your own: bun run options <list.json> --ask \"...\"") }
     if !asks && given.has("--t") { fail args.wrong("--t goes with --ask: a note of the creator has its moment") }
-    for flag in ["--ask", "--heavy"] { if given.has(flag) && said_with(given, flag).is_empty() { fail args.wrong("$flag needs a few words") } }
+    if !asks && given.has("--before") { fail args.wrong("--before goes with --ask: a note of the creator has its picture") }
+    for flag in ["--ask", "--heavy", "--before"] { if given.has(flag) && said_with(given, flag).is_empty() { fail args.wrong(if flag == "--before" { "--before needs the path of a picture" } else { "$flag needs a few words" }) } }
     let dir = film.need(given.film) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
     let path = js.path.resolve(dir, given.words[given.words.len() - 1])
     try {
         let id = if asks { "" } else { films.note_id(dir, given.words[0])? ?? fail stop("no such note: ${given.words[0]} (the ids and numbers: bun run notes --state all)") }
         let draft = if asks { Option<notes.Draft>.Some(question(dir, said_with(given, "--ask"), given.value("--t"))?) } else { Option<notes.Draft>.None }
         let list = read_list(files.read(path)?)?
-        let sent = with_pictures(dir, list, said_with(given, "--text"), against(dir, said_with(given, "--against"))?, said_with(given, "--heavy"))?
+        if given.has("--t") && !given.has("--before") && !is_built(list) { fail stop("show the film as it is now at that moment too, with --before <picture>: option 1 has no did, so none of the options is in the film") }
+        let change = with_pictures(dir, list, said_with(given, "--text"), against(dir, said_with(given, "--against"))?, said_with(given, "--heavy"))?
         let what = "${list.len()} ${if list.len() == 1 { "option" } else { "options" }}"
         if draft is .Some(asked) {
-            films.ask(dir, asked, sent)?
+            films.ask(dir, asked, change, if given.has("--before") { sent(js.path.resolve(dir, said_with(given, "--before")))? } else { "" })?
             let n = if films.called(films.numbers(dir)?, asked.id) is .Some(one) { one.n } else { 0 }
-            return "#$n ${asked.id}: asked with $what\n${for_the_creator(dir, asked.id)}${unmade(list, asked.id)}next: go on with option 1. bun run notes --wait 60 in the background ends when they chose\n"
+            return "#$n ${asked.id}: asked with $what\n${for_the_creator(dir, asked.id)}${unmade(list, asked.id)}next: go on${if is_built(list) { " with option 1" } else { " with other work, and build what they choose" }}. bun run notes --wait 60 in the background ends when they chose\n"
         }
-        films.change(dir, id, sent, "")?
+        films.change(dir, id, change, "")?
         "${given.words[0]}: sent $what, waits for the creator\n${for_the_creator(dir, id)}${unmade(list, given.words[0])}next: bun run notes --wait 60 in the background ends when they chose\n"
     } catch {
         films.Trouble.Refused { why } => fail stop(why),

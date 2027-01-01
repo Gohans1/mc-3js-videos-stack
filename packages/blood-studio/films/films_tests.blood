@@ -191,7 +191,7 @@ test "the AI asks in a film without a video or a note, and the answer can be tak
             id: "q", by_ai: true, has_moment: false, at: "2026-12-27T00:00:00.000Z", t: 0.0, text: "Which house?", wants: .None, kind: .Fix, pin: .None, source: .None, marks: []
             playing: false, rate: 1.0, muted: false, volume: 1.0, canvas: (0.0, 0.0), screen: (0.0, 0.0), phone: false
         }
-        ask(dir, draft, json("{\"options\":{\"options\":[{\"name\":\"Brick\",\"data\":\"$white\",\"did\":\"brick\"},{\"name\":\"Wood\"}]}}"))?
+        ask(dir, draft, json("{\"options\":{\"options\":[{\"name\":\"Brick\",\"data\":\"$white\",\"did\":\"brick\"},{\"name\":\"Wood\"}]}}"), "")?
         let .Some(asked) = notes.Note.read(rows(dir)?[0]) else { assert false; return }
         let .Some(round) = asked.round() else { assert false; return }
         assert asked.by_ai && asked.state == .Waiting && asked.canvas == .Some((200.0, 100.0)) && std.sys.Fs.exists("$dir/${round.options[0].picture}")?

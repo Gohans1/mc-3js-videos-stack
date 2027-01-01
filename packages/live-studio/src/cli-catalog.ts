@@ -7060,7 +7060,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "string",
         required: true,
         placeholder: "renders/options/list.json",
-        hint: "An array of { picture, name, why, make } in the order of the AI's taste, best first: that one is already built into the film, with did: what it changed. bun run options --help shows one.",
+        hint: "An array of { picture, name, why, make } in the order of the AI's taste, best first. did on the first instead of make when it is already built into the film. bun run options --help shows one.",
       },
       {
         key: "--ask",
@@ -7075,6 +7075,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "string",
         placeholder: "12.5",
         hint: "With --ask, only when it is about one moment of the film.",
+      },
+      {
+        key: "--before",
+        label: "Film as It Is Now",
+        type: "string",
+        placeholder: "renders/still_12.5s.jpg",
+        hint: "With --ask: the picture that stands beside the options as Before. Needed with --t while no option is in the film.",
       },
       {
         key: "--heavy",

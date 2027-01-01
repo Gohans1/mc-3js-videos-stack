@@ -187,7 +187,7 @@ priv fn with_better_fix(row: std.json.Value, fix: std.json.Value, at: str) -> st
     js.json.set(out, "fixes", js.json.array(fixes))
 }
 
-/// What the AI sends the creator to choose from, the first the one it would take: `text` says what the options cannot,
+/// What the AI sends the creator to choose from, the first the one it would take, in the film already when it has a `did`: `text` says what the options cannot,
 /// `against` names the notes that must always hold and cannot hold together with this one, `heavy` what turning back costs.
 priv fn with_options(row: std.json.Value, sent: std.json.Value, at: str) -> std.json.Value fails { notes.Refused } {
     if kind_of(row) == .Reference { fail Refused { why: REFERENCE } }
@@ -206,7 +206,6 @@ priv fn with_options(row: std.json.Value, sent: std.json.Value, at: str) -> std.
         }
         if !js.json.text(item, "video").is_empty() && js.json.number(item, "long").is_some() { one.push("long", js.json.get(item, "long")) }
         let built = !js.json.text(item, "did").trim().is_empty()
-        if n == 1 && !built { fail Refused { why: "option 1 is the one you would take: build it into the film first, then say what you changed in its did" } }
         if n > 1 && built { fail Refused { why: "option $n has a did, but only option 1 is in the film" } }
         if js.json.truthy(js.json.get(item, "breaks")) {
             if against.is_empty() { fail Refused { why: "option $n breaks something: name what in against" } }

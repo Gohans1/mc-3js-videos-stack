@@ -151,8 +151,6 @@ const sendOptions = (n, sent, at) => {
       if (text) option[key] = text;
     }
     if (!option.name) return `option ${options.length + 1} needs its name`;
-    if (!options.length && !option.did)
-      return "option 1 is the one you would take: build it into the film first, then say what you changed in its did";
     if (options.length && option.did)
       return `option ${options.length + 1} has a did, but only option 1 is in the film`;
     if (item.breaks) {

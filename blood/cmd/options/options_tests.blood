@@ -57,6 +57,18 @@ test "options reach the note with their pictures no larger than a draft, and a w
             assert false
             return
         }
-        assert asked.by_ai && !asked.has_moment && asked.text == "Which house?" && asked.round() is .Some(round) && round.heavy == "every shot of it"
+        assert asked.frame.is_empty() && asked.by_ai && !asked.has_moment && asked.text == "Which house?" && asked.round() is .Some(round) && round.heavy == "every shot of it"
+
+        // Nothing built yet: the film as it is now stands beside the drafts, and the first is made like the others.
+        std.sys.write_text("$dir/list.json", "[{\"picture\":\"small.webp\",\"name\":\"Noon\"}]")?
+        assert said(["--film", dir.clone(), "list.json", "--ask", "Which light?", "--t", "3"]).contains("--before <picture>")
+        let told = said(["--film", dir.clone(), "list.json", "--ask", "Which light?", "--t", "3", "--before", "large.png"])
+        assert told.contains("no \"make\" on 1") && told.contains("build what they choose")
+        let .Some(unbuilt) = notes.Note.read(films.rows(dir)?[2]) else {
+            assert false
+            return
+        }
+        let before = canvas.open("$dir/${unbuilt.frame}")?
+        assert unbuilt.state == .Waiting && (before.w, before.h) == (1280, 640)
     }
 }

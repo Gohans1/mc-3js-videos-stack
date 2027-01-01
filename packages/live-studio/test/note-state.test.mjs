@@ -199,12 +199,15 @@ test("the first option with a wish, or together with another, is work for the AI
   }
 });
 
-test("only the first option is in the film, and says what was changed for it", () => {
+test("only the first option can be in the film, and one that is not comes back to be built", () => {
   const { options } = twoOptions().options;
   const { did: _did, ...unbuilt } = options[0];
-  const send = (list) => applyChange(note(), { options: { options: list } }, "t1").why;
-  assert.match(send([unbuilt, options[1]]), /build it into the film first/);
-  assert.match(send([options[0], options[0]]), /option 2 has a did/);
+  const send = (n, list) => applyChange(n, { options: { options: list } }, "t1").why;
+  assert.match(send(note(), [options[0], options[0]]), /option 2 has a did/);
+  const n = note();
+  send(n, [unbuilt, options[1]]);
+  applyChange(n, { pick: { round: "t1", picked: [1] } }, "t2");
+  assert.equal(noteState(n), "open");
 });
 
 test("none of the options needs words, and a choice among replaced ones is refused", () => {

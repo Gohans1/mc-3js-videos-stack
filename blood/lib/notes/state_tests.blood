@@ -153,9 +153,10 @@ test "an option may be a video with a still of it, among pictures" {
     assert round.options[0].video == "v" && round.options[0].long == 2.5 && round.options[1].video.is_empty() && round.options[1].long == 0.0
 }
 
-test "options need a name, and the first is in the film" {
+test "options need a name, and only the first can be in the film" {
     let one = "{\"name\":\"Dusk\",\"picture\":\"p\",\"did\":\"sun 4\"}"
-    assert why(door(), "{\"options\":{\"options\":[{\"name\":\"Dusk\",\"picture\":\"p\"},$one]}}", "t").contains("build it into the film first")
+    let unbuilt = after(door(), "{\"options\":{\"options\":[{\"name\":\"Dusk\",\"picture\":\"p\"}]}}", "t")
+    assert state_of(unbuilt) == .Waiting && state_of(after(unbuilt, "{\"pick\":{\"round\":\"t\",\"picked\":[1]}}", "t2")) == .Open
     assert why(door(), "{\"options\":{\"options\":[$one,$one]}}", "t").contains("option 2 has a did")
     assert state_of(after(door(), "{\"options\":{\"options\":[$one]}}", "t")) == .Waiting
     // Nothing refuses another number than the creator asked for.
