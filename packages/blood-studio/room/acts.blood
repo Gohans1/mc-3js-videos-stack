@@ -59,7 +59,7 @@ pub enum Act {
     SaveAlways { id: str }
     /// Shows the newest options of a note, as soon as the notes are there.
     OpenOptions { id: str }
-    /// Another option in the view of options, by its number from 1.
+    /// Another option in the view of options, by its number from 1. It is the choice, unless several are being selected.
     LookAt { option: u64 }
     /// The same, and it fills the screen.
     LookClose { option: u64 }
@@ -75,8 +75,10 @@ pub enum Act {
     StepClip { by: i64 }
     /// A finger draws the option aside, `x` points from the left: the one beside it comes.
     Swipe { hand: room.Hand, x: f64 }
-    /// Chooses an option, or no longer.
+    /// Selects one of several, or no longer; the first begins it and the last one taken away ends it.
     PickOption { option: u64 }
+    /// Selects no longer: the option that is looked at is the choice again.
+    StopSelecting
     /// Chooses the option, and that what comes out of it always stays so.
     PickAlways { option: u64 }
     /// Whether what comes out of the choice must always stay so.
@@ -84,6 +86,8 @@ pub enum Act {
     /// Puts the place for words where those about the options go.
     Comment { id: str }
     SendPicks { id: str }
+    /// Sends what was said, added and drawn, and that it is none of the options.
+    SendNone { id: str }
     /// Draws on the pictures of the options with this tool, or no longer; without a tool a tap points and a drag draws.
     DrawOptions { on: bool, tool: Option<ink.Kind> }
     /// A pointer on the picture `on` of a decision: the number of an option, 0 for the film as it was.
@@ -131,6 +135,7 @@ pub struct OptionsView {
     pub round: str
     /// The option that is looked at, by its number from 1.
     pub at: u64 = 1
+    /// Those selected one by one, in place of the one that is looked at; empty while nobody selects.
     pub picked: Vec<u64> = []
     /// What the AI makes of the choice must always stay so.
     pub always: bool = false
@@ -146,12 +151,20 @@ pub struct OptionsView {
     pub tool: Option<ink.Kind> = .None
 }
 
+/// Whether several are being selected: then looking at another option changes nothing of the choice.
+pub fn OptionsView.selects(v: room.OptionsView) -> bool { !v.picked.is_empty() }
+
+/// What sending chooses.
+pub fn OptionsView.choice(v: room.OptionsView) -> Vec<u64> { if v.selects() { v.picked.clone() } else { [v.at] } }
+
 /// What goes to the AI when somebody sends their choice.
 @derive(Eq)
 pub struct Answer {
     pub picked: Vec<u64>
     /// The film stays as the AI made it, and the note is done.
-    pub ends: bool
+    pub ends: bool = false
+    /// Words, pictures or drawings go along.
+    pub says: bool = false
 }
 
 /// The tabs over the notes.

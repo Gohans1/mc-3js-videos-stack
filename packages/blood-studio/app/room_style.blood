@@ -81,6 +81,10 @@ pub struct RoomLook {
     pub ring_looked: ui.StyleId
     pub ring_picked: ui.StyleId
     pub tick: ui.StyleId
+    /// In the place of a tick, where one can be set.
+    pub untick: ui.StyleId
+    /// Says that several are being selected.
+    pub selected: ui.StyleId
     /// The option the AI would take.
     pub best: ui.StyleId
     pub best_words: ui.StyleId
@@ -128,6 +132,8 @@ pub fn room_look(s: app.Model, mut v: ui.View<app.Msg>) -> app.RoomLook {
         ring_looked: v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: RADIUS, border_w: 3.0, border: .Some(rgb(PAPER)) })
         ring_picked: v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: RADIUS, border_w: 3.0, border: .Some(rgb(BLUE_400)) })
         tick: v.style(ui.Style { bg: .Some(rgb(c.accent)), radius: 12.0, border_w: 1.5, border: .Some(rgb(c.on_accent)) })
+        untick: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(BLACK, 0.45)), radius: 12.0, border_w: 2.0, border: .Some(rgb(PAPER)) })
+        selected: v.style(ui.Style { bg: .Some(rgb(c.accent)), radius: 4.0 })
         best: v.style(ui.Style { bg: .Some(rgb(YELLOW_300)), radius: 4.0 })
         best_words: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.LABEL, BLACK) })
         link_small: v.style(letters(app.SMALL, c.accent_ink))

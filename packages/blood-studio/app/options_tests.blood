@@ -1,0 +1,36 @@
+namespace app
+
+const LONG_WHY: str = "Thấy rõ mặt xe bị đâm nhất và thấy thằng tù từ lúc bay tới lúc nằm đất, nhưng cam phải đi xa và quay nhiều hơn một chút so với ba hướng còn lại"
+
+priv fn apart(a: ui.Rect, b: ui.Rect) -> bool { a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y }
+
+priv fn options_frame_of(n: u64, ratio: f32, w: f32, h: f32) -> app.OptionsFrame {
+    let words = [app.OptionWords { name: "$i · Nhìn thẳng mũi xe", why: if i % 3 == 0 { "Gần nhất" } else { LONG_WHY.clone() } } for i in 1..=n]
+    app.options_frame(app.Fonts.segoe(), rect(0.0, 0.0, w, h), app.OptionsKind { words, ratio, has_before: true, has_pictures: true, pick_w: 84.0 }, 0.0)
+}
+
+test "all that is written about every option has its place, and no option lies on another" {
+    for size in [(1718.0f32, 983.0f32), (412.0, 915.0)] {
+        for ratio in [9.0f32 / 16.0, 16.0 / 9.0] {
+            for n in [2u64, 4, 10, 20] {
+                let f = options_frame_of(n, ratio, size.0, size.1)
+                let taken: Vec<ui.Rect> = []
+                for i in 0..n {
+                    let why = if (i + 1) % 3 == 0 { "Gần nhất" } else { LONG_WHY }
+                    assert f.words[i].h == (app.Fonts.segoe().wrapped("${i + 1} · Nhìn thẳng mũi xe", f.words[i].w, app.STRONG, 0).len() + app.Fonts.segoe().wrapped(why, f.words[i].w, app.BODY, 0).len()).to_f32() * 19.0
+                    for place in [f.tiles[i], f.words[i]] {
+                        assert taken.all({ other => apart(place, other) })
+                        assert place.x >= 0.0 && place.x + place.w <= (if f.wide { f.list.w } else { size.0 }) && place.y + place.h <= f.end
+                        taken.push(place)
+                    }
+                    assert f.tiles[i].w >= 180.0
+                }
+            }
+        }
+    }
+}
+
+test "four tall options show without scrolling beside the film as it was" {
+    let f = options_frame_of(4, 9.0 / 16.0, 1718.0, 983.0)
+    assert f.end <= f.list.h
+}

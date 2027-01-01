@@ -66,7 +66,7 @@ export function bindTouchScroll(surface, send, isDrawnOn) {
 
 const RIGHT_BUTTON = 1 << 16
 
-export function bindRightClick(surface, send, isPicture) {
+export function bindRightClick(surface, send, isPicture, isDrawnOn) {
   let pressed = null
   const onPicture = event => surface.contains(event.target) && !event.target.matches('input, textarea') && isPicture(event.clientX, event.clientY)
 
@@ -78,8 +78,12 @@ export function bindRightClick(surface, send, isPicture) {
     pressed = null
     if (!from && !onPicture(event)) return
     event.preventDefault()
-    if (!from || event.pointerType === 'touch' || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > SLOP_PX) return
-    const [x, y] = from.map(at => Math.round(at * 16))
+    const isLongPress = event.pointerType === 'touch'
+    if (isLongPress) {
+      if (isDrawnOn(event.clientX, event.clientY)) return
+      event.target.dispatchEvent(new PointerEvent('pointercancel', { pointerId: event.pointerId, bubbles: true }))
+    } else if (!from || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > SLOP_PX) return
+    const [x, y] = (from ?? [event.clientX, event.clientY]).map(at => Math.round(at * 16))
     send(EV.down, RIGHT_BUTTON, x, y)
     send(EV.up, RIGHT_BUTTON, x, y)
   }, { capture: true })

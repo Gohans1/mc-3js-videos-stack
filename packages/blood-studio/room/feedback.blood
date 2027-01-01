@@ -6,6 +6,8 @@ namespace room
 @derive(Eq)
 pub struct Feedback {
     pub round: str = ""
+    /// The option looked at last, which is the choice while none is `picked`; 0 before anybody looked around.
+    pub at: u64 = 0
     pub picked: Vec<u64> = []
     pub refs: Vec<str> = []
     /// The picture that was drawn on last comes last.
@@ -43,6 +45,7 @@ pub fn Feedback.forget_words(mut f: room.Feedback) {
 pub fn Feedback.json(f: room.Feedback) -> std.json.Value {
     let out = std.json.object()
     out.push("round", .Str(f.round.clone()))
+    out.push("at", js.json.of(f.at))
     out.push("picked", js.json.of(f.picked))
     out.push("refs", js.json.of(f.refs))
     out.push("drawn", js.json.array([d.json() for d in f.drawn]))
@@ -57,7 +60,7 @@ priv fn numbers(v: std.json.Value) -> Vec<u64> {
 }
 
 pub fn Feedback.read(v: std.json.Value) -> room.Feedback {
-    Feedback { round: js.json.text(v, "round"), picked: numbers(js.json.get(v, "picked")), strokes: numbers(js.json.get(v, "strokes")), refs: js.json.strs(js.json.get(v, "refs")), drawn: [notes.Drawn.read(one) for one in js.json.list(js.json.get(v, "drawn"))] }
+    Feedback { round: js.json.text(v, "round"), at: js.json.whole(v, "at") ?? 0, picked: numbers(js.json.get(v, "picked")), strokes: numbers(js.json.get(v, "strokes")), refs: js.json.strs(js.json.get(v, "refs")), drawn: [notes.Drawn.read(one) for one in js.json.list(js.json.get(v, "drawn"))] }
 }
 
 /// What was added so far for what the AI sent last on the note `id`.
@@ -74,7 +77,7 @@ pub fn Room.deciding(r: room.Room) -> Option<str> {
 pub fn Room.change_feedback(mut r: room.Room, id: str, change: |mut room.Feedback|) {
     let f = r.feedback_on(id)
     change(mut f)
-    if f.picked.is_empty() && !f.has_pictures() { let _ = r.feedback.remove(id) } else { r.feedback.insert(id.clone(), f) }
+    if f.at <= 1 && f.picked.is_empty() && !f.has_pictures() { let _ = r.feedback.remove(id) } else { r.feedback.insert(id.clone(), f) }
 }
 
 /// Pictures the person chose or pasted go with what they are writing now.

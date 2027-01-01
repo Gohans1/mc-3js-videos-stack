@@ -133,7 +133,7 @@ const SWIPE: f64 = 50.0
 /// A picture of the video that takes longer than this does not come; `web/video-stage.js` gives up before.
 const CAPTURE_MS: i64 = 30000
 pub const ALWAYS_HINT: str = "What must stay like this? (may stay empty)"
-const SAY_WHAT: str = "Pick one, or say what you want. / asks for more options"
+const SAY_WHAT: str = "Anything to change? / asks for more options"
 const NOT_KEPT: str = "This device cannot keep what you write. Save it before you close."
 
 /// Letters at `size` points; other than plain ones count as a wide letter.
@@ -413,7 +413,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             r.offer("Reference picture removed", .Picture { note: "", at, url })
         }
         .Save => r.save()
-        .Close => if r.deleting.is_some() { r.deleting = .None } else if r.focus.starts_with("picks/") || r.focus.starts_with("always/") || r.focus.starts_with("answer/") && r.look is .Options { .. } { r.focus = "" } else if r.look is .Options { seen } && seen.draws { r.act(.DrawOptions { on: false, tool: .None }) } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
+        .Close => if r.deleting.is_some() { r.deleting = .None } else if r.focus.starts_with("picks/") || r.focus.starts_with("always/") || r.focus.starts_with("answer/") && r.look is .Options { .. } { r.focus = "" } else if r.look is .Options { seen } && seen.draws { r.act(.DrawOptions { on: false, tool: .None }) } else if r.look is .Options { seen } && seen.selects() && !seen.large { r.act(.StopSelecting) } else if r.look != .Nothing { r.look = r.behind() } else if r.focus.starts_with("answer/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
         .Back => if !r.writer.undo() {
             // While something is written or drawn, one press too many must not reach beyond it.
             let newest: u64 = 0
@@ -467,13 +467,18 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .Enlarge { on } => { r.focus = ""; r.change_options(|mut view| { view.large = on }) }
         .ShowBefore { on } => r.change_options(|mut view| { view.before = on })
         .PickOption { option } => r.change_options(|mut view| { if view.picked.contains(option) { view.picked.retain { n => n != option } } else { view.picked.push(option); view.picked.sort() } })
+        .StopSelecting => if r.look is .Options { seen: before } && before.selects() {
+            let seen = before.clone()
+            r.change_options(|mut view| { view.picked = [] })
+            if seen.picked.len() > 1 { r.offer("${seen.picked.len()} options no longer selected", .Choice { seen }) }
+        }
         .PickAlways { option } => if r.look is .Options { seen: before } {
             let seen = before.clone()
             r.change_options(|mut view| {
                 view.at = option
                 view.always = true
                 view.large = false
-                if !view.picked.contains(option) { view.picked.push(option); view.picked.sort() }
+                if view.selects() && !view.picked.contains(option) { view.picked.push(option); view.picked.sort() }
             })
             r.offer("Picked $option + Always, not sent yet", .Choice { seen })
         }
@@ -501,6 +506,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
             let said = if answer.ends { "Option 1 kept, note done" } else if answer.picked.is_empty() { "Answer sent to the AI: note at ${r.moment_of(id)}" } else { "Sent ${std.text.join(["$n" for n in answer.picked], ", ")} to the AI" }
             r.answer_options(view, answer.picked, if view.always && !answer.picked.is_empty() { "$said, + Always" } else { said })
         }
+        .SendNone { id } => if r.seen_of(id) is .Some(view) && r.says_more(id) { r.answer_options(view, [], "Answer sent to the AI: none of the options") }
         .DrawOptions { on, tool } => {
             let _ = r.pen.cancel()
             r.change_options(|mut view| { view.draws = on; view.tool = tool })
@@ -579,8 +585,12 @@ priv fn Room.after_answer(r: room.Room, id: str) -> Option<room.Look> {
 pub fn Room.options_of(r: room.Room, id: str) -> room.Look {
     let i = r.book.find(id) ?? return .Nothing
     let round = r.book.notes[i].round() ?? return .Nothing
-    let kept = r.feedback_on(id).picked
-    .Options { seen: OptionsView { id: id.clone(), round: round.at, picked: if kept.is_empty() { round.picked.clone() } else { kept }, always: r.book.notes[i].always_once_done } }
+    let kept = r.feedback_on(id)
+    let chosen = if kept.at == 0 && kept.picked.is_empty() { round.picked.clone() } else { kept.picked.clone() }
+    let at = if kept.at > 0 { kept.at } else if chosen.is_empty() { 1 } else { chosen[0] }
+    // One that was chosen alone is the one to look at, not the first of a selection.
+    let picked = if kept.at == 0 && chosen.len() == 1 { [] } else { chosen }
+    .Options { seen: OptionsView { id: id.clone(), round: round.at, at, picked, always: r.book.notes[i].always_once_done } }
 }
 
 /// The view of options, while it is that of the note `id`.
@@ -588,15 +598,17 @@ priv fn Room.seen_of(r: room.Room, id: str) -> Option<room.OptionsView> {
     if r.look is .Options { seen } && seen.id == id { .Some(seen.clone()) } else { .None }
 }
 
-/// What sending the choice in `view` says. With nothing chosen, words, pictures and drawings say what they want; without
-/// those too it is the first option, which is the pick of the AI. The note ends where the film holds that one already.
+/// Whether the answer to the note `id` has words, pictures or drawings.
+pub fn Room.says_more(r: room.Room, id: str) -> bool { !r.picks_words(id).is_empty() || r.feedback_on(id).has_pictures() }
+
+/// What sending the choice in `view` says. The note ends where the film holds the first option already and nothing is
+/// said to it. What is said to the only option is what they want in its place.
 pub fn Room.answer(r: room.Room, view: room.OptionsView) -> Option<room.Answer> {
     let round = r.book.notes[r.book.find(view.id) ?? return .None].round() ?? return .None
     if round.options.is_empty() { return .None }
-    let is_plain = r.picks_words(view.id).is_empty() && !r.feedback_on(view.id).has_pictures()
-    let picked: Vec<u64> = if view.picked.is_empty() && is_plain { [1] } else { view.picked.clone() }
-    let ends = round.is_built() && is_plain && picked == [1]
-    .Some(Answer { picked, ends })
+    let says = r.says_more(view.id)
+    let picked: Vec<u64> = if says && round.options.len() == 1 && !view.always { [] } else { view.choice() }
+    .Some(Answer { picked, ends: round.is_built() && !says && picked == [1], says })
 }
 
 /// The note that is to say what must stay, as a change takes it.
@@ -625,7 +637,7 @@ pub fn Room.change_options(mut r: room.Room, change: |mut room.OptionsView|) {
     change(mut next)
     if next.at < 1 || next.at > round.options.len() { next.at = before }
     next.picked.retain { n => n >= 1 && n <= round.options.len() }
-    if next.picked != view.picked { r.change_feedback(next.id, |mut f| { f.picked = next.picked.clone() }) }
+    if next.picked != view.picked || next.at != view.at { r.change_feedback(next.id, |mut f| { f.picked = next.picked.clone(); f.at = next.at }) }
     r.look = .Options { seen: next }
     r.name_pictures()
 }
@@ -845,6 +857,9 @@ pub fn Room.settle(mut r: room.Room) {
     r.follow_clip()
     r.ready_pictures()
     r.keep_drafts()
+    // A choice can only be given back while its options are on the screen.
+    let open = if r.look is .Options { seen } { seen.id.clone() } else { "" }
+    r.notices.retain { n => !(n.undo is .Some(.Choice { seen }) && seen.id != open) }
     let text = if r.focus == "note" { r.writer.words.clone() } else { r.words.lookup(r.focus) ?? "" }
     let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { r.picks_hint(r.focus[6..]) } else if r.focus.starts_with("always/") { ALWAYS_HINT } else if r.focus.is_empty() { "" } else { r.writer.hint() }
     let next = Told { id: r.focus.clone(), hint, text, open: r.focus != "note" || r.writer.mode != .Saving }
@@ -866,11 +881,10 @@ priv fn Room.offer_lines(mut r: room.Room) {
     r.orders.push(.Offer { from: units(r.words_at(menu.id)[0..menu.offers.from]), at: menu.at, lines: [OfferLine { label: o.label.clone(), what: o.what.clone(), is_default: o.is_default } for o in menu.offers.list] })
 }
 
-/// What the empty place for words asks for: they may stay empty once something is picked.
+/// What the empty place for words asks for; they may stay empty.
 pub fn Room.picks_hint(r: room.Room, id: str) -> str {
-    let has_picked = if r.seen_of(id) is .Some(view) { !view.picked.is_empty() } else { false }
     if r.stopped_at() is .Some(at) { return "What should change here, at ${js.fixed(at.1, 1)} s of ${at.0}?" }
-    if r.asked(id) is .Some(round) && round.options.len() == 1 { "Not quite? Say what to change" } else if has_picked { "Anything to change? “3, but darker”" } else { SAY_WHAT }
+    if r.asked(id) is .Some(round) && round.options.len() == 1 { "Not quite? Say what to change" } else { SAY_WHAT }
 }
 
 priv fn Room.keep_drafts(mut r: room.Room) {

@@ -21,6 +21,7 @@ priv fn marks_of(s: app.Model, c: Choosing, on: u64, w: f32, h: f32) -> Vec<ink.
 priv fn hand_on(s: app.Model, on: u64, ev: ui.InputEvent, place: ui.Rect, points: bool) -> ui.Reply<app.Msg> {
     let holds = s.room.pen.holds()
     match ev.kind {
+        .Down { button, .. } if button == .Right && on > 0 => .Send(.Film(.PickOption { option: on }))
         .Down { button, .. } if button == .Left => drew(on, .Down, ev, place, true)
         .Move if holds => drew(on, .Move, ev, place, true)
         .Up { .. } if holds => drew(on, if s.room.pen.live.is_none() && !points { .Cancel } else { .Up }, ev, place, false)
@@ -56,7 +57,7 @@ priv fn drawn_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, 
         v.describe(0u8, if on == 0 { "The film before" } else { "Option $on" })
         shown_picture(s, mut v, look, own, c, on, address)
         if address.is_empty() {
-            v.col("no picture", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| { v.text_box("text", "No picture", .Fill, .Fixed(18.0), own.center) })
+            no_picture(mut v, own)
             return
         }
         sheet_over(s, mut v, own, c, on, r.w, r.h, draws)

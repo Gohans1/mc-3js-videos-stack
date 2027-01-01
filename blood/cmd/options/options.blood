@@ -23,7 +23,7 @@ const HELP: str = """
                 Leave it out only when there is nothing to see
       video     instead of picture: a draft of only the seconds the note is about, at most 10 s; longer is refused. It is stored
                 small (960 pixels), at 30 pictures a second and without sound. Draw each way, then keep it under its own name:
-                  bun run render clip --span 40,43     writes renders/span_40-43.mp4, the text under the picture is cut off
+                  bun run render clip --span 40,43     writes renders/span_40-43.mp4, the text under the picture stays
       name      two or three words
       why       one sentence for the creator, needed with two or more: why it stands before the next one, and for the last what
                 it still has going for it

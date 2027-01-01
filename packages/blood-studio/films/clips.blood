@@ -14,14 +14,6 @@ pub struct Clip {
     pub long: f64
 }
 
-/// The filter that takes away the line of text a draft of the film has under its picture.
-priv fn without_strip(facts: protocol.Facts, ratio: str) -> str {
-    let (w, h) = ink.sides_of(ratio)
-    let high = facts.width.to_f64() * h / w
-    let more = facts.height.to_f64() / high
-    if more > 1.01 && more < 1.12 { "crop=iw:${(high / 2.0).floor().to_u64() * 2}:0:0," } else { "" }
-}
-
 /// The video `path` as an option of a note in the film `dir`.
 pub fn clip(dir: str, path: str) -> films.Clip needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { films.Trouble, std.sys.IoError } {
     let facts = measured(path) ?? fail Trouble.Refused { why: "$path: ffmpeg finds no video in it" }
@@ -33,7 +25,7 @@ pub fn clip(dir: str, path: str) -> films.Clip needs { std.sys.Clock, std.sys.Fs
     std.sys.Fs.make_dir_all(folder)?
     let small = "$folder/option.${std.sys.Process.pid()}.tmp.mp4"
     defer files.remove_quiet(small)
-    let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "4", "-i", path.clone(), "-map", "0:V:0", "-an", "-vf", "${without_strip(facts, ratio(dir))}${within(MOST_PIXELS)},fps=${js.number(CLIP_FPS)}"]
+    let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "4", "-i", path.clone(), "-map", "0:V:0", "-an", "-vf", "${within(MOST_PIXELS)},fps=${js.number(CLIP_FPS)}"]
     words.append_move(picture_words(0.5))
     words.append_move(["-movflags", "+faststart", small.clone()])
     let _ = ffmpeg.run("ffmpeg", words, ENCODE_SECONDS) catch { f => fail Trouble.Refused { why: "$path: ${f.last_line("ffmpeg cannot read it")}" } }

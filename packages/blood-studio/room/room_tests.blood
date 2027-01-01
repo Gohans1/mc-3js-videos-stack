@@ -433,7 +433,7 @@ test "an option is chosen for good with one press, and that is written down when
     r.act(.OpenOptions { id: "c3" })
     r.act(.LookClose { option: 6 })
     r.act(.PickAlways { option: 6 })
-    assert looked(r).picked == [6] && looked(r).always && !looked(r).large
+    assert looked(r).choice() == [6] && looked(r).always && !looked(r).large
     r.act(.WithAlways { on: true })
     assert r.focus == "always/c3"
     let _ = r.hear(.Wrote { id: "always/c3", text: "the haze" })
@@ -444,15 +444,48 @@ test "an option is chosen for good with one press, and that is written down when
     assert r.count(.Standing) == 0 && r.book.notes[0].always_once_done && r.words.is_empty()
 }
 
-test "with nothing chosen the pick of the AI goes back to it, and words go without a pick" {
+test "the option that shows is the choice, until some are selected" {
     let r = ready()
-    let _ = r.hear(with_options(ROUND, 3))
+    let _ = r.hear(with_options(ROUND, 5))
     r.act(.OpenOptions { id: "c3" })
-    assert r.answer(looked(r)) == .Some(Answer { picked: [1], ends: false })
-    // Words say what they want, and a command in them asks for more options.
-    let _ = r.hear(.Wrote { id: "picks/c3", text: "warmer /image 4" })
-    r.act(.SendPicks { id: "c3" })
-    assert r.look == .Nothing && r.book.notes[0].state == .Open && r.book.notes[0].wants == .Some(4) && r.book.notes[0].asks[0].text == "None of these: warmer `/image 4`"
+    assert r.answer(looked(r)) == .Some(Answer { picked: [1] })
+    for option in [2u64, 3] { r.act(.LookAt { option }) }
+    assert looked(r).choice() == [3] && !looked(r).selects()
+    for option in [5u64, 2] { r.act(.PickOption { option }) }
+    assert looked(r).at == 3
+    r.act(.LookAt { option: 4 })
+    assert looked(r).choice() == [2, 5]
+    // Escape ends the selection and not the view, and can be taken back.
+    r.act(.Close)
+    assert looked(r).choice() == [4]
+    r.act(.TakeBack { notice: r.notices[r.notices.len() - 1].id })
+    for option in [2u64, 5] { assert looked(r).selects(); r.act(.PickOption { option }) }
+    assert looked(r).choice() == [4] && !looked(r).selects()
+    r.act(.Close)
+    assert r.look == .Nothing
+    r.act(.OpenOptions { id: "c3" })
+    assert looked(r).choice() == [4]
+    // What can no longer be taken back is not offered.
+    for option in [1u64, 2] { r.act(.PickOption { option }) }
+    r.act(.Close)
+    assert r.notices.len() == 1
+    r.act(.Close)
+    assert r.look == .Nothing && r.notices.is_empty()
+}
+
+test "words go with the option that shows, or say that it is none of them" {
+    for (act, said) in [(room.Act.SendPicks { id: "c3" }, "Picked 2 (Look 2): warmer `/image 4`"), (.SendNone { id: "c3" }, "None of these: warmer `/image 4`")] {
+        let r = ready()
+        let _ = r.hear(with_options(ROUND, 3))
+        r.act(.OpenOptions { id: "c3" })
+        r.act(.LookAt { option: 2 })
+        r.act(.SendNone { id: "c3" })
+        assert looked(r).id == "c3"
+        // A command in the words asks for more options.
+        let _ = r.hear(.Wrote { id: "picks/c3", text: "warmer /image 4" })
+        r.act(act)
+        assert r.look == .Nothing && r.book.notes[0].state == .Open && r.book.notes[0].wants == .Some(4) && r.book.notes[0].asks[0].text == said
+    }
 }
 
 test "the first option is kept with one press where the film holds it, by Enter in an empty line too" {
@@ -460,7 +493,7 @@ test "the first option is kept with one press where the film holds it, by Enter 
     let _ = r.hear(options_sent(ROUND, 3, "sun lower"))
     r.act(.OpenOptions { id: "c3" })
     let _ = r.hear(.Wrote { id: "picks/c3", text: "darker" })
-    assert r.answer(looked(r)) == .Some(Answer { picked: [], ends: false })
+    assert r.answer(looked(r)) == .Some(Answer { picked: [1], says: true })
     let _ = r.hear(.Wrote { id: "picks/c3", text: "" })
     let _ = r.hear(.Pressed { id: "picks/c3", key: "Enter" })
     assert r.look == .Nothing && r.book.notes[0].state == .Done && r.book.notes[0].fixes[0].what == "sun lower"
@@ -499,7 +532,7 @@ test "an answer takes pictures and drawings along, which outlive a reload and en
     draw(mut r, 1, 30.0, 30.0)
     let _ = r.hear(.Picked { pictures: ["data:image/jpeg;base64,AAAA"], unread: [] })
     // The film holds the first option, but this says more than that it may stay.
-    assert looked(r).at == 1 && r.answer(looked(r)) == .Some(Answer { picked: [], ends: false })
+    assert looked(r).at == 1 && r.answer(looked(r)) == .Some(Answer { picked: [1], says: true })
     r.act(.PickOption { option: 2 })
     let kept = ""
     for order in taken(mut r) { if order is .Keep { id, draft } && id == "film/cruise/feedback" { kept = draft.clone() } }

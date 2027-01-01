@@ -298,7 +298,7 @@ addEventListener('pointerdown', () => usesPointer(true), { capture: true })
 addEventListener('keydown', () => usesPointer(false), { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
 bindTouchScroll(surface, app.send, (x, y) => room?.isStage(x, y) ?? false)
-bindRightClick(surface, app.send, (x, y) => room?.isPicture(x, y) ?? false)
+bindRightClick(surface, app.send, (x, y) => room?.isPicture(x, y) ?? false, (x, y) => room?.isStage(x, y) ?? false)
 bindShortcuts(surface, app.send, () => location.hash.startsWith('#/film/'), () => byPointer)
 function route() {
   let path = ''
