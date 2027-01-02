@@ -115,6 +115,22 @@ test "silence gets no text, and Google is not asked" {
     }
 }
 
+test "asking again keeps the old text when Google cannot answer" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "words")?
+        let _ = close(d, notes, 1, "words")?
+        hear(d, 1, 5, "the old text", 7)?
+        let take = d.write_again(ID)?
+        assert take.why == .NoKey && take.text == "the old text" && take.stage != .Ready
+        assert d.files(ID) == ["${d.place.folder}/$ID/1.webm"]
+    }
+}
+
 test "only what is done or deleted goes after thirty days, on both disks" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("speech-")?
