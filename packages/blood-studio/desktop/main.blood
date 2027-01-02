@@ -138,6 +138,9 @@ priv fn drain_page(mut model: app.Model, mut viewer: Viewer, rooms: desktop.Room
             }
             "file" => if takes_pictures { files.push(body.clone()) }
             "wrote" => if !rooms.words.id.is_empty() { changed = app.hear(mut model, .Film { news: .Wrote { id: rooms.words.id.clone(), text: body.clone() } }) || changed }
+            "caret" => if !rooms.words.id.is_empty() && !body.is_empty() {
+                changed = app.hear(mut model, .Film { news: .Caret { id: rooms.words.id.clone(), before: body[1..].clone(), typed: body.byte(0) == 't' } }) || changed
+            }
             "pressed" => if !rooms.words.id.is_empty() { changed = app.hear(mut model, .Film { news: .Pressed { id: rooms.words.id.clone(), key: body.clone() } }) || changed }
             _ => changed = (if viewer.page == .Stage { hear_stage(mut model, mut viewer, body, timing) } else { hear_viewer(mut model, mut viewer, body, timing) }) || changed
         }
@@ -390,7 +393,7 @@ priv fn window_loop(args: Args, base: str, zone: i64, jobs: std.sync.Channel<des
                 let surfaces = lw.session.scene.surfaces()
                 sync_web(mut model, mut viewer, base, surfaces)
                 command_page(mut viewer, mut rooms)
-                rooms.sync_words(model, surfaces)
+                rooms.sync_words(mut model, surfaces)
                 shots.sync(mut model, mut lw.sh, surfaces, gallery.turn, scale, slow)
             }
         }

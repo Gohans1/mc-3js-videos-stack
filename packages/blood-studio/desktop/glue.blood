@@ -34,6 +34,10 @@ pub extern service Glue {
     fn field_focus() = "bsd_field_focus";
     /// Letters that are a choice while the field is empty and nobody pressed into it.
     fn field_write(text: [u8]) = "bsd_field_write";
+    /// Commands are offered: the arrows and Tab choose among them.
+    fn field_offers(on: bool) = "bsd_field_offers";
+    /// Writes over the letters `from` to `to`, counted as in UTF-16, and puts the caret `past` the end of that.
+    fn field_type(from: u32, to: u32, text: [u8], past: u32) = "bsd_field_type";
     /// Opens an http or https page in the person's browser.
     fn visit(url: [u8]) = "bsd_visit";
 }

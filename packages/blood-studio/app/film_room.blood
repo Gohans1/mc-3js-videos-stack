@@ -117,6 +117,7 @@ pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width
         if choosing {
             app.options_view(s, mut v, look, own, width, height)
             v.stack("over", ui.Box { w: .Fill, h: .Fill, style: own.over }, |mut v| {
+                app.offers(s, mut v, look, own, width, height)
                 toasts(s, mut v, look, own, TOAST_GAP, app.options_foot_y(s, width, height), app.toast_w(width))
                 delete_dialog(s, mut v, look, own, width, height)
             })
@@ -131,6 +132,7 @@ pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width
             app.on_stage(s, mut v, look, own, frame)
             app.composer(s, mut v, look, own, frame, width, height)
             app.film_menu(s, mut v, look, own, frame, width, height)
+            app.offers(s, mut v, look, own, width, height)
             pictures_over(s, mut v, look, own, width, height)
             card_over(s, mut v, look, own, width, height)
             let w = app.toast_w(if frame.wide { frame.notes.w } else { width })

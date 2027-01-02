@@ -57,7 +57,7 @@ pub fn Rooms.enter(r: desktop.Rooms, mut model: app.Model, zone: i64) needs { st
 
 /// Carries out an order, or hands it to whom it belongs. An answer that is known at once comes back.
 pub fn Rooms.perform(mut r: desktop.Rooms, order: room.Order, mut shots: desktop.Shots, jobs: std.sync.Channel<desktop.Job>, slow: std.sync.Channel<desktop.Job>) -> Option<app.Inbound>
-    needs { std.sys.Fs, std.sys.Stdio, ui.desktop.Host }
+    needs { desktop.Glue, std.sys.Fs, std.sys.Stdio, ui.desktop.Host }
 {
     match order {
         .Read { film, videos } => {
@@ -80,9 +80,12 @@ pub fn Rooms.perform(mut r: desktop.Rooms, order: room.Order, mut shots: desktop
             r.words.open = open
             if fresh { r.words.text = .Some(text.clone()) }
         }
-        // The field of this program says nothing of its caret, so nothing is offered in it; a command typed out counts.
-        .Type { words, .. } => { r.words.text = .Some(words.clone()) }
-        .Offer { .. } => {}
+        .Type { id, from, to, text, past, .. } => if id == r.words.id {
+            let bytes = std.bytes.of_str(text)
+            desktop.Glue.field_type(from.to_u32(), to.to_u32(), bytes.view_of(), past.to_u32())
+        }
+        // The app draws them itself.
+        .Offer { lines, .. } => desktop.Glue.field_offers(!lines.is_empty())
         .Pictures { first, files } => shots.name(first, files)
         // The renderer keeps the last ones it showed.
         .Ready { .. } => {}
@@ -102,10 +105,11 @@ pub fn Rooms.perform(mut r: desktop.Rooms, order: room.Order, mut shots: desktop
 }
 
 /// Lays Windows' field on the place for words, or hides it.
-pub fn Rooms.sync_words(mut r: desktop.Rooms, model: app.Model, surfaces: [ui.engine.SurfacePlacement]) needs { desktop.Glue } {
+pub fn Rooms.sync_words(mut r: desktop.Rooms, mut model: app.Model, surfaces: [ui.engine.SurfacePlacement]) needs { desktop.Glue } {
     let (ink, ground) = app.field_colors(model)
     for p in surfaces {
         if p.slot_id != app.FIELD_SLOT || !p.visible || r.words.id.is_empty() { continue }
+        model.words_at = p.rect
         let flags = desktop.FIELD_VISIBLE | (if model.room.look == .Nothing || model.room.look is .Options { .. } { desktop.FIELD_PRESSED } else { 0u32 }) | (if r.words.open { 0u32 } else { desktop.FIELD_LOCKED })
         desktop.Glue.field_sync(p.rect.x + WORDS_X, p.rect.y + WORDS_Y, p.rect.w - WORDS_X * 2.0, p.rect.h - WORDS_Y * 1.5, app.BODY.size, ink, ground, flags)
         if r.words.text is .Some(text) {
