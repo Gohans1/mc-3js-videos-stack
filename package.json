@@ -114,6 +114,7 @@
     "voice:cues": "bun packages/live-studio/wrong-place.mjs voice:cues",
     "sfx:get": "bun packages/live-studio/wrong-place.mjs sfx:get",
     "sound:kit": "dist/bin/mc.exe sound:kit",
+    "speech": "dist/bin/mc.exe speech",
     "mix": "bun packages/live-studio/wrong-place.mjs mix",
     "listen": "bun packages/live-studio/wrong-place.mjs listen",
     "timeline:fmt": "bun packages/live-studio/wrong-place.mjs timeline:fmt",

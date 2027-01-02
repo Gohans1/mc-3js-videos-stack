@@ -119,6 +119,8 @@ const GROUPS = [
       notes:
         "the creator's full notes and replies, oldest first (15 per page; --help for combined topic, --grep text, reference, video, score, state, and time filters)",
       note: "claim one or more repairs before work (note claim <id1> <id2>), then submit with done or return with release (bun run note --help)",
+      speech:
+        "what the creator said into the microphone button of Blood Studio and Ultimate: lists the recordings; speech text|again|path <id> (repository root only)",
       options:
         "1 to 20 draft pictures or short videos in the order of your taste, best first, for the creator to choose from, on a note that wants options or when pictures ask better than words; they choose in Blood Studio (bun run options ID <list.json>; without a note: bun run options <list.json> --ask \"...\"; --help)",
     },
