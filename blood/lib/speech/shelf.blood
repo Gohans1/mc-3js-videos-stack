@@ -127,14 +127,16 @@ pub fn Place.take(p: Place, id: str) -> Take needs { std.sys.Fs } fails { Unknow
     let there = p.parts(id)
     let parts = if ended is .Some(e) { e.parts } else { there }
     let (ms, done, has_all, doubtful): (u64, i64, bool, bool) = (0, 0, there >= parts, false)
+    let is_whole = there >= parts && parts > 0
     let texts: Vec<str> = []
     for part in 1..=parts {
         let bytes = size_of("$folder/$part.webm")
         let closed = read_json<Closed>("$folder/$part.closed.json")
         // 32 kbit/s, until the page has said how long it is.
         ms += if closed is .Some(c) { c.ms } else { bytes / 4 }
-        let .Some(heard) = read_json<Heard>("$folder/$part.json") else { has_all = false; continue }
+        let .Some(heard) = read_json<Heard>("$folder/$part.json") else { has_all = false; is_whole = false; continue }
         if heard.bytes != bytes || closed.is_none() { has_all = false }
+        if heard.bytes != bytes && heard.bytes != 0 || closed.is_none() { is_whole = false }
         if heard.doubtful { doubtful = true }
         done = std.num.max(done, heard.at)
         if !heard.text.is_empty() { texts.push(heard.text.clone()) }
@@ -142,7 +144,7 @@ pub fn Place.take(p: Place, id: str) -> Take needs { std.sys.Fs } fails { Unknow
     Take {
         id: id.clone(), place: about.place.clone(), began: about.began, ms, parts
         stage: if ended.is_none() { .Open } else if !has_all { .Waits } else if doubtful { .Doubtful } else { .Ready }
-        text: std.text.join(texts, " "), why: .Nothing, is_live: false
+        text: std.text.join(texts, " "), is_whole, why: .Nothing, is_live: false
         was_put: is_there("$folder/put"), done: if has_all { done } else { 0 }
     }
 }

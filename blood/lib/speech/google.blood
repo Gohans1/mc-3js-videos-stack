@@ -57,8 +57,10 @@ fn words_of(body: str, at: i64) -> Words fails { Silent } {
 }
 
 /// Why a status is no answer. 400 is here too: that is what Google says to a key it does not know.
-fn refusal(status: u64) -> Silent {
+/// Google answers 400 to a key it does not know, and to sound it cannot read.
+fn refusal(status: u64, body: str) -> Silent {
     match status {
+        400 if !body.contains("API_KEY_INVALID") => Silent { why: .Google, is_key: false }
         429 => Silent { why: .Limit, is_key: true }
         400 | 401 | 403 => Silent { why: .BadKey, is_key: true }
         0 => Silent { why: .Net, is_key: false }
@@ -104,11 +106,11 @@ priv fn ask(question_at: str, key: std.Redacted<str>, within_s: u64, stopping: s
         child.write_all("header = ${std.json.encode("x-goog-api-key: ${key.expose()}")}\n")?
         child.close_stdin()
         all_of(mut child, within_s + 3, stopping)?
-    } catch { _ => fail refusal(0) }
-    let cut = out.rfind("\n") ?? fail refusal(0)
+    } catch { _ => fail refusal(0, "") }
+    let cut = out.rfind("\n") ?? fail refusal(0, "")
     let tail = out[cut + 1..].clone().split("|")
     let status = std.num.parse_u64(tail[0]) ?? 0
-    if status != 200 { fail refusal(status) }
+    if status != 200 { fail refusal(status, out[..cut]) }
     words_of(out[..cut], if tail.len() > 1 { seconds_of(tail[1]) } else { 0 })?
 }
 
@@ -120,7 +122,7 @@ fn transcribe(sound: [u8], scratch: str, config: str, next: std.sync.Shared<std.
     if keys.is_empty() { fail Silent { why: .NoKey, is_key: false } }
     if (try std.sys.Fs.write_atomic(scratch, std.bytes.of_str(question(sound)))) is .Err(_) { fail Silent { why: .Disk, is_key: false } }
     defer std.sys.Fs.remove(scratch) ?? ()
-    let last = refusal(0)
+    let last = refusal(0, "")
     for _ in 0..TRIES {
         if stopped(stopping) { break }
         let at = std.sync.Shared.with(next, { n => n.load(.Relaxed) })

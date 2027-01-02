@@ -1,6 +1,6 @@
 /* The program that shows the button sets the nine --mic-… colours to its own. */
 /* It stands in the lower right corner of its place, which is 44 px wide and 78 px high where the number is to fit in. */
-.mic { position:relative; width:44px; height:78px; pointer-events:none; user-select:none; touch-action:manipulation; -webkit-tap-highlight-color:transparent }
+.mic { position:relative; width:44px; height:78px; pointer-events:none; user-select:none; -webkit-touch-callout:none; touch-action:manipulation; -webkit-tap-highlight-color:transparent }
 .mic button { all:unset; pointer-events:auto; position:absolute; right:0; bottom:0; box-sizing:border-box; cursor:default; display:grid; place-items:center }
 .mic button[hidden] { display:none }
 .mic button { width:44px; height:44px }
@@ -32,7 +32,7 @@
 .mic-says.bad { color:var(--mic-warning) }
 .mic-list { width:min(380px, 100vw - 16px); max-height:min(420px, 100dvh - 16px); overflow-y:auto; overscroll-behavior:contain; padding:4px; user-select:none; touch-action:pan-y }
 .mic-list ul { list-style:none; margin:0; padding:0 }
-.mic-list li { padding:8px }
+.mic-list li, .mic-none { padding:8px }
 .mic-list li + li { border-top:1px solid var(--mic-line) }
 .mic-list p { margin:0 }
 .mic-when { color:var(--mic-faint); font-size:12px; line-height:16px; font-variant-numeric:tabular-nums }

@@ -435,17 +435,19 @@ export function createStore({ fetchSpeech, onChange }) {
     async list() {
       const known = new Map(shelf.takes.map(take => [take.id, {
         id: take.id, place: take.place, began: take.began, ms: take.ms, parts: take.parts, text: take.text, why: take.why,
-        isDone: take.stage === 'Ready' || take.stage === 'Doubtful', isDoubtful: take.stage === 'Doubtful', wasPut: take.was_put, isLive: take.is_live, isHere: false,
+        isDone: take.stage === 'Ready' || take.stage === 'Doubtful', isDoubtful: take.stage === 'Doubtful', isWhole: take.is_whole, wasPut: take.was_put, isLive: take.is_live, isHere: false,
       }]))
       for (const row of await rows().catch(() => [...mine.values()])) {
         const take = mine.get(row.id) ?? row
         const there = known.get(row.id)
         if (take.isDeleted) { known.delete(row.id); continue }
+        const isUnsent = take.parts.some(part => !part.isThere)
         const ms = take.parts.reduce((sum, part) => sum + part.ms, 0)
         known.set(row.id, {
           id: row.id, place: row.place, began: row.began, ms, parts: take.parts.length, text: take.text || there?.text || '', why: take.why ?? there?.why ?? 'Nothing',
           isDone: take.isDone || (there?.isDone ?? false), isDoubtful: take.isDoubtful, wasPut: take.wasPut, isHere: true,
-          isLive: mine.has(row.id) ? !!take.isLive : !take.isEnded && !!there?.isLive, isUnsent: take.parts.some(part => !part.isThere),
+          isLive: mine.has(row.id) ? !!take.isLive : !take.isEnded && !!there?.isLive, isUnsent,
+          isWhole: take.isDone || (!!there?.isWhole && !isUnsent && there.parts === take.parts.length),
         })
       }
       for (const { name } of (await navigator.locks?.query())?.held ?? []) {

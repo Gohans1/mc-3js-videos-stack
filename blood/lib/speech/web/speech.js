@@ -11,6 +11,10 @@ import { canRecord, openRecorder } from './speech-recorder.js'
 import { createStore } from './speech-store.js'
 
 const LEFT_AFTER_MS = 400
+/** A microphone that fails sooner is not opened once more. */
+const LASTS_MS = 3000
+/** As long as a phone waits for its own menu. */
+const HELD_MS = 500
 const UNSAVED_MS = 2500
 const UNSAVABLE_MS = 5000
 const PATIENCE_MS = 60_000
@@ -32,7 +36,7 @@ const SAYS = {
     left: 'Stopped when you left. All is kept. Press to go on.', lost: 'The microphone is gone. All is kept. Press to go on.', silent: 'No voice was heard.',
     later: 'All is kept. The text comes by itself.', elsewhere: 'The text waits here, above the microphone.', doubtful: 'Some words may be missing. The sound is kept.',
     NoKey: 'The computer has no Google key', BadKey: 'Google does not take the key', Limit: 'Google’s limit is reached', Net: 'Google cannot be reached', Google: 'Google has a fault', Disk: 'The computer’s disk has a fault',
-    unsent: 'Not on the computer yet', writing: 'Waits for the text', empty: 'No voice was heard', missing: 'Some words may be missing',
+    nothing: 'No recordings yet', unsent: 'Not on the computer yet', writing: 'Waits for the text', empty: 'No voice was heard', missing: 'Some words may be missing',
     listen: 'Listen', quiet: 'Stop', again: 'Text again', put: 'Put in', remove: 'Delete', removed: 'Deleted', undo: 'Undo', failed: 'That did not work. Try again.',
   },
   vi: {
@@ -43,7 +47,7 @@ const SAYS = {
     left: 'Đã dừng khi bạn rời đi. Lời đã nói còn nguyên. Bấm để nói tiếp.', lost: 'Mất micro. Lời đã nói còn nguyên. Bấm để nói tiếp.', silent: 'Không nghe thấy tiếng nói.',
     later: 'Lời đã nói còn nguyên. Chữ sẽ tự đến sau.', elsewhere: 'Chữ đang chờ ở đây, phía trên micro.', doubtful: 'Có thể thiếu vài chữ. Bản ghi vẫn còn.',
     NoKey: 'Máy tính chưa có khóa Google', BadKey: 'Google không nhận khóa', Limit: 'Đã hết lượt của Google', Net: 'Không gọi được Google', Google: 'Google đang lỗi', Disk: 'Ổ đĩa máy tính đang lỗi',
-    unsent: 'Chưa gửi tới máy tính', writing: 'Đang chờ chữ', empty: 'Không nghe thấy tiếng nói', missing: 'Có thể thiếu vài chữ',
+    nothing: 'Chưa có bản ghi nào', unsent: 'Chưa gửi tới máy tính', writing: 'Đang chờ chữ', empty: 'Không nghe thấy tiếng nói', missing: 'Có thể thiếu vài chữ',
     listen: 'Nghe', quiet: 'Dừng', again: 'Gửi lại', put: 'Chèn', remove: 'Xóa', removed: 'Đã xóa', undo: 'Hoàn tác', failed: 'Chưa làm được. Hãy thử lại.',
   },
 }
@@ -112,6 +116,7 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
   let target = null
   let take = null
   let recorder = null
+  let openedAt = 0
   let numbers = new Map()
   let levels = Array(BARS).fill(0)
   let barAt = 0
@@ -119,6 +124,8 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
   let wake = null
   let leaving = 0
   let hushing = 0
+  let holding = 0
+  let wasHeld = false
   let counting = 0
   let waiting = []
   let playing = null
@@ -178,16 +185,20 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
 
   // Recording ------------------------------------------------------------------------------------------------------
 
-  const numberOf = part => {
-    if (!numbers.has(part)) numbers.set(part, take.parts.length + 1)
-    return numbers.get(part)
-  }
-
   function open() {
     const mine = take
+    const ours = numbers
+    openedAt = performance.now()
     return openRecorder({
-      onPiece: (part, data, heard) => store.keep(mine, numberOf(part), data, heard),
-      onPart: (part, heard) => numbers.has(part) && store.close(mine, numbers.get(part), heard),
+      onPiece(part, data, heard) {
+        if (!ours.has(part)) {
+          // A microphone that came back too late, see `lose`.
+          if (mine.isEnded) return
+          ours.set(part, mine.parts.length + 1)
+        }
+        store.keep(mine, ours.get(part), data, heard)
+      },
+      onPart: (part, heard) => ours.has(part) && store.close(mine, ours.get(part), heard),
       onLevel: hear,
       onLost: lose,
     })
@@ -249,15 +260,19 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
     say(words, { isBad, stays: true })
   }
 
-  /** The headset is gone: the next microphone goes on, if there is one. */
+  /** The headset is gone, or the recorder failed: it goes on with the next microphone, if there is one and it lasts. */
   async function lose() {
     if (state !== 'recording') return
-    if (!document.hidden || !isLeftByHiding()) {
+    draw(0, true)
+    const held = take
+    if (performance.now() - openedAt > LASTS_MS && (!document.hidden || !isLeftByHiding())) {
       try {
-        recorder = await open()
-        if (state !== 'recording') recorder.stop()
+        const next = await open()
+        if (state !== 'recording' || take !== held) return next.stop()
+        recorder = next
         return
       } catch {}
+      if (state !== 'recording' || take !== held) return
     }
     buzz()
     breakOff(says.lost, true)
@@ -289,7 +304,9 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
       say(says.silent)
       return store.put(id)
     }
-    if (target?.place !== place || !target.put(text, mark)) return say(says.elsewhere)
+    let isPut = false
+    try { isPut = target?.place === place && target.put(text, mark) } catch (error) { console.error(error) }
+    if (!isPut) return say(says.elsewhere)
     if (isDoubtful) return say(says.doubtful)
     store.put(id).catch(() => {})
   }
@@ -367,7 +384,7 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
         if (!target?.put(one.text, null)) return
         sheet.hidePopover()
         attempt(() => store.put(one.id))
-      }, !one.text || !target),
+      }, !one.text || !one.isWhole || !target),
       act(playing?.id === one.id ? says.quiet : says.listen, () => play(one)),
       act(says.again, () => attempt(() => store.again(one.id))),
       act(says.remove, () => {
@@ -389,25 +406,49 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
     const lines = make('ul', '')
     lines.append(...listed.map(rowOf))
     const { scrollTop } = sheet
-    sheet.replaceChildren(lines)
+    sheet.replaceChildren(listed.length ? lines : make('p', 'mic-none', { textContent: says.nothing }))
     sheet.scrollTop = scrollTop
     beside(sheet, button)
   }
 
-  badge.addEventListener('click', () => {
+  function openList() {
     hush()
     listed = []
     removed = new Set()
-    if (sheet.matches(':popover-open')) return sheet.hidePopover()
-    sheet.showPopover()
+    if (!sheet.matches(':popover-open')) sheet.showPopover()
     showList()
     store.refresh()
-  })
+  }
+  badge.addEventListener('click', () => sheet.matches(':popover-open') ? sheet.hidePopover() : openList())
   sheet.addEventListener('toggle', event => { if (event.newState === 'closed') hushSound() })
 
+  // Held or pressed with the right button it opens the list, and never begins or ends a recording.
+  function hold() {
+    if (wasHeld) return
+    // Then the release is no press.
+    wasHeld = holding !== 0
+    if (state === 'idle') openList()
+  }
+  // The release would close a list that the press opened, unless the button is known to belong to it.
+  button.popoverTargetElement = sheet
+  button.addEventListener('pointerdown', ({ button: which }) => {
+    wasHeld = false
+    if (which === 0) holding = setTimeout(hold, HELD_MS)
+  })
+  for (const what of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(what, () => {
+    clearTimeout(holding)
+    holding = 0
+  })
+  element.addEventListener('contextmenu', event => {
+    event.preventDefault()
+    hold()
+  })
   button.addEventListener('click', event => {
+    event.preventDefault()
+    const isHeld = wasHeld
+    wasHeld = false
     // The second half of a double press.
-    if (event.detail > 1) return
+    if (isHeld || event.detail > 1) return
     if (state === 'idle') start()
     else if (state === 'recording') finish()
   })

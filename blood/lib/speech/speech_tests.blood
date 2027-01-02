@@ -131,6 +131,46 @@ test "asking again keeps the old text when Google cannot answer" {
     }
 }
 
+test "half a text is not whole, and the old text stays whole while it is asked for again" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        for part in [1u32, 2] {
+            let _ = keep(d, notes, part, 0, "words")?
+            let _ = close(d, notes, part, "words")?
+        }
+        hear(d, 1, 5, "one", 7)?
+        assert !send<Take>(d, notes, .Look { id: ID })?.is_whole
+        hear(d, 2, 5, "two", 7)?
+        assert send<Take>(d, notes, .Look { id: ID })?.is_whole
+        let asked = send<Take>(d, notes, .Again { id: ID })?
+        assert asked.is_whole && asked.stage != .Ready && asked.text == "one two"
+    }
+}
+
+test "asking again overrules that no voice was found" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "hush")?
+        let sha256 = std.enc.hex_32(std.crypto.sha256(std.bytes.of_str("hush")))
+        let _ = send<Have>(d, notes, .Close { id: ID, part: 1, bytes: 4, sha256, ms: 3000, spoken_ms: 0, silent: true })?
+        // There is no file with keys here: to be told so means that Google was to be asked.
+        assert d.write_again(ID)?.why == .NoKey
+    }
+}
+
+test "sound that Google cannot read is not taken for a key it does not know" {
+    assert refusal(400, r#"{"error":{"status":"INVALID_ARGUMENT"}}"#).why == .Google
+    assert refusal(400, r#"{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}"#).why == .BadKey
+}
+
 test "only what is done or deleted goes after thirty days, on both disks" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("speech-")?

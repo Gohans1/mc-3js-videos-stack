@@ -68,6 +68,8 @@ pub struct Take {
     pub stage: Stage
     /// Of the parts that are written down, in their order.
     pub text: str
+    /// The text is of all parts, though it may be asked for once more.
+    pub is_whole: bool
     pub why: Why
     /// Somebody speaks right now.
     pub is_live: bool
