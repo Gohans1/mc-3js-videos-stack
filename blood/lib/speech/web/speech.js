@@ -1,10 +1,11 @@
 // The microphone button: press, speak, press, and the words stand where the caret was. One for a page:
 //
-//   const mic = createMic({ language, onStart, fetchSpeech })
+//   const mic = createMic({ language, onStart, onBusy, fetchSpeech })
 //   place.append(mic.element)
 //   mic.follow(fieldTarget('the name of this note', textarea))   // null when no field is open
 //   mic.speaks('vi')                                             // when the page changes its language
 //
+// While `onBusy(true)` holds the page must not load itself anew: that would end the recording without a word.
 // Moving on to another place ends the recording. Its text then waits in the list instead of going into another field.
 
 import { canRecord, openRecorder } from './speech-recorder.js'
@@ -17,7 +18,7 @@ const LASTS_MS = 3000
 const HELD_MS = 500
 const UNSAVED_MS = 2500
 const UNSAVABLE_MS = 5000
-const PATIENCE_MS = 60_000
+const PATIENCE_MS = 30_000
 const FAILING_MS = 6000
 const SAYS_FOR_MS = 7000
 const SHOWN = 30
@@ -93,7 +94,7 @@ export const fieldTarget = (name, field) => ({
   },
 })
 
-export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (query, init) => fetch(`api/speech${query}`, init) } = {}) {
+export function createMic({ language = 'en', onStart = () => {}, onBusy = () => {}, fetchSpeech = (query, init) => fetch(`api/speech${query}`, init) } = {}) {
   let says = SAYS[language]
   const store = createStore({ fetchSpeech, onChange: countSoon })
 
@@ -132,6 +133,7 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
   let removed = new Set()
 
   function turn(next) {
+    if ((next === 'idle') !== (state === 'idle')) onBusy(next !== 'idle')
     state = next
     element.dataset.state = next
     const name = { idle: says.speak, starting: says.starting, recording: says.stop, finishing: says.finishing }[next]
@@ -228,6 +230,9 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
     hush()
     if (!canRecord()) return say(says.unable, { isBad: true })
     const { place } = target
+    // What plays would be recorded.
+    if (sheet.matches(':popover-open')) sheet.hidePopover()
+    hushSound()
     turn('starting')
     onStart()
     take = await store.begin(place)
@@ -287,22 +292,19 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
     sleep()
     await recorder.stop()
     store.end(spoken)
-    if (spoken.parts.length) {
-      const isDone = await store.settled(spoken, PATIENCE_MS, FAILING_MS)
-      take = null
-      if (isDone) await arrive(spoken, mark)
-      else say(spoken.why === 'Nothing' ? says.later : `${says[spoken.why]}. ${says.later}`)
-    } else {
-      take = null
-      say(says.silent)
-    }
+    const isDone = spoken.parts.length > 0 && await store.settled(spoken, PATIENCE_MS, FAILING_MS)
+    take = null
+    if (isDone) arrive(spoken, mark)
+    else if (!spoken.parts.length) say(says.silent)
+    else say(spoken.why === 'Nothing' ? says.later : `${says[spoken.why]}. ${says.later}`)
     turn('idle')
   }
 
-  async function arrive({ id, place, text, isDoubtful }, mark) {
+  function arrive({ id, place, text, isDoubtful }, mark) {
     if (!text) {
+      if (isDoubtful) return say(says.doubtful)
       say(says.silent)
-      return store.put(id)
+      return store.put(id).catch(() => {})
     }
     let isPut = false
     try { isPut = target?.place === place && target.put(text, mark) } catch (error) { console.error(error) }
@@ -377,7 +379,7 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
     const time = began.toLocaleString(language, { hour: '2-digit', minute: '2-digit', ...(isToday ? {} : { day: 'numeric', month: 'numeric' }) })
     const trouble = one.isDone ? (one.isDoubtful ? says.missing : '') : one.why !== 'Nothing' ? says[one.why] : one.isUnsent ? says.unsent : one.text ? '' : says.writing
     row.append(make('p', 'mic-when', { textContent: [time, lengthOf(one.ms), trouble].filter(Boolean).join(' · ') }))
-    if (one.text || one.isDone) row.append(make('p', 'mic-words', { textContent: one.text || says.empty }))
+    if (one.text || (one.isDone && !one.isDoubtful)) row.append(make('p', 'mic-words', { textContent: one.text || says.empty }))
     const acts = make('div', 'mic-acts')
     acts.append(
       act(says.put, () => {

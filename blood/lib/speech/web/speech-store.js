@@ -2,7 +2,8 @@
 // A piece counts as kept only when the browser's disk or the computer's has confirmed it.
 
 const BOX = 'speech'
-const SLICE = 96 * 1024
+/** A slow net has to bring one within the time for an answer. */
+const SLICE = 24 * 1024
 const ANSWER_WITHIN_MS = 15_000
 const PAUSES_MS = [500, 1000, 2000, 4000, 8000, 15_000, 30_000]
 const LOOKS_MS = [300, 300, 400, 500, 700, 1000, 1500, 2000, 3000, 5000, 10_000, 30_000]
@@ -53,8 +54,15 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(byte => 
 
 /** `fetchSpeech(query, init)` reaches the program's `/api/speech`; `onChange` hears that the list may look different. */
 export function createStore({ fetchSpeech, onChange }) {
-  const box = openBox()
-  box.catch(() => {})
+  let box = null
+  /** The browser closes it when its data is cleared; the next piece opens it again. */
+  const opened = () => box ??= openBox().then(database => {
+    database.onclose = () => { box = null }
+    return database
+  }).catch(error => {
+    box = null
+    throw error
+  })
   /** The recordings this page looks after, by id. No other page does while it holds their locks. */
   const mine = new Map()
   /** Where the computer's time and its list were last heard. */
@@ -92,7 +100,7 @@ export function createStore({ fetchSpeech, onChange }) {
   })
 
   async function write(use) {
-    const database = await box
+    const database = await opened()
     const change = database.transaction(['takes', 'pieces'], 'readwrite', { durability: 'strict' })
     const finished = new Promise((resolve, reject) => {
       change.oncomplete = resolve
@@ -103,7 +111,7 @@ export function createStore({ fetchSpeech, onChange }) {
   }
 
   async function read(use) {
-    const database = await box
+    const database = await opened()
     const look = database.transaction(['takes', 'pieces'])
     return use(look.objectStore('takes'), look.objectStore('pieces'))
   }
@@ -338,6 +346,7 @@ export function createStore({ fetchSpeech, onChange }) {
     take.heldAt = undefined
     saveRow(take)
     deliver(take)
+    wakeAll()
     onChange()
   }
 
@@ -419,13 +428,13 @@ export function createStore({ fetchSpeech, onChange }) {
     settled(take, patienceMs, failingMs) {
       return new Promise(resolve => {
         const look = () => {
-          const fails = take.failingSince !== undefined && performance.now() - take.failingSince > failingMs
-          if (!take.isDone && take.why === 'Nothing' && !fails && performance.now() < until) return
+          const fails = take.failingSince !== undefined && performance.now() - Math.max(take.failingSince, asked) > failingMs
+          if (!take.isDone && take.why === 'Nothing' && !fails && performance.now() < asked + patienceMs) return
           clearInterval(timer)
           take.waiters.delete(look)
           resolve(take.isDone)
         }
-        const until = performance.now() + patienceMs
+        const asked = performance.now()
         const timer = setInterval(look, 500)
         take.waiters.add(look)
         look()
@@ -471,7 +480,7 @@ export function createStore({ fetchSpeech, onChange }) {
     put: id => tell(id, 'Put', { wasPut: true, isEnded: true }),
     remove: id => tell(id, 'Delete', { isDeleted: true }),
     restore: id => tell(id, 'Restore', { isDeleted: false }),
-    again: id => tell(id, 'Again', { isDone: false, why: 'Nothing' }),
+    again: id => tell(id, 'Again', { isDone: false, wasPut: false, why: 'Nothing' }),
     refresh,
   }
 }

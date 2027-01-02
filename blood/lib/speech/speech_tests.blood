@@ -131,7 +131,20 @@ test "asking again keeps the old text when Google cannot answer" {
     }
 }
 
-test "half a text is not whole, and the old text stays whole while it is asked for again" {
+test "the text of a phone that is gone for good can be put in" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "words")?
+        hear(d, 1, 5, "all there is", 7)?
+        assert send<Take>(d, notes, .Look { id: ID })?.is_whole
+    }
+}
+
+test "half a text is not whole and waits again when the rest comes, and the old text stays whole while it is asked for again" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("speech-")?
         defer dir.close_quiet()
@@ -143,9 +156,12 @@ test "half a text is not whole, and the old text stays whole while it is asked f
             let _ = close(d, notes, part, "words")?
         }
         hear(d, 1, 5, "one", 7)?
-        assert !send<Take>(d, notes, .Look { id: ID })?.is_whole
+        let _ = send<Take>(d, notes, .Put { id: ID })?
+        let half = send<Take>(d, notes, .Look { id: ID })?
+        assert !half.is_whole && half.was_put
         hear(d, 2, 5, "two", 7)?
-        assert send<Take>(d, notes, .Look { id: ID })?.is_whole
+        let all = send<Take>(d, notes, .Look { id: ID })?
+        assert all.is_whole && !all.was_put
         let asked = send<Take>(d, notes, .Again { id: ID })?
         assert asked.is_whole && asked.stage != .Ready && asked.text == "one two"
     }
@@ -221,7 +237,7 @@ test "the text is read from the answer, and one that was cut off is known" {
 }
 
 test "a talk of ten seconds is more than a few letters" {
-    assert is_far_too_short("Ờ.", 10_000) && !is_far_too_short("Đổi cảnh này cho tối hơn một chút nhé.", 10_000)
+    assert is_far_too_short("Ờ.", 10_000) && !is_far_too_short("Đổi cảnh này cho tối hơn một chút nhé, rồi cho máy quay lùi lại chậm thôi, và bỏ tiếng gió đi, nghe ồn quá.", 10_000)
     assert !is_far_too_short("", 2000)
 }
 

@@ -10,8 +10,8 @@ priv const ROUNDS_TO_CLEAR: u64 = 360
 priv const STEP_MS: i64 = 100
 /// The pauses before Google is asked again.
 priv const PAUSES_S: [i64; 6] = [15, 60, 180, 600, 1800, 3600]
-/// Nobody who speaks says less than so many letters in a second. It was 20 in a talk.
-priv const LEAST_LETTERS: u64 = 3
+/// Nobody who speaks says less than so many letters in a second. It was 24 in a talk.
+priv const LEAST_LETTERS: u64 = 8
 /// Of less speech than this nothing can be said.
 priv const ENOUGH_MS: u64 = 4000
 
@@ -102,7 +102,7 @@ priv fn Desk.carry_out(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, o
             ring(notes, id)
             reply(d.look(notes, id)?)
         }
-        .Put { id } => { let _ = p.take(id)?; p.mark(id, "put")?; reply(d.look(notes, id)?) }
+        .Put { id } => { let _ = p.take(id)?; p.put(id)?; reply(d.look(notes, id)?) }
         .Delete { id } => { let _ = p.take(id)?; p.mark(id, "deleted")?; reply(d.look(notes, id)?) }
         .Restore { id } => { let _ = p.take(id)?; p.unmark(id, "deleted")?; reply(d.look(notes, id)?) }
     }
