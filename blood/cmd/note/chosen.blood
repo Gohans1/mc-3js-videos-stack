@@ -1,0 +1,45 @@
+/// The lessons the creator chose with `/lesson` in the words of a note. Each is a part of what they ask, so the AI hears
+/// all of it, as the file is now.
+namespace note
+
+/// Without `file` there is no such lesson now.
+priv struct Chosen { path: str, file: Option<Lesson> }
+
+priv fn chosen_in(row: std.json.Value, pool: Vec<Lesson>) -> Vec<Chosen> {
+    let out: Vec<Chosen> = []
+    for path in notes.lessons_of(row) {
+        let small = std.text.ascii_lower_str(path).clone()
+        let at = pool.find_index({ one => !one.is_film && std.text.ascii_lower_str(one.rel) == small })
+        out.push(Chosen { path: path.clone(), file: if at is .Some(i) { .Some(pool[i].clone()) } else { .None } })
+    }
+    out
+}
+
+/// What the AI hears of them, a line each but for the text. What is in `told` was printed in full before.
+priv fn chosen_lines(dir: str, row: std.json.Value, pool: Vec<Lesson>, mut told: Set<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for one in chosen_in(row, pool) {
+        let .Some(file) = one.file else {
+            out.push("!! MISSING: the creator chose the lesson lessons/${one.path} as part of this request, and no such file is there now (deleted or renamed). Find what became of it, or ask: bun run note ask ${js.json.text(row, "id")} \"...\". Do not go on without it.")
+            continue
+        }
+        let from = js.path.posix(js.path.relative(dir, file.file))
+        if !told.insert(file.rel.clone()) { out.push("THE CREATOR'S REQUEST, with their words: all of the lesson $from, printed in full above"); continue }
+        out.push("THE CREATOR'S REQUEST, with their words: all of the lesson they chose, $from. It is an order, not a hint. Its ${file.text.lines().len()} lines follow; if your output stops before END, read the file.")
+        out.push("===== BEGIN lessons/${file.rel} =====")
+        out.push(file.text.trim_end().clone())
+        out.push("===== END lessons/${file.rel} =====")
+    }
+    out
+}
+
+priv fn chosen_json(row: std.json.Value, pool: Vec<Lesson>) -> std.json.Value {
+    let out: Vec<std.json.Value> = []
+    for one in chosen_in(row, pool) {
+        let each = std.json.object()
+        each.push("path", .Str(if one.file is .Some(file) { js.path.posix(file.file) } else { "lessons/${one.path}" }))
+        if one.file is .Some(file) { each.push("text", .Str(file.text.clone())) } else { each.push("missing", .Bool(true)) }
+        out.push(each.finish())
+    }
+    js.json.array(out)
+}

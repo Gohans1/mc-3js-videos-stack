@@ -6,6 +6,8 @@ pub struct Room {
     pub id: str = ""
     pub film: protocol.Film = protocol.Film { id: "", name: "", ratio: "16:9" }
     pub videos: Vec<protocol.Video> = []
+    /// What can be chosen with `/lesson`.
+    lessons: Vec<notes.Lesson> = []
     /// The film was read, or why not.
     pub known: bool = false
     pub missing: str = ""
@@ -762,6 +764,7 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
             if film != r.id { return false }
             r.film = room.film.clone()
             r.videos = room.videos.clone()
+            r.lessons = [notes.Lesson { path: one.path.clone(), title: one.title.clone() } for one in room.lessons]
             // With nothing to play, the notes are all there is.
             if !r.known && r.videos.is_empty() && !r.open.contains("notes") { r.open.insert("notes") }
             r.known = true

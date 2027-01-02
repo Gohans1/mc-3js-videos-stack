@@ -58,7 +58,8 @@ const HELP: str = """
     The creator reopens a note whose fix they do not like: it is back in bun run notes with their words.
     A `/command` in backticks in their words is a wish of theirs, not text for the film: `/image 5` five pictures to choose
     from, `/video 3` three short videos, `/image` or `/video` alone as many as you find right, `/quality high` how fine to render
-    them. bun run notes ID and claim say what each asks of you.
+    them. bun run notes ID and claim say what each asks of you. `/lesson hook/first.md` makes a file of the repo's lessons/ part of
+    what they ask: both print all of it between BEGIN and END, to be followed like their own words.
     Read creator notes with bun run notes (one in detail: bun run notes ID; lesson matches return file names and headings by line).
     """
 
@@ -97,8 +98,9 @@ const LIST_HELP: str = """
                                     options picked), then name them; gives up after MINUTES (at most 60). Run it in the background after handing over a
                                     draft, so new notes reach you without the creator typing "note"
       --deleted                     list recoverable deleted notes (restore with bun run note restore ID [ID ...])
-      --json                        return notes, total and page metadata without lesson lookup
-      --no-lessons                  skip Jev lesson lookups when reading note details in text mode
+      --json                        return notes, total and page metadata without lesson lookup; the lessons the creator chose
+                                    with /lesson are in requestedLessons, whole
+      --no-lessons                  skip Jev lesson lookups when reading note details in text mode (a lesson the creator chose is printed all the same)
       --done                        same as --state all
       --cam                         include the film camera line in detail (always shown for free-camera notes)
     For Reference focus, higher priority means closer matching. At 10/10, match the marked detail as faithfully as possible.

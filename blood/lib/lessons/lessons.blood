@@ -1,0 +1,93 @@
+namespace lessons
+
+pub struct File {
+    /// Inside its folder, with `/`.
+    pub path: str
+    /// As it is on the disk, without a byte order mark.
+    pub text: str
+}
+
+priv fn flat(text: str) -> str { std.text.join([word.clone() for word in text.split_whitespace()], " ") }
+
+/// How many of `mark` the line starts with, after at most three spaces.
+priv fn run_of(line: str, mark: u8) -> u64 {
+    let from: u64 = 0
+    while from < line.len() && line.byte(from) == ' ' { from += 1 }
+    if from > 3 { return 0 }
+    let to = from
+    while to < line.len() && line.byte(to) == mark { to += 1 }
+    to - from
+}
+
+/// The frontmatter on one line, and each heading behind the number of its line.
+pub fn File.outline(f: lessons.File) -> (str, Vec<(u64, str)>) {
+    let lines = f.text.lines()
+    let front: Vec<str> = []
+    let i: u64 = 0
+    if lines.len() > 0 && lines[0].trim() == "---" {
+        for k in 1..lines.len() {
+            if lines[k].starts_with("---") && lines[k].trim() == "---" || lines[k].starts_with("...") && lines[k].trim() == "..." {
+                front = [flat(line) for line in lines[1..k] if !line.trim().is_empty()]
+                i = k + 1
+                break
+            }
+        }
+    }
+    let heads: Vec<(u64, str)> = []
+    let (fence, long): (u8, u64) = (0, 0)
+    while i < lines.len() {
+        let line = lines[i].clone()
+        i += 1
+        let (ticks, waves) = (run_of(line, '`'), run_of(line, '~'))
+        if long > 0 {
+            let here = if fence == '`' { ticks } else { waves }
+            if here >= long && line.trim().len() == here { long = 0 }
+            continue
+        }
+        if ticks >= 3 || waves >= 3 { fence = if ticks >= 3 { '`' } else { '~' }; long = std.num.max(ticks, waves); continue }
+        let depth = run_of(line, '#')
+        let words = flat(line)
+        if depth >= 1 && depth <= 6 && (words.len() == depth || words.byte(depth) == ' ') { heads.push((i, words)) }
+    }
+    (std.text.join(front, " "), heads)
+}
+
+/// What it is called: its first heading where that is the title of the whole file, else the name of the file.
+pub fn File.title(f: lessons.File) -> str {
+    let (_, heads) = f.outline()
+    if heads.len() > 0 && heads[0].1.starts_with("# ") { return heads[0].1[2..].clone() }
+    let name = js.path.name(f.path)
+    name[..name.len() - 3].clone()
+}
+
+/// Where the lessons of every film are, in the repository `repo`.
+pub fn folder(repo: str) -> str needs { std.sys.Env } { std.sys.Env.var("MC_LESSONS") ?? js.path.join(repo, "lessons") }
+
+/// The lessons of a folder and the folders in it, by path; hidden ones are left out.
+pub fn in_folder(dir: str) -> Vec<lessons.File> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<lessons.File> = []
+    if !files.is_folder(dir) { return out }
+    let all = [js.path.posix(path) for path in files.walk(dir)?]
+    all.sort()
+    for path in all {
+        if !path.ends_with(".md") || path.split("/").any({ part => part.starts_with(".") }) { continue }
+        out.push(File { text: std.text.from_utf8_lossy(std.sys.Fs.read(js.path.join(dir, path))?).replace("\u{feff}", ""), path: path.clone() })
+    }
+    out
+}
+
+/// Another one as soon as a lesson there changed, came or went.
+pub fn stamp(dir: str) -> str needs { std.sys.Fs } {
+    let out = ""
+    if !files.is_folder(dir) { return out }
+    for path in files.walk(dir) ?? [] {
+        if !path.ends_with(".md") { continue }
+        if (try std.sys.Fs.stat(js.path.join(dir, path))) is .Ok(at) { out.push("$path ${at.len} ${at.modified.ns}\n") }
+    }
+    out
+}
+
+test "a lesson is called by the title of the file, not by its first section" {
+    let cases: Vec<(str, str)> = [("---\nwhen: x\n---\n\n#  Hút đầu video\n## a\n", "Hút đầu video"), ("words\n\n## field\n# late\n", "Đầu video v1.2"), ("", "Đầu video v1.2"), ("```\n# code\n```\n", "Đầu video v1.2")]
+    for c in cases { assert File { path: "hook/Đầu video v1.2.md", text: c.0.clone() }.title() == c.1 }
+}

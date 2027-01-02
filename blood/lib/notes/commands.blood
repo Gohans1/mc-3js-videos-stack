@@ -10,21 +10,34 @@ pub struct Value {
     pub how: str = ""
 }
 
+/// What stands behind the name of a command.
+@derive(Copy, Eq)
+pub enum Takes {
+    /// One of its values; the first is meant where none is given.
+    Value
+    /// How many options it asks for, any whole number. Without one the AI decides; the first value is about what it starts
+    /// from.
+    Count
+    /// The path of a lesson, which may hold spaces: it ends in `.md` and stands in backticks with the command.
+    Lesson
+}
+
+/// A lesson that can be chosen: its path in the folder of lessons, and what it is called.
+@derive(Eq)
+pub struct Lesson { pub path: str, pub title: str }
+
 @derive(Eq)
 pub struct Command {
     pub name: str
     pub what: str
-    /// The first is meant where none is given.
-    pub values: Vec<notes.Value>
-    /// It asks for so many options, and takes any whole number. Without one the AI decides; the first value is about what
-    /// it starts from.
-    pub counts: bool = false
+    pub values: Vec<notes.Value> = []
+    pub takes: notes.Takes = .Value
 }
 
 pub fn commands() -> Vec<notes.Command> {
     [
-        Command { name: "image", what: "Pictures to choose from", values: [Value { name: "4", what: "pictures" }, Value { name: "5", what: "pictures" }, Value { name: "10", what: "pictures" }, Value { name: "20", what: "pictures, the most at once" }], counts: true }
-        Command { name: "video", what: "Short videos to choose from", values: [Value { name: "3", what: "videos" }, Value { name: "5", what: "videos" }, Value { name: "10", what: "videos" }, Value { name: "20", what: "videos, the most at once" }], counts: true }
+        Command { name: "image", what: "Pictures to choose from", values: [Value { name: "4", what: "pictures" }, Value { name: "5", what: "pictures" }, Value { name: "10", what: "pictures" }, Value { name: "20", what: "pictures, the most at once" }], takes: .Count }
+        Command { name: "video", what: "Short videos to choose from", values: [Value { name: "3", what: "videos" }, Value { name: "5", what: "videos" }, Value { name: "10", what: "videos" }, Value { name: "20", what: "videos, the most at once" }], takes: .Count }
         Command {
             name: "quality", what: "How fine the pictures are rendered"
             values: [
@@ -34,6 +47,7 @@ pub fn commands() -> Vec<notes.Command> {
                 Value { name: "max", what: "2160p, the slowest", how: "bun run render stills --res 2160" }
             ]
         }
+        Command { name: "lesson", what: "A lesson the AI must follow", takes: .Lesson }
     ]
 }
 
@@ -72,26 +86,47 @@ priv fn command_of(name: str) -> Option<notes.Command> {
 /// `said` as a value of the command; `.None` where it is none.
 priv fn Command.value(c: notes.Command, said: str) -> Option<str> {
     let small = std.text.ascii_lower_str(said).clone()
-    if c.counts && is_number(small) { return .Some(small) }
+    if c.takes == .Count && is_number(small) { return .Some(small) }
     if c.values.any({ v => v.name == small }) { .Some(small) } else { .None }
 }
 
 /// Whether a command can begin at the slash `at`: not within a word, a path or an address.
 priv fn begins(text: str, at: u64) -> bool { at == 0 || is_space(text.byte(at - 1)) || text.byte(at - 1) == '`' && (at == 1 || is_space(text.byte(at - 2))) }
 
+/// Whether `text` is the path of a lesson.
+priv fn is_lesson(text: str) -> bool { text.ends_with(".md") && text.len() > 3 && !text.contains("\n") && !text.contains("`") }
+
+/// The lesson chosen by the command whose slash stands `at`: in backticks, or as one word that is a file.
+priv fn lesson_at(text: str, at: u64) -> Option<notes.Found> {
+    let end = word_end(text, at + 1)
+    let command = command_of(text[at + 1..end].clone()) ?? return .None
+    if command.takes != .Lesson || end == text.len() || text.byte(end) != ' ' { return .None }
+    let is_quoted = at > 0 && text.byte(at - 1) == '`'
+    if !is_quoted && !begins(text, at) { return .None }
+    let to = end + 1
+    while to < text.len() && text.byte(to) != '`' && (if is_quoted { text.byte(to) != '\n' } else { !is_space(text.byte(to)) }) { to += 1 }
+    if is_quoted && to == text.len() { return .None }
+    while !is_quoted && to > end + 1 && ",;:.!?)".contains(text[to - 1..to]) { to -= 1 }
+    let path = text[end + 1..to].clone()
+    if !is_lesson(path) { return .None }
+    .Some(if is_quoted { Found { name: command.name.clone(), value: path, from: at - 1, to: to + 1 } } else { Found { name: command.name.clone(), value: path, from: at, to } })
+}
+
 /// The command whose slash stands `at`. `/10` was how pictures were asked for before there were commands.
 priv fn found_at(text: str, at: u64) -> Option<notes.Found> {
+    if lesson_at(text, at) is .Some(chosen) { return .Some(chosen) }
     if !begins(text, at) { return .None }
     let from = if at > 0 && text.byte(at - 1) == '`' { at - 1 } else { at }
     let end = word_end(text, at + 1)
     let name = text[at + 1..end].clone()
     let out = if is_number(name) { Found { name: "image", value: name.clone(), from, to: end } } else {
         let command = command_of(name) ?? return .None
+        if command.takes == .Lesson { return .None }
         let to = if end < text.len() && text.byte(end) == ' ' { word_end(text, end + 1) } else { end }
         // `/image 1/2 of it` asks for pictures of half of it.
         let is_whole = to == text.len() || text.byte(to) != '/'
         let said = if to > end + 1 && is_whole { command.value(text[end + 1..to].clone()) } else { Option<str>.None }
-        if said is .Some(value) { Found { name: command.name.clone(), value: value.clone(), from, to } } else { Found { name: command.name.clone(), value: if command.counts { "" } else { command.values[0].name.clone() }, from, to: end } }
+        if said is .Some(value) { Found { name: command.name.clone(), value: value.clone(), from, to } } else { Found { name: command.name.clone(), value: if command.takes == .Count { "" } else { command.values[0].name.clone() }, from, to: end } }
     }
     if out.to < text.len() && text.byte(out.to) == '/' { return .None }
     if from < at && out.to < text.len() && text.byte(out.to) == '`' { out.to += 1 }
@@ -138,7 +173,7 @@ pub struct Wish { pub command: notes.Command, pub count: Option<u64> }
 pub fn wishes_in(text: str) -> Vec<notes.Wish> {
     let out: Vec<notes.Wish> = []
     for c in commands() {
-        if !c.counts { continue }
+        if c.takes != .Count { continue }
         let (is_asked, count): (bool, Option<u64>) = (false, .None)
         for f in found_in(text) {
             if f.name != c.name { continue }
@@ -187,15 +222,22 @@ pub fn wishes_of(row: std.json.Value) -> Vec<notes.Wish> {
     last
 }
 
-/// Whether the creator never wrote more than commands.
-pub fn is_wordless(row: std.json.Value) -> bool { words_of(row).all { text => text == SHOW_OPTIONS || plain(text).is_empty() } }
+/// The paths of the lessons the creator chose, each once.
+pub fn lessons_of(row: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    for text in words_of(row) { for f in found_in(text) { if command_of(f.name) is .Some(c) && c.takes == .Lesson && !out.contains(f.value) { out.push(f.value.clone()) } } }
+    out
+}
+
+/// Whether the creator never said more than what they want to choose from.
+pub fn is_wordless(row: std.json.Value) -> bool { lessons_of(row).is_empty() && words_of(row).all { text => text == SHOW_OPTIONS || plain(text).is_empty() } }
 
 /// What the creator said last with commands that are no number of options: the value of each.
 pub fn choices_of(row: std.json.Value) -> Vec<(notes.Command, notes.Value)> {
     let said = words_of(row)
     let out: Vec<(notes.Command, notes.Value)> = []
     for c in commands() {
-        if c.counts { continue }
+        if c.takes != .Value { continue }
         let last = ""
         for text in said { for f in found_in(text) { if f.name == c.name { last = f.value.clone() } } }
         for v in c.values { if v.name == last { out.push((c.clone(), v.clone())) } }
@@ -221,7 +263,40 @@ pub struct Offers { pub from: u64, pub to: u64, pub list: Vec<notes.Offer> }
 
 /// The commands or values for somebody who has written `before` and has `after` behind the caret; `.None` where no
 /// command is being typed.
-pub fn offers(before: str, after: str) -> Option<notes.Offers> {
+pub fn offers(before: str, after: str, lessons: Vec<notes.Lesson>) -> Option<notes.Offers> {
+    if value_offers(before, after, !lessons.is_empty()) is .Some(found) { return .Some(found) }
+    lesson_offers(before, after, lessons)
+}
+
+/// The lessons whose title and path hold every word that stands behind `/lesson `.
+priv fn lesson_offers(before: str, after: str, lessons: Vec<notes.Lesson>) -> Option<notes.Offers> {
+    let (slash, end) = (before.len(), before.len())
+    loop {
+        if slash == 0 || before.byte(slash - 1) == '\n' || before.byte(slash - 1) == '`' { return .None }
+        slash -= 1
+        if before.byte(slash) != '/' || !begins(before, slash) { continue }
+        end = word_end(before, slash + 1)
+        if command_of(before[slash + 1..end].clone()) is .Some(c) && c.takes == .Lesson && end < before.len() && before.byte(end) == ' ' { break }
+    }
+    let typed = [folded(word) for word in before[end + 1..].split_whitespace()]
+    let is_quoted = slash > 0 && before.byte(slash - 1) == '`'
+    let rest: u64 = 0
+    while rest < after.len() && !is_space(after.byte(rest)) && after.byte(rest) != '`' { rest += 1 }
+    if is_quoted {
+        let close = after.find("`") ?? after.len()
+        if close < after.len() && (close == 0 || is_lesson(after[..close])) { rest = close + 1 }
+    }
+    let gap = if rest < after.len() && is_space(after.byte(rest)) { "" } else { " " }
+    let list: Vec<notes.Offer> = []
+    for one in lessons {
+        let name = folded("${one.title} ${one.path}")
+        if typed.all({ word => name.contains(word) }) { list.push(Offer { label: one.title.clone(), what: one.path.clone(), put: "`/lesson ${one.path}`$gap" }) }
+    }
+    if list.is_empty() { return .None }
+    .Some(Offers { from: if is_quoted { slash - 1 } else { slash }, to: before.len() + rest, list })
+}
+
+priv fn value_offers(before: str, after: str, has_lessons: bool) -> Option<notes.Offers> {
     let slash = before.len()
     while slash > 0 && before.byte(slash - 1) != '/' {
         if before.byte(slash - 1) == '\n' || before.byte(slash - 1) == '`' { return .None }
@@ -243,7 +318,8 @@ pub fn offers(before: str, after: str) -> Option<notes.Offers> {
     if end == typed.len() {
         let small = std.text.ascii_lower_str(name).clone()
         for c in commands() {
-            if c.counts && is_number(name) {
+            if c.takes == .Lesson && !has_lessons { continue }
+            if c.takes == .Count && is_number(name) {
                 list.push(Offer { label: "/${c.name} $name", what: c.what.clone(), put: "`/${c.name} $name`$gap" })
             } else if c.name.starts_with(small) { list.push(Offer { label: "/${c.name}", what: c.what.clone(), put: "/${c.name} ", ends: false }) }
         }
@@ -252,11 +328,11 @@ pub fn offers(before: str, after: str) -> Option<notes.Offers> {
         let after_name = typed[end + 1..].clone()
         let value = std.text.ascii_lower_str(after_name).clone()
         if typed.byte(end) != ' ' || word_end(value, 0) != value.len() { return .None }
-        if command.counts && is_number(value) && !command.values.any({ v => v.name == value }) { list.push(Offer { label: value.clone(), what: command.values[0].what.clone(), put: "`/${command.name} $value`$gap" }) }
-        if command.counts && value.is_empty() { list.push(Offer { label: "Auto", what: "AI decides", is_default: true, put: "`/${command.name}`$gap" }) }
+        if command.takes == .Count && is_number(value) && !command.values.any({ v => v.name == value }) { list.push(Offer { label: value.clone(), what: command.values[0].what.clone(), put: "`/${command.name} $value`$gap" }) }
+        if command.takes == .Count && value.is_empty() { list.push(Offer { label: "Auto", what: "AI decides", is_default: true, put: "`/${command.name}`$gap" }) }
         for i in 0..command.values.len() {
             let v: view notes.Value = command.values[i]
-            if v.name.starts_with(value) { list.push(Offer { label: v.name.clone(), what: v.what.clone(), is_default: i == 0 && !command.counts, put: "`/${command.name} ${v.name}`$gap" }) }
+            if v.name.starts_with(value) { list.push(Offer { label: v.name.clone(), what: v.what.clone(), is_default: i == 0 && command.takes != .Count, put: "`/${command.name} ${v.name}`$gap" }) }
         }
     }
     if list.is_empty() { return .None }

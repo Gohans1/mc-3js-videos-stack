@@ -2307,7 +2307,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         label: "Structured JSON",
         type: "boolean",
         tier: "common",
-        hint: "Export selected notes without Jev lesson lookup",
+        hint: "Export selected notes, with the lessons chosen by /lesson, without Jev lookup",
       },
       {
         key: "--no-lessons",

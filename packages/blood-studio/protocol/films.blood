@@ -63,6 +63,15 @@ pub struct Room {
     pub videos: Vec<protocol.Video> = []
     /// The video to open first.
     pub first: str = ""
+    /// What a note can choose with `/lesson`: the lessons of every film.
+    pub lessons: Vec<protocol.Lesson> = []
+}
+
+@derive(std.Json, Eq)
+pub struct Lesson {
+    /// Inside the folder of lessons, with `/`.
+    pub path: str
+    pub title: str
 }
 
 /// `GET /api/films/{film}/facts?path=`.

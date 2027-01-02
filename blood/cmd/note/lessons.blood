@@ -16,6 +16,8 @@ priv struct Lesson {
     heads: Vec<str>
     /// What Jev reads.
     words: str
+    /// All of it.
+    text: str
 }
 
 /// A lesson that fits a note; one that is not sure may fit.
@@ -28,73 +30,23 @@ priv struct Found {
     why: str = ""
 }
 
-priv fn flat(text: str) -> str { std.text.join([word.clone() for word in text.split_whitespace()], " ") }
-
-/// How many of `mark` the line starts with, after at most three spaces.
-priv fn run_of(line: str, mark: u8) -> u64 {
-    let from: u64 = 0
-    while from < line.len() && line.byte(from) == ' ' { from += 1 }
-    if from > 3 { return 0 }
-    let to = from
-    while to < line.len() && line.byte(to) == mark { to += 1 }
-    to - from
-}
-
-/// The frontmatter on one line, and each heading behind the number of its line.
-priv fn outline(text: str) -> (str, Vec<(u64, str)>) {
-    let lines = text.replace("\u{feff}", "").lines()
-    let front: Vec<str> = []
-    let i: u64 = 0
-    if lines.len() > 0 && lines[0].trim() == "---" {
-        for k in 1..lines.len() {
-            if lines[k].starts_with("---") && lines[k].trim() == "---" || lines[k].starts_with("...") && lines[k].trim() == "..." {
-                front = [flat(line) for line in lines[1..k] if !line.trim().is_empty()]
-                i = k + 1
-                break
-            }
-        }
-    }
-    let heads: Vec<(u64, str)> = []
-    let (fence, long): (u8, u64) = (0, 0)
-    while i < lines.len() {
-        let line = lines[i].clone()
-        i += 1
-        let (ticks, waves) = (run_of(line, '`'), run_of(line, '~'))
-        if long > 0 {
-            let here = if fence == '`' { ticks } else { waves }
-            if here >= long && line.trim().len() == here { long = 0 }
-            continue
-        }
-        if ticks >= 3 || waves >= 3 { fence = if ticks >= 3 { '`' } else { '~' }; long = std.num.max(ticks, waves); continue }
-        let depth = run_of(line, '#')
-        let words = flat(line)
-        if depth >= 1 && depth <= 6 && (words.len() == depth || words.byte(depth) == ' ') { heads.push((i, words)) }
-    }
-    (std.text.join(front, " "), heads)
-}
-
-/// The lesson files of a folder and the folders in it, by path; hidden ones are left out.
+/// The lessons in `dir` as Jev reads them.
 priv fn lessons_in(dir: str, is_film: bool) -> Vec<Lesson> needs { std.sys.Fs } fails { std.sys.IoError } {
     let out: Vec<Lesson> = []
-    if !files.is_folder(dir) { return out }
-    let all = [js.path.posix(path) for path in files.walk(dir)?]
-    all.sort()
-    for rel in all {
-        if !rel.ends_with(".md") || rel.split("/").any({ part => part.starts_with(".") }) { continue }
-        let file = js.path.join(dir, rel)
-        let (front, heads) = outline(std.text.from_utf8_lossy(std.sys.Fs.read(file)?))
+    for file in lessons.in_folder(dir)? {
+        let (front, heads) = file.outline()
         let parts = [part.clone() for part in [front, std.text.join([head.1.clone() for head in heads], " ")] if !part.is_empty()]
         let words = js.text.take(std.text.join(parts, " | "), MOST_WORDS)
-        let name = "${if is_film { "[this film] " } else { "[every film] " }}lessons/$rel"
-        out.push(Lesson { file, rel: rel.clone(), is_film, heads: ["${head.0} ${head.1}" for head in heads], words: if words.is_empty() { name } else { "$name: $words" } })
+        let name = "${if is_film { "[this film] " } else { "[every film] " }}lessons/${file.path}"
+        out.push(Lesson { file: js.path.join(dir, file.path), rel: file.path.clone(), is_film, heads: ["${head.0} ${head.1}" for head in heads], words: if words.is_empty() { name } else { "$name: $words" }, text: file.text.clone() })
     }
     out
 }
 
 /// The film's lessons, then those of every film.
-priv fn all_lessons(dir: str, shared: str) -> Vec<Lesson> needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn all_lessons(dir: str) -> Vec<Lesson> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let out = lessons_in(js.path.join(dir, "lessons"), true)?
-    out.append_cloned(lessons_in(shared, false)?)
+    out.append_cloned(lessons_in(lessons.folder((try repo.root()).ok() ?? ""), false)?)
     out
 }
 

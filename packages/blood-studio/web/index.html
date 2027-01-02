@@ -59,12 +59,12 @@
   /* Lies letter for letter under the words and paints the ground of the commands in them. */
   #portals-over .words-behind { pointer-events:none; color:transparent; overflow:hidden; scrollbar-color:transparent transparent; white-space:pre-wrap; overflow-wrap:break-word }
   .words-behind mark { color:inherit; background:var(--command); border-radius:4px; box-shadow:0 0 0 1px var(--command) }
-  #portals-over .words-menu { pointer-events:auto; user-select:none; touch-action:pan-y; z-index:1; min-width:248px; max-width:calc(100% - 16px); max-height:252px; overflow-y:auto;
+  #portals-over .words-menu { pointer-events:auto; user-select:none; touch-action:pan-y; z-index:1; min-width:248px; max-width:min(440px, 100% - 16px); max-height:252px; overflow-y:auto;
     padding:4px; border-radius:10px; background:var(--sheet); color:var(--ink); box-shadow:0 0 0 1px var(--line), 0 8px 24px rgb(0 0 0 / .35); font:13px/18px system-ui,sans-serif }
-  .words-offer { display:flex; align-items:center; gap:10px; min-height:32px; padding:0 8px; border-radius:7px; cursor:default }
+  .words-offer { display:flex; flex-wrap:wrap; align-items:center; align-content:center; gap:0 10px; min-height:32px; padding:4px 8px; box-sizing:border-box; border-radius:7px; cursor:default }
   .words-offer[aria-selected=true] { background:var(--command) }
   .words-offer b { font-weight:600 }
-  .words-offer span { flex:1; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .words-offer span { flex:1 1 auto; color:var(--faint); overflow-wrap:anywhere }
   .words-offer i { font-style:normal; font-size:11px; color:var(--focus) }
   @media (pointer:coarse) { .words-offer { min-height:44px } }
   #error { position:fixed; left:12px; bottom:12px; color:var(--warning) }

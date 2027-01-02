@@ -1,0 +1,8 @@
+/// The lesson files: what the creator and the AI wrote down for the films to come, as Markdown.
+Package {
+    name: "lessons"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

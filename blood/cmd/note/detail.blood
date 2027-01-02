@@ -210,8 +210,9 @@ priv fn turn_lines(dir: str, turn: notes.Turn) -> Vec<str> {
     out
 }
 
-/// `lessons` are the lines about the lessons that fit it, `learn` how a rule is kept.
-priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64, lessons: Vec<str>, learn: str) -> str {
+/// `chosen` are the lines about the lessons the creator chose in it, `lessons` about those that fit it, `learn` is how a
+/// rule is kept.
+priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64, chosen: Vec<str>, lessons: Vec<str>, learn: str) -> str {
     let row = one.row.clone()
     let (id, t) = (js.json.text(row, "id"), js.json.number(row, "t") ?? 0.0)
     let tags = notes.tags(row)
@@ -233,6 +234,7 @@ priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64
     if !tags.is_empty() { title.push(" [${std.text.join(tags, ", ")}]") }
     title.push(head(row))
     let out: Vec<str> = [title, "${if asked_by_ai { "YOU ASKED" } else { "NOTE" }}: ${js.json.text(row, "text")}"]
+    out.append_cloned(chosen)
     out.append_cloned(option_lines(dir, row))
     if on_it(row, now) is .Some(ms) { out.push("work in progress: ${notes.lasting(ms)} · since ${stamped(js.json.text(row, "claimedAt"))}") }
     let marks = js.json.list(js.json.get(row, "marks"))
@@ -284,7 +286,7 @@ priv fn detail(dir: str, one: Listed, version: str, shows_camera: bool, now: i64
 test "a note on the very first picture of a film shows its zeros" {
     let row = std.json.Value.parse("{\"id\":\"a\",\"t\":0,\"time\":\"00:00.000\",\"frame\":0,\"shot\":0,\"text\":\"darker\",\"at\":\"2026-01-01\",\"context\":{\"shot\":{\"into\":0,\"from\":0,\"to\":2.5}}}")?
     let one = Listed { row, n: .Some(1) }
-    assert detail("C:\\film", one, "", false, 0, [], "").contains("00:00.000 frame 0, shot 0\n")
-    assert detail("C:\\film", one, "", false, 0, [], "").contains("in shot: 0s of 0-2.5s\n")
+    assert detail("C:\\film", one, "", false, 0, [], [], "").contains("00:00.000 frame 0, shot 0\n")
+    assert detail("C:\\film", one, "", false, 0, [], [], "").contains("in shot: 0s of 0-2.5s\n")
     assert entry(one, 0).starts_with("#1 a 00:00.000 shot 0 ")
 }

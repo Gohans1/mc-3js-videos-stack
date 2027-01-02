@@ -111,7 +111,7 @@ priv fn said_left_out(left_out: Vec<Listed>) -> str {
     if each.is_empty() { "" } else { "Not listed: ${std.text.join(each, ", ")}. Everything: --state all" }
 }
 
-priv fn as_json(p: Page, left_out: Vec<Listed>, is_paged: bool, limit: u64, shows_camera: bool, now: i64) -> str {
+priv fn as_json(p: Page, left_out: Vec<Listed>, is_paged: bool, limit: u64, shows_camera: bool, now: i64, pool: Vec<Lesson>) -> str {
     let rows: Vec<std.json.Value> = []
     for one in p.shown {
         let (row, types) = (one.row.clone(), notes.types(one.row))
@@ -124,6 +124,7 @@ priv fn as_json(p: Page, left_out: Vec<Listed>, is_paged: bool, limit: u64, show
         if js.json.has(row, "time") { out = js.json.set(out, "recordedTimecode", js.json.get(row, "time")) }
         if on_it(row, now) is .Some(ms) { out = js.json.set(out, "elapsedMs", js.json.of(ms)) }
         if js.json.has(row, "cam") && (shows_camera || js.json.truthy(js.json.get(row, "freeCam"))) { out = js.json.set(out, "cam", js.json.get(row, "cam")) }
+        if !notes.lessons_of(row).is_empty() { out = js.json.set(out, "requestedLessons", chosen_json(row, pool)) }
         rows.push(out)
     }
     let out = std.json.object()
@@ -188,22 +189,25 @@ priv fn show_whole(dir: str, w: Wanted, p: Page, left_out: Vec<Listed>, argv: Ve
         std.sys.Stdio.write_out("no matching notes on shot $shot${if count > 0 && js.parse_number(shot) >= count.to_f64() { "; the film has shots 0-${count - 1}" } else { "" }}\n")?
     }
     if is_paged { std.sys.Stdio.write_out("${p.info()}\n${if left_out.is_empty() { "" } else { "${said_left_out(left_out)}\n" }}")? }
-    let shared = std.sys.Env.var("MC_LESSONS") ?? js.path.join((try repo.root()).ok() ?? "", "lessons")
-    let pool = all_lessons(dir, shared)?
+    let pool = all_lessons(dir)?
     let asked = [one.row.clone() for one in p.shown if !w.given.has("--no-lessons") && !notes.kind_of(one.row).stands() && (notes.state_of(one.row) == .Open || notes.state_of(one.row) == .Fixing || notes.is_to_learn(one.row))]
     let found = lessons_for(dir, asked, pool)?
     let (version, learn) = (films.made_from(dir), how_to_keep(pool))
     let picked: Vec<u64> = []
     let with_picks: Vec<str> = []
+    let told: Set<str> = Set.new()
     for one in p.shown {
         let id = js.json.text(one.row, "id")
         let lines: Vec<str> = []
         if asked.find_index({ row => js.json.text(row, "id") == id }) is .Some(i) {
-            lines = lesson_lines(dir, found[i], pool)
-            if !found[i].picks.is_empty() { with_picks.push(id.clone()) }
-            for pick in found[i].picks { if !picked.contains(pick.at) { picked.push(pick.at) } }
+            let chosen = chosen_in(one.row, pool)
+            // What they chose is heard whole already.
+            let fits = Found { picks: [pick for pick in found[i].picks if !chosen.any({ c => c.file is .Some(file) && file.file == pool[pick.at].file })], why: found[i].why.clone() }
+            lines = lesson_lines(dir, fits, pool)
+            if !fits.picks.is_empty() { with_picks.push(id.clone()) }
+            for pick in fits.picks { if !picked.contains(pick.at) { picked.push(pick.at) } }
         }
-        std.sys.Stdio.write_out(detail(dir, one, version, w.given.has("--cam"), now, lines, learn))?
+        std.sys.Stdio.write_out(detail(dir, one, version, w.given.has("--cam"), now, chosen_lines(dir, one.row, pool, mut told), lines, learn))?
     }
     if is_paged { std.sys.Stdio.write_out(turns_of(p, argv))? }
     if p.shown.is_empty() { return }
@@ -233,8 +237,7 @@ priv fn show_list(dir: str, w: Wanted, p: Page, argv: Vec<str>, now: i64, all: V
     seen.append_cloned(left_out)
     let learn = [one.clone() for one in seen if notes.is_to_learn(one.row)]
     if !learn.is_empty() {
-        let shared = std.sys.Env.var("MC_LESSONS") ?? js.path.join((try repo.root()).ok() ?? "", "lessons")
-        std.sys.Stdio.write_out("\nThe creator asked you to remember these: ${how_to_keep(all_lessons(dir, shared)?)} bun run note learned ID \"the rule, where\"\n")?
+        std.sys.Stdio.write_out("\nThe creator asked you to remember these: ${how_to_keep(all_lessons(dir)?)} bun run note learned ID \"the rule, where\"\n")?
         for one in learn { std.sys.Stdio.write_out("${number_of(one)} (${scope_name(js.json.text(js.json.get(one.row, "remember"), "scope"))})\n")? }
     }
     if p.shown.is_empty() && learn.is_empty() { return }
@@ -273,7 +276,7 @@ priv fn list(argv: Vec<str>, before: Option<str>) needs { Work, std.tasks.Tasks,
     let from = if is_paged { std.num.min((w.page - 1) * w.limit, total) } else { 0 }
     let shown = if is_paged { order.slice(from, std.num.min(from + w.limit, total)) } else { order }
     let p = Page { shown, total, page: w.page, pages }
-    if w.given.has("--json") { std.sys.Stdio.write_out(as_json(p, left_out, is_paged, w.limit, w.given.has("--cam"), now))?; return }
+    if w.given.has("--json") { std.sys.Stdio.write_out(as_json(p, left_out, is_paged, w.limit, w.given.has("--cam"), now, all_lessons(dir)?))?; return }
     if is_deleted {
         std.sys.Stdio.write_out("$total deleted notes. Restore them: bun run note restore ID [ID ...]\n${if is_paged { "${p.info()}\n" } else { "" }}")?
         for one in p.shown { std.sys.Stdio.write_out(entry(one, now))? }

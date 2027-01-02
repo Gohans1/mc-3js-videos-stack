@@ -80,6 +80,7 @@ priv fn claim_or_release(dir: str, asked: Asked) -> u8 needs { Work } fails { ar
     if keys.is_empty() || has_options(asked) { fail wrong("Usage: bun run note $step ID [ID ...] (takes note IDs or numbers only)") }
     let code: u8 = 0
     let taken: Vec<std.json.Value> = []
+    let (pool, told): (Vec<Lesson>, Set<str>) = (if step == "claim" { all_lessons(dir)? } else { [] }, Set.new())
     for key in keys {
         let (one, row) = try {
             let hit = find(dir, key)?
@@ -92,6 +93,7 @@ priv fn claim_or_release(dir: str, asked: Asked) -> u8 needs { Work } fails { ar
             let words = js.json.text(js.json.get(row, "always"), "text")
             std.sys.Stdio.write_out("  the creator already chose that what comes out of it always stays so${if words.is_empty() { "" } else { ": \"$words\"" }}. That is written down by itself when you hand in the fix\n")?
         }
+        if step == "claim" { for line in chosen_lines(dir, row, pool, mut told) { std.sys.Stdio.write_out("$line\n")? } }
         if step == "claim" && notes.wanted(row).is_some() {
             std.sys.Stdio.write_out("  ${wish(row)}\n")?
         }

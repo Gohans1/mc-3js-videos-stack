@@ -36,9 +36,11 @@ priv struct SeenFilms {
     /// When the added folders are looked through again.
     folders_next: i64 = 0
     notes_at: i64 = 0
+    /// Of the lessons, which every room offers.
+    lessons: Option<str> = .None
 }
 
-priv fn SeenFilms.look(mut s: SeenFilms, repo: str, handle: http.ServerHandle) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, http.SseHub } {
+priv fn SeenFilms.look(mut s: SeenFilms, repo: str, folder: str, handle: http.ServerHandle) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, http.SseHub } {
     let now = std.sys.Clock.now().to_i64()
     if now >= s.folders_next {
         try { films.look_in_folders(repo)? } catch {
@@ -62,6 +64,9 @@ priv fn SeenFilms.look(mut s: SeenFilms, repo: str, handle: http.ServerHandle) n
     }
     if now - s.notes_at < NOTES_NS { return }
     s.notes_at = now
+    let offered = lessons.stamp(folder)
+    if s.lessons is .Some(before) && before != offered { server.announce(handle, "films", "{}") }
+    s.lessons = .Some(offered)
     for i in 0..s.places.len() {
         let stamp = films.notes_stamp(s.places[i].dir)
         if stamp == s.stamps[i] { continue }
@@ -88,9 +93,10 @@ pub fn outer_roots(roots: [str]) -> Vec<str> {
     kept
 }
 
-/// Takes in what changed on disk and tells open pages. Runs until `stopping` is set.
+/// Takes in what changed on disk and tells open pages. `folder` is where the lessons are. Runs until `stopping` is set.
 pub fn watch_task(
     config: catalog.Config,
+    folder: str,
     library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
     stopping: std.sync.Shared<std.sync.Atomic<u64>>,
     handle: http.ServerHandle,
@@ -101,7 +107,7 @@ pub fn watch_task(
     let seen = SeenFilms {}
     while !stopped(stopping) {
         try {
-            watch_once(config, library, stopping, handle, mut seen)?
+            watch_once(config, folder, library, stopping, handle, mut seen)?
         } catch {
             std.sys.IoError { kind, path, .. } => {
                 std.sys.Stdio.eprintln("blood-studio: watching $path failed: $kind; trying again")
@@ -127,6 +133,7 @@ priv fn roots_of(config: catalog.Config, library: std.sync.Shared<std.sync.Mutex
 /// Watches until the set of roots changes or `stopping` is set.
 priv fn watch_once(
     config: catalog.Config,
+    folder: str,
     library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
     stopping: std.sync.Shared<std.sync.Atomic<u64>>,
     handle: http.ServerHandle,
@@ -149,7 +156,7 @@ priv fn watch_once(
     let lost: Vec<watch.Overflow> = []
     while !stopped(stopping) {
         batch.clear()
-        seen.look(config.repo, handle)
+        seen.look(config.repo, folder, handle)
         let _ = watch.Watch.next_batch(mut watcher, mut batch, WAIT_MS)?
         lost.clear()
         if watch.Watch.take_overflow(mut watcher, mut lost) > 0 {

@@ -1,0 +1,19 @@
+namespace notes
+
+/// The letters without accents of a stretch of letters that have some, both ends included.
+const PLAIN: [(u32, u32, str); 21] = [
+    (0xe0, 0xe5, "a"), (0xe7, 0xe7, "c"), (0xe8, 0xeb, "e"), (0xec, 0xef, "i"), (0xf1, 0xf1, "n"), (0xf2, 0xf6, "o"), (0xf9, 0xfc, "u"), (0xfd, 0xfd, "y")
+    (0x102, 0x103, "a"), (0x110, 0x111, "d"), (0x128, 0x129, "i"), (0x168, 0x169, "u"), (0x1a0, 0x1a1, "o"), (0x1af, 0x1b0, "u")
+    (0x1ea0, 0x1eb7, "a"), (0x1eb8, 0x1ec7, "e"), (0x1ec8, 0x1ecb, "i"), (0x1ecc, 0x1ee3, "o"), (0x1ee4, 0x1ef1, "u"), (0x1ef2, 0x1ef9, "y")
+    // An accent that is a letter of its own, behind the one it stands on.
+    (0x300, 0x36f, "")
+]
+
+/// `text` for a search that minds neither case nor accents, Vietnamese ones included.
+pub fn folded(text: str) -> str {
+    let out = ""
+    for c in std.text.lower(text).chars() {
+        if PLAIN.find_index({ one => c >= one.0 && c <= one.1 }) is .Some(i) { out.push(PLAIN[i].2) } else { out.push_char(std.text.Char(c)) }
+    }
+    out
+}

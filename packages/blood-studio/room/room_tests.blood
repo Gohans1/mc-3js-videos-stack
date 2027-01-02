@@ -774,6 +774,20 @@ test "a command is chosen by its keys, and Enter saves the note only when nothin
     assert r.writer.mode == .Saving && r.writer.said() == "warm `/image 4` `/quality max` /q"
 }
 
+test "a lesson is chosen by words of its title, and a note may be nothing else" {
+    let r = ready()
+    let _ = r.hear(.Film { film: "cruise", room: protocol.Room { lessons: [protocol.Lesson { path: "cut.md", title: "Cutting" }, protocol.Lesson { path: "hook/first.md", title: "Hook" }], ..film() } })
+    r.act(.NewNote)
+    type_out(mut r, "/less")
+    press(mut r, ["Enter"])
+    type_out(mut r, "hook")
+    assert r.menu is .Some(menu) && [line.what.clone() for line in menu.offers.list] == ["hook/first.md"]
+    press(mut r, ["Enter"])
+    assert r.writer.words == "`/lesson hook/first.md` " && r.menu.is_none() && r.writer.mode == .New
+    press(mut r, ["Enter"])
+    assert r.writer.mode == .Saving && r.writer.said() == "`/lesson hook/first.md`" && r.writer.wants().is_none()
+}
+
 test "the Options button writes the command and takes it out again" {
     let r = ready()
     r.act(.NewNote)

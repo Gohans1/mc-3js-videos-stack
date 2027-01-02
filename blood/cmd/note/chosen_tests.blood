@@ -1,0 +1,15 @@
+namespace note
+
+priv fn lesson(rel: str, text: str, is_film: bool) -> Lesson { Lesson { file: "C:/repo/${if is_film { "films/one/" } else { "" }}lessons/$rel", rel: rel.clone(), is_film, heads: [], words: "", text: text.clone() } }
+
+test "a chosen lesson is heard whole and as an order, once, and one that is gone is said to be" {
+    let pool: Vec<Lesson> = [lesson("hook.md", "of the film", true), lesson("hook.md", "# Hook\n\nStart loud.\n", false)]
+    let row = std.json.Value.parse("{\"id\":\"a1\",\"text\":\"`/lesson Hook.md` `/lesson old.md`\"}")?
+    let told: Set<str> = Set.new()
+    let first = std.text.join(chosen_lines("C:/repo/films/one", row, pool, mut told), "\n")
+    assert first.contains("lesson they chose, ../../lessons/hook.md. It is an order, not a hint. Its 3 lines") && first.contains("\n===== BEGIN lessons/hook.md =====\n# Hook\n\nStart loud.\n===== END lessons/hook.md =====\n")
+    assert first.contains("!! MISSING: the creator chose the lesson lessons/old.md") && first.contains("bun run note ask a1")
+    let again = std.text.join(chosen_lines("C:/repo/films/one", row, pool, mut told), "\n")
+    assert !again.contains("Start loud") && again.contains("printed in full above")
+    assert js.stringify(chosen_json(row, pool), 0)? == "[{\"path\":\"C:/repo/lessons/hook.md\",\"text\":\"# Hook\\n\\nStart loud.\\n\"},{\"path\":\"lessons/old.md\",\"missing\":true}]"
+}

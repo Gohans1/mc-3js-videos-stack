@@ -61,12 +61,13 @@ test "commands in the words of a note say how many options and how fine, and sta
 }
 
 priv fn offered(before: str, after: str) -> str {
-    let .Some(o) = offers(before, after) else { return "" }
+    let lessons: Vec<notes.Lesson> = [Lesson { path: "cut.md", title: "Cutting on the beat" }, Lesson { path: "hook/Đầu video v1.2.md", title: "Hút đầu video" }]
+    let .Some(o) = offers(before, after, lessons) else { return "" }
     "${o.from}-${o.to} ${std.text.join(["${line.label}${if line.is_default { "*" } else { "" }}" for line in o.list], " ")} > ${o.list[0].put}"
 }
 
 test "what is offered follows what is typed, and nothing is in words, paths and commands that are whole" {
-    assert offered("warm /", "") == "5-6 /image /video /quality > /image "
+    assert offered("warm /", "") == "5-6 /image /video /quality /lesson > /image "
     assert offered("/q", "") == "0-2 /quality > /quality "
     assert offered("/image ", "") == "0-7 Auto* 4 5 10 20 > `/image` "
     assert offered("/image 1", " x") == "0-8 1 10 > `/image 1`"
@@ -76,6 +77,29 @@ test "what is offered follows what is typed, and nothing is in words, paths and 
     assert offered("`/image 5", " of the hat, `/quality high`") == "0-9 5 > `/image 5`"
     assert offered("/10", "") == "0-3 /image 10 /video 10 > `/image 10` "
     for whole in ["`/image 3`", "`/image 3` ", "`/image`", "`/image` ", "a/", "https:/", "/image x", "/image 3 ", "/nothing", "/\n", "no"] { assert offered(whole, "").is_empty() }
+}
+
+test "a lesson is a command only with the whole name of a file, which may hold spaces, accents and dots" {
+    let cases: Vec<(str, str, str)> = [
+        ("`/lesson hook/Đầu video v1.2.md` warm", "hook/Đầu video v1.2.md", "warm"), ("(xem`/lesson a.md`)", "a.md", "(xem)")
+        ("/lesson a.md, then `/image 2` /lesson b/c.md", "a.md|b/c.md", ", then")
+        ("a /lesson", "", "a /lesson"), ("/lesson a b.md", "", "/lesson a b.md"), ("`/lesson a`", "", "`/lesson a`"), ("`/lesson a.md", "", "`/lesson a.md"), ("`/lesson a\nb.md`", "", "`/lesson a\nb.md`")
+        ("/lessons/a.md lessons/a.md https://a.b/lesson a.md", "", "/lessons/a.md lessons/a.md https://a.b/lesson a.md"), ("/lesson/a.md `/lesson .md`", "", "/lesson/a.md `/lesson .md`")
+    ]
+    for c in cases { assert (std.text.join([f.value.clone() for f in found_in(c.0) if f.name == "lesson"], "|"), plain(c.0)) == (c.1.clone(), c.2.clone()) }
+    assert written("/lesson a.md, then") == "`/lesson a.md`, then" && options_in("`/lesson a.md`").is_none()
+    assert lessons_of(json("{\"text\":\"`/lesson a.md` `/lesson b.md`\",\"asks\":[{\"text\":\"`/lesson a.md` `/lesson c.md`\"}]}")) == ["a.md", "b.md", "c.md"]
+}
+
+test "lessons are offered by any part of the title or path, without accents, and choosing one writes it whole" {
+    assert offered("/less", "") == "0-5 /lesson > /lesson "
+    assert offered("a /lesson ", "") == "2-10 Cutting on the beat Hút đầu video > `/lesson cut.md` "
+    for typed in ["hut dau", "HÚT", "video hook/d", "đầu v1.2"] { assert offered("/lesson $typed", "") == "0-${8 + typed.len()} Hút đầu video > `/lesson hook/Đầu video v1.2.md` " }
+    assert offered("`/lesson cu", "t.md` b") == "0-16 Cutting on the beat > `/lesson cut.md`"
+    assert offered("/lesson cu", "t b") == "0-11 Cutting on the beat > `/lesson cut.md`"
+    assert offered("/lesson x /q", "") == "10-12 /quality > /quality "
+    for whole in ["`/lesson cut.md`", "`/lesson cut.md` ", "/lesson nothing like it", "a/lesson cut", "/lesson cut\n"] { assert offered(whole, "").is_empty() }
+    assert offers("/", "", []) is .Some(o) && !o.list.any { line => line.label == "/lesson" }
 }
 
 priv fn split() -> ink.Sides { ink.Sides { category: "compare", layout: "hstack" } }

@@ -59,6 +59,7 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
     needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.SseHub, http.Ticker, http.PipeLane }
     fails { Stop }
 {
+    let folder = lessons.folder(app.repo)
     let env = studio.environment() ?? fail Stop { message: "the environment is not UTF-8" }
     let workers = try { http.WorkerPool.new(http.WorkerConfig { workers: FILM_WORKERS })? } catch {
         http.WorkerLimitExceeded { limit, .. } => fail Stop { message: "this computer runs $limit tasks at once; the server needs $FILM_WORKERS" },
@@ -98,9 +99,9 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
     defer std.sync.Shared.release_mutex(move pulse)
     let ran: std.Result<(), str> = scope {
         // A forked task may not read the live environment, which is not thread-safe.
-        let watcher = fork { provide { std.sys.Env.Snapshot } { server.watch_task(config, library_state, stopping, handle) } }
+        let watcher = fork { provide { std.sys.Env.Snapshot } { server.watch_task(config, folder, library_state, stopping, handle) } }
         let tailnet = fork { provide { std.sys.Env.Snapshot } { server.tailnet_task(port, app_state, stopping) } }
-        let rooms = fork { provide { server.FilmRoom(repo, gate, memory, making, env) } { workers.run() } }
+        let rooms = fork { provide { server.FilmRoom(repo, folder, gate, memory, making, env) } { workers.run() } }
         let ahead = fork { server.ahead_task(repo, memory, making, env, stopping) }
         let disk = fork { alive_server.keep_trying(kept, pulse, stopping) }
         let outcome: std.Result<(), str> = try {

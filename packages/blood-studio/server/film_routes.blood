@@ -114,8 +114,15 @@ priv fn folder_answer(repo: str, gate: server.Gate, req: http.Request) -> http.R
     http.Response.status(204)
 }
 
-/// `env` was read before the workers started, for they may not read it.
-pub layer FilmRoom(repo: str, gate: server.Gate, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, making: std.sync.Shared<std.sync.Mutex<films.Making>>, env: Vec<str>): http.WorkerHandler
+/// The film, its videos, and the lessons of every film in `folder`.
+priv fn room_answer(film: str, dir: str, folder: str, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, env: Vec<str>) -> protocol.Room needs { std.sys.Fs, std.sys.Process } {
+    let room = films.room(film, dir, memory, env)
+    room.lessons = [protocol.Lesson { path: one.path.clone(), title: one.title() } for one in lessons.in_folder(folder) ?? []]
+    room
+}
+
+/// `env` and `folder`, where the lessons are, were read before the workers started, for they may not read them.
+pub layer FilmRoom(repo: str, folder: str, gate: server.Gate, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, making: std.sync.Shared<std.sync.Mutex<films.Making>>, env: Vec<str>): http.WorkerHandler
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, http.SseHub }
 {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
@@ -125,7 +132,7 @@ pub layer FilmRoom(repo: str, gate: server.Gate, memory: std.sync.Shared<std.syn
         let film = req.param(0) ?? ""
         let .Some(dir) = films.folder(repo, film) else { return reply(error_response(404, "no such film")) }
         reply(match meta.route_id {
-            FILM_ROOM => fresh(json_response(req, std.json.encode(films.room(film, dir, memory, env))))
+            FILM_ROOM => fresh(json_response(req, std.json.encode(room_answer(film, dir, folder, memory, env))))
             FILM_FACTS => match films.facts(dir, asked(req, "path")) {
                 .Some(facts) => fresh(http.Response.json(200, facts))
                 .None => error_response(404, "no such video, or no picture in it")

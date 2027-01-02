@@ -26,7 +26,7 @@ pub fn Room.takes_commands(r: room.Room, id: str) -> bool {
 /// The caret stands `at` bytes into the words of the place `id`.
 pub fn Room.look_for_command(mut r: room.Room, id: str, at: u64) {
     let words = r.words_at(id)
-    let offers = if id == r.focus && r.takes_commands(id) && at <= words.len() && words.is_char_boundary(at) { notes.offers(words[0..at].clone(), words[at..].clone()) } else { Option<notes.Offers>.None }
+    let offers = if id == r.focus && r.takes_commands(id) && at <= words.len() && words.is_char_boundary(at) { notes.offers(words[0..at].clone(), words[at..].clone(), r.lessons) } else { Option<notes.Offers>.None }
     let .Some(found) = offers else { r.menu = .None; r.menu_shut = .None; return }
     if r.menu_shut == .Some(found.from) { r.menu = .None; return }
     let marked = if r.menu is .Some(open) && open.id == id && open.offers == found { open.at } else { 0u64 }

@@ -9,6 +9,7 @@ Package {
         Dep { name: "films", source: .Path { path: "../films" }, allow_ffi: true },
         Dep { name: "studio", source: .Path { path: "../../../blood/lib/studio" }, allow_ffi: true },
         Dep { name: "files", source: .Path { path: "../../../blood/lib/files" } },
+        Dep { name: "lessons", source: .Path { path: "../../../blood/lib/lessons" } },
         Dep { name: "notes", source: .Path { path: "../../../blood/lib/notes" } },
         Dep { name: "alive_server", source: .Path { path: "../../../blood/lib/alive_server" } },
         Dep { name: "tailnet", source: .Path { path: "../../../blood/lib/tailnet" } },
