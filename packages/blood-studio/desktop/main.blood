@@ -330,10 +330,8 @@ priv fn window_loop(args: Args, base: str, zone: i64, jobs: std.sync.Channel<des
             let data = std.bytes.of_str(std.path.join(home, "webview2"))
             if desktop.Glue.attach(handle, data.view_of()) == 0 { return 2 }
             let open = if !args.film.is_empty() { "film/${args.film}" } else if !args.show.is_empty() { "item/${args.show}" } else { "" }
-            if !open.is_empty() {
-                app.receive(mut model, .Route { path: open })
-                changed = true
-            }
+            app.receive(mut model, .Route { path: open })
+            changed = true
             attached = true
         }
         let now = desktop.Glue.uptime_us()

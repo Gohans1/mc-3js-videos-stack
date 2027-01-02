@@ -236,8 +236,10 @@ test "an address opens its folder or its item" {
     assert model.scope == .Folder { path: "Sound/SFX" } && model.open.contains("Sound")
     app.receive(mut model, .Route { path: "item/animal:a#b" })
     assert model.selected is .Some(open) && open.row.uid == "animal:a#b"
-    app.receive(mut model, .Route { path: "" })
+    app.receive(mut model, .Route { path: "all" })
     assert model.scope == .All && model.selected.is_none()
+    app.receive(mut model, .Route { path: "" })
+    assert model.scope == .Films
 }
 
 test "going back to an item on screen selects its card" {

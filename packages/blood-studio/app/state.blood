@@ -676,7 +676,8 @@ priv fn open_address(mut model: app.Model, path: str) {
         match path {
             "fav" => .Favorites
             "noted" => .Noted
-            "films" => .Films
+            // Films are where the person works, so that is what opens first.
+            "" | "films" => .Films
             _ => .All
         }
     }
