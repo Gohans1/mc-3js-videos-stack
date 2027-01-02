@@ -105,6 +105,8 @@ pub enum News {
     Chose { at: u64 }
     /// `Enter` or `Escape`.
     Pressed { id: str, key: str }
+    /// The person began to speak into a field.
+    Speaks
     /// The key Z went down or up outside of any words.
     BeforeKey { on: bool }
     /// The device kept no draft that large.

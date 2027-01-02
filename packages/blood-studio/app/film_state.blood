@@ -6,6 +6,10 @@ pub const STAGE_SLOT: u32 = 0x5000_0000
 pub const FIELD_SLOT: u32 = 0x5000_0001
 /// The video of the option that is looked at.
 pub const CLIP_SLOT: u32 = 0x5000_0002
+/// The microphone button of `blood/lib/speech/web`, which writes into the field beside it.
+pub const MIC_SLOT: u32 = 0x5000_0003
+/// The least that a finger hits.
+pub const MIC_W: f32 = 44.0
 
 pub struct FilmsView {
     pub list: Vec<protocol.FilmRow> = []

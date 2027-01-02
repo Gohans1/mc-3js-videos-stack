@@ -17,6 +17,7 @@ const HASHED_PREFIXES: [str; 2] = ["viewer-asset-", "viewer-chunk-"]
 
 priv fn content_type(name: str) -> Option<str> {
     if name.ends_with(".html") { return .Some("text/html; charset=utf-8") }
+    if name.ends_with(".css") { return .Some("text/css; charset=utf-8") }
     if name.ends_with(".js") { return .Some("text/javascript; charset=utf-8") }
     if name.ends_with(".wasm") { return .Some("application/wasm") }
     if name.ends_with(".wgsl") { return .Some("text/plain; charset=utf-8") }

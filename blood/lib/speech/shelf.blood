@@ -1,0 +1,207 @@
+/// The recordings on the disk: a folder for each, named by its id.
+///
+/// | File | Holds |
+/// |---|---|
+/// | `about.json` | when it began, and for which field |
+/// | `1.webm`, `2.webm` … | the sound of each part, only ever added to |
+/// | `1.closed.json` … | [[Closed]]: the part is complete and was compared |
+/// | `1.json` … | [[Heard]]: what Google wrote down |
+/// | `end.json` | how many parts there are |
+/// | `put`, `deleted` | that it is so |
+///
+/// Each fact has a file of its own, so nothing is read, changed and written back, and no lock is needed.
+namespace speech
+
+pub const MOST_PARTS: u32 = 999
+const KEPT_DAYS: i64 = 30
+const DAY: i64 = 86_400
+
+@derive(Copy)
+pub struct Unknown {}
+
+@derive(Eq, std.Json)
+struct About { place: str, began: u64 }
+
+@derive(Copy, Eq, std.Json)
+struct Closed { bytes: u64, ms: u64, spoken_ms: u64, silent: bool }
+
+@derive(Eq, std.Json)
+struct Heard {
+    /// So much of the part Google listened to.
+    bytes: u64
+    text: str
+    doubtful: bool
+    /// Seconds since 1970, as Google said.
+    at: i64
+}
+
+@derive(Copy, Eq, std.Json)
+struct Ended { parts: u32 }
+
+/// Where the recordings of one program are, and where on another disk they are once more, or "".
+@derive(Eq)
+pub struct Place { pub folder: str, pub second: str }
+
+/// A name of 32 hex digits, which the page drew.
+fn is_id(id: str) -> bool {
+    if id.len() != 32 { return false }
+    for i in 0..32 { let c = id.byte(i); if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') { return false } }
+    true
+}
+
+fn read_json<T: std.Json>(path: str) -> Option<T> needs { std.sys.Fs } {
+    let text = (try std.sys.Fs.read_text(path)).ok() ?? return .None
+    (try std.json.decode<T>(text)).ok()
+}
+
+/// On the disk, whole, when this returns.
+fn write_json<T: std.Json>(path: str, value: T) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(path, std.bytes.of_str(std.json.encode(value)))?
+}
+
+fn is_there(path: str) -> bool needs { std.sys.Fs } { (try std.sys.Fs.exists(path)).ok() ?? false }
+
+fn size_of(path: str) -> u64 needs { std.sys.Fs } { if (try std.sys.Fs.stat(path)) is .Ok(stat) { stat.len } else { 0 } }
+
+priv fn now_ms() -> u64 needs { std.sys.Clock } { (std.sys.Clock.wall().ns / 1_000_000).to_u64() }
+
+/// Writes a piece where it belongs, has the disk confirm it and reads it back. Answers how much of the part there is now: less than
+/// `at` when something before the piece is missing, and then nothing was written.
+///
+/// What lies there already is written over, for the page has the truth: after a power cut a file can end in zeros.
+fn Place.keep(p: Place, id: str, part: u32, at: u64, place: str, piece: [u8]) -> u64 needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let folder = "${p.folder}/$id"
+    if !is_there("$folder/about.json") {
+        std.sys.Fs.make_dir_all(folder)?
+        write_json("$folder/about.json", About { place: place.clone(), began: now_ms() })?
+    }
+    let path = "$folder/$part.webm"
+    let file = std.sys.Fs.open(path, .ReadWriteCreate)?
+    defer std.sys.Fs.close_quiet(move file)
+    let size = std.sys.Fs.size(file)?
+    if at > size { return size }
+    if piece.is_empty() { return size }
+    let _ = std.sys.Fs.write_at(file, at, piece)?
+    std.sys.Fs.sync(file, .Stable)?
+    let back = std.bytes.Bytes.with_capacity(piece.len())
+    let _ = std.sys.Fs.read_at(file, at, piece.len(), mut back)?
+    if back.view_of() != piece { fail std.sys.io(.UnexpectedEof, path) }
+    std.num.max(size, at + piece.len())
+}
+
+/// Compares a part that is complete with what the page has. Answers its length when they are the same, and 0 when the page has to send
+/// all of it again.
+fn Place.close(p: Place, id: str, part: u32, closed: Closed, sha256: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "${p.folder}/$id/$part.webm"
+    let size = size_of(path)
+    if size < closed.bytes { return size }
+    let all = std.sys.Fs.read(path)?
+    if !sha256.is_empty() && std.enc.hex_32(std.crypto.sha256(all[..closed.bytes])) != sha256 { return 0 }
+    if size > closed.bytes {
+        let file = std.sys.Fs.open(path, .ReadWrite)?
+        defer std.sys.Fs.close_quiet(move file)
+        std.sys.Fs.truncate(file, closed.bytes)?
+        std.sys.Fs.sync(file, .Stable)?
+    }
+    write_json("${p.folder}/$id/$part.closed.json", closed)?
+    closed.bytes
+}
+
+fn Place.ids(p: Place) -> Vec<str> needs { std.sys.Fs } {
+    [one.name.clone() for one in std.sys.Fs.list(p.folder) ?? [] if one.kind == .Dir && is_id(one.name)]
+}
+
+/// The parts begin with 1 and none is left out.
+fn Place.parts(p: Place, id: str) -> u32 needs { std.sys.Fs } {
+    let many: u32 = 0
+    while many < MOST_PARTS && is_there("${p.folder}/$id/${many + 1}.webm") { many += 1 }
+    many
+}
+
+/// The recording without the reason why it waits, which only [[Desk]] knows.
+pub fn Place.take(p: Place, id: str) -> Take needs { std.sys.Fs } fails { Unknown } {
+    if !is_id(id) { fail Unknown {} }
+    let folder = "${p.folder}/$id"
+    let about = read_json<About>("$folder/about.json") ?? if is_there(folder) { About { place: "", began: 0 } } else { fail Unknown {} }
+    let ended = read_json<Ended>("$folder/end.json")
+    let there = p.parts(id)
+    let parts = if ended is .Some(e) { e.parts } else { there }
+    let (ms, done, has_all, doubtful): (u64, i64, bool, bool) = (0, 0, there >= parts, false)
+    let texts: Vec<str> = []
+    for part in 1..=parts {
+        let bytes = size_of("$folder/$part.webm")
+        let closed = read_json<Closed>("$folder/$part.closed.json")
+        // 32 kbit/s, until the page has said how long it is.
+        ms += if closed is .Some(c) { c.ms } else { bytes / 4 }
+        let .Some(heard) = read_json<Heard>("$folder/$part.json") else { has_all = false; continue }
+        if heard.bytes != bytes || closed.is_none() { has_all = false }
+        if heard.doubtful { doubtful = true }
+        done = std.num.max(done, heard.at)
+        if !heard.text.is_empty() { texts.push(heard.text.clone()) }
+    }
+    Take {
+        id: id.clone(), place: about.place.clone(), began: about.began, ms, parts
+        stage: if ended.is_none() { .Open } else if !has_all { .Waits } else if doubtful { .Doubtful } else { .Ready }
+        text: std.text.join(texts, " "), why: .Nothing, is_live: false
+        was_put: is_there("$folder/put"), done: if has_all { done } else { 0 }
+    }
+}
+
+/// Marks a recording, and [[Place.unmark]] takes that back.
+fn Place.mark(p: Place, id: str, what: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write("${p.folder}/$id/$what", [])? }
+
+fn Place.unmark(p: Place, id: str, what: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for folder in [p.folder.clone(), p.second.clone()] {
+        let path = "$folder/$id/$what"
+        if !folder.is_empty() && is_there(path) { std.sys.Fs.remove(path)? }
+    }
+}
+
+fn Place.is_deleted(p: Place, id: str) -> bool needs { std.sys.Fs } { is_there("${p.folder}/$id/deleted") }
+
+/// All but the deleted ones, the newest first.
+pub fn Place.takes(p: Place) -> Vec<Take> needs { std.sys.Fs } {
+    let out: Vec<Take> = []
+    for id in p.ids() { if !p.is_deleted(id) { if (try p.take(id)) is .Ok(take) { out.push(take.clone()) } } }
+    out.sort_by { a, b => b.began.cmp(a.began) }
+    out
+}
+
+/// The parts of `id` that Google has not heard as they are now, each with its length.
+fn Place.unheard(p: Place, id: str) -> Vec<(u32, u64)> needs { std.sys.Fs } {
+    let out: Vec<(u32, u64)> = []
+    for part in 1..=p.parts(id) {
+        let bytes = size_of("${p.folder}/$id/$part.webm")
+        if bytes == 0 { continue }
+        if read_json<Heard>("${p.folder}/$id/$part.json") is .Some(heard) && heard.bytes == bytes { continue }
+        out.push((part, bytes))
+    }
+    out
+}
+
+/// Brings the copy on the other disk to what is here.
+fn Place.back_up(p: Place, id: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if p.second.is_empty() { return }
+    let (from, to) = ("${p.folder}/$id", "${p.second}/$id")
+    std.sys.Fs.make_dir_all(to)?
+    for one in std.sys.Fs.list(from)? {
+        if one.kind != .File || one.name.ends_with(".tmp") { continue }
+        let (a, b) = (std.sys.Fs.stat("$from/${one.name}")?, try std.sys.Fs.stat("$to/${one.name}"))
+        if b is .Ok(there) && there.len == a.len && there.modified.ns >= a.modified.ns { continue }
+        let bytes = std.sys.Fs.read("$from/${one.name}")?
+        std.sys.Fs.write("$to/${one.name}", bytes)?
+    }
+}
+
+/// Throws away what was done or deleted thirty days before `now`, which is Google's time. What has no text stays, unless the person
+/// deleted it.
+fn Place.clear(p: Place, now: i64) needs { std.sys.Fs } {
+    for id in p.ids() {
+        let .Ok(take) = try p.take(id) else { continue }
+        let folder = "${p.folder}/$id"
+        let since = if (try std.sys.Fs.stat("$folder/deleted")) is .Ok(mark) { std.num.max(mark.modified.ns / 1_000_000_000, take.done) } else if take.stage is .Ready | .Doubtful && take.done > 0 { take.done } else { continue }
+        if now - since < KEPT_DAYS * DAY { continue }
+        std.sys.Fs.remove_tree(folder) ?? ()
+        if !p.second.is_empty() { std.sys.Fs.remove_tree("${p.second}/$id") ?? () }
+    }
+}

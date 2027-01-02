@@ -1,0 +1,9 @@
+/// The server's half of the microphone button: keeps every second of a recording on two disks, and has Google write it down.
+/// The page's half is in `web/`. A program answers `POST /api/speech` with [[Desk.answer]] and `GET /api/speech` with
+/// [[Desk.sound]], and runs [[work]] in a task of its own.
+///
+/// It uses nothing but `std`, because another repository has a copy: `vendor/speech` of Ultimate.
+Package {
+    name: "speech"
+    deps: []
+}

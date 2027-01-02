@@ -1,0 +1,269 @@
+/// What is done with the recordings, by the requests of the page and by [[work]] beside them.
+namespace speech
+
+/// The page sends a piece every second. After so long without one it is gone, and what is here is written down.
+priv const GONE_NS: i64 = 30_000_000_000
+/// How often everything is looked through: for what the page left behind, for what Google owes, and for the second copy.
+priv const ROUND_MS: i64 = 10_000
+/// An hour.
+priv const ROUNDS_TO_CLEAR: u64 = 360
+priv const STEP_MS: i64 = 100
+/// The pauses before Google is asked again.
+priv const PAUSES_S: [i64; 6] = [15, 60, 180, 600, 1800, 3600]
+/// Nobody who speaks says less than so many letters in a second. It was 20 in a talk.
+priv const LEAST_LETTERS: u64 = 3
+/// Of less speech than this nothing can be said.
+priv const ENOUGH_MS: u64 = 4000
+
+@derive(Copy)
+priv struct Owed { tries: u64, next_ms: i64 }
+
+/// What only this run of the program knows.
+pub struct Notes {
+    /// The ids that came in since [[work]] last looked.
+    priv fresh: Vec<str> = []
+    /// Why a recording has no text, by its id.
+    priv why: Map<str, Why> = Map.new()
+    priv owed: Map<str, Owed> = Map.new()
+    /// Google listens to these now.
+    priv busy: Vec<str> = []
+    /// Nothing is left to do for these: they have their text and their second copy.
+    priv settled: Map<str, bool> = Map.new()
+    /// Google's time, as it was last heard.
+    priv now: i64 = 0
+}
+
+pub fn Notes.none() -> Notes { Notes {} }
+
+pub struct Desk {
+    place: Place
+    /// The file with the keys.
+    config: str
+}
+
+/// `name` keeps the recordings of one program apart from those of another: both run at the same time.
+/// The second copy is on the first of the other disks that is there.
+pub fn Desk.of_this_computer(name: str) -> Desk needs { std.sys.Env, std.sys.Fs } {
+    let home = (std.sys.home_dir() ?? ".").replace("\\", "/")
+    let base = std.sys.Env.var("SPEECH_FOLDER") ?? "$home/AppData/Local/speech"
+    let second = std.sys.Env.var("SPEECH_SECOND") ?? for disk in ["E:", "D:"] { if is_there("$disk/") { break "$disk/speech" } } else { "" }
+    Desk {
+        place: Place { folder: "$base/$name", second: if second.is_empty() { "" } else { "$second/$name" } }
+        config: std.sys.Env.var("SPEECH_KEYS") ?? "$home/.config/gmn/config.json"
+    }
+}
+
+pub struct Reply { pub status: u16, pub json: str }
+
+priv fn reply<T: std.Json>(value: T) -> Reply { Reply { status: 200, json: std.json.encode(value) } }
+priv fn trouble(status: u16, message: str) -> Reply { Reply { status, json: std.json.encode(Trouble { message: message.clone() }) } }
+
+/// Answers one order of the page, `{"Look":{"id":"…"}}`. It may wait for the disk, and never for Google.
+pub fn Desk.answer(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, body: str) -> Reply needs { std.sys.Fs, std.sys.Clock } {
+    let order = std.json.decode<Order>(body) catch { std.json.Bad { .. } => return trouble(422, "this is no order for a recording") }
+    if order.changes() is .Some(id) { std.sync.Shared.with_mutex(notes, { mut n => let _ = n.settled.remove(id) }) }
+    try { d.carry_out(notes, order)? } catch {
+        Unknown {} => trouble(404, "there is no such recording")
+        std.sys.IoError { kind, .. } => trouble(507, if kind == (.Other { code: std.os.ENOSPC }) { "the disk is full" } else { "the disk answers: ${kind.message()}" })
+    }
+}
+
+priv fn Desk.carry_out(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, order: Order) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { Unknown, std.sys.IoError } {
+    let p: view Place = d.place
+    match order {
+        .Keep { id, part, at, place, data } => {
+            check(id, part)?
+            let .Ok(piece) = try std.enc.base64_decode_vec(std.bytes.of_str(data), .Standard) else { return trouble(422, "the piece is not base64") }
+            reply(Have { bytes: p.keep(id, part, at, place, piece)? })
+        }
+        .Close { id, part, bytes, sha256, ms, spoken_ms, silent } => {
+            check(id, part)?
+            let bytes = if sha256.is_empty() { size_of("${p.folder}/$id/$part.webm") } else { bytes }
+            let have = p.close(id, part, Closed { bytes, ms, spoken_ms, silent }, sha256)?
+            if have == bytes { ring(notes, id) }
+            reply(Have { bytes: have })
+        }
+        .End { id, parts } => {
+            check(id, parts)?
+            let _ = p.take(id)?
+            write_json("${p.folder}/$id/end.json", Ended { parts })?
+            ring(notes, id)
+            reply(d.look(notes, id)?)
+        }
+        .Look { id } => reply(d.look(notes, id)?)
+        .List => {
+            let now = std.sync.Shared.with_mutex(notes, { mut n => n.now })
+            reply(Shelf { takes: [d.now(notes, take) for take in p.takes()], now })
+        }
+        .Again { id } => {
+            let _ = p.take(id)?
+            forget_words(p, id)?
+            ring(notes, id)
+            reply(d.look(notes, id)?)
+        }
+        .Put { id } => { let _ = p.take(id)?; p.mark(id, "put")?; reply(d.look(notes, id)?) }
+        .Delete { id } => { let _ = p.take(id)?; p.mark(id, "deleted")?; reply(d.look(notes, id)?) }
+        .Restore { id } => { let _ = p.take(id)?; p.unmark(id, "deleted")?; reply(d.look(notes, id)?) }
+    }
+}
+
+/// The recording whose files an order writes.
+priv fn Order.changes(order: Order) -> Option<str> {
+    match order {
+        .Keep { id, .. } | .Close { id, .. } | .End { id, .. } | .Again { id } | .Put { id } | .Delete { id } | .Restore { id } => .Some(id.clone())
+        .Look { .. } | .List => .None
+    }
+}
+
+priv fn check(id: str, part: u32) fails { Unknown } { if !is_id(id) || part == 0 || part > MOST_PARTS { fail Unknown {} } }
+
+priv fn Desk.look(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, id: str) -> Take needs { std.sys.Fs, std.sys.Clock } fails { Unknown } { d.now(notes, d.place.take(id)?) }
+
+/// Adds what the files do not say.
+priv fn Desk.now(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, take: Take) -> Take needs { std.sys.Fs, std.sys.Clock } {
+    let why = std.sync.Shared.with_mutex(notes, { mut n => n.why.lookup(take.id) ?? .Nothing })
+    Take { why, is_live: take.stage == .Open && !d.rests(take.id), ..take.clone() }
+}
+
+/// Has [[work]] look at `id` at once.
+priv fn ring(notes: std.sync.Shared<std.sync.Mutex<Notes>>, id: str) {
+    std.sync.Shared.with_mutex(notes, { mut n =>
+        let _ = n.owed.remove(id)
+        let _ = n.why.remove(id)
+        if !n.fresh.contains(id) { n.fresh.push(id.clone()) }
+    })
+}
+
+/// The old text goes only after there is a new one: see [[Desk.write_down]]. This asks for it.
+priv fn forget_words(p: Place, id: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for part in 1..=p.parts(id) {
+        let path = "${p.folder}/$id/$part.json"
+        if read_json<Heard>(path) is .Some(heard) { write_json(path, Heard { bytes: 0, ..heard.clone() })? }
+    }
+}
+
+/// The sound of a part, for a browser to play.
+pub fn Desk.sound(d: Desk, id: str, part: u64) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    if !is_id(id) || part > MOST_PARTS.to_u64() { return .None }
+    (try std.sys.Fs.read("${d.place.folder}/$id/$part.webm")).ok()
+}
+
+priv fn is_far_too_short(text: str, spoken_ms: u64) -> bool {
+    let letters: u64 = 0
+    for _ in text.chars() { letters += 1 }
+    spoken_ms >= ENOUGH_MS && letters * 1000 < spoken_ms * LEAST_LETTERS
+}
+
+/// Has Google write down the parts of `id` it has not heard yet. Answers why that did not work.
+pub fn Desk.write_down(d: Desk, id: str, key: std.sync.Shared<std.sync.Atomic<u64>>, mut now: i64) -> Why needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let folder = "${d.place.folder}/$id"
+    for (part, bytes) in d.place.unheard(id) {
+        let closed = read_json<Closed>("$folder/$part.closed.json")
+        let sound = (try std.sys.Fs.read("$folder/$part.webm")).ok() ?? return .Disk
+        // It grew since it was counted.
+        if sound.len() != bytes { continue }
+        let heard = if closed is .Some(c) && c.silent { Heard { bytes, text: "", doubtful: false, at: std.sys.Clock.wall().ns / 1_000_000_000 } } else {
+            let spoken_ms = if closed is .Some(c) { c.spoken_ms } else { 0 }
+            let words = transcribe(sound, "$folder/$part.tmp", d.config, key) catch { Silent { why, .. } => return why }
+            let is_poor = words.is_cut || is_far_too_short(words.text, spoken_ms)
+            if is_poor {
+                if (try transcribe(sound, "$folder/$part.tmp", d.config, key)) is .Ok(other) {
+                    if other.text.len() > words.text.len() || words.is_cut && !other.is_cut { words = other.clone() }
+                }
+                is_poor = words.is_cut || is_far_too_short(words.text, spoken_ms)
+            }
+            now = std.num.max(now, words.at)
+            Heard { bytes, text: words.text.clone(), doubtful: is_poor, at: words.at }
+        }
+        if (try write_json("$folder/$part.json", heard)) is .Err(_) { return .Disk }
+    }
+    .Nothing
+}
+
+priv fn stopped(stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> bool { std.sync.Shared.with(stopping, { flag => flag.load(.Relaxed) }) != 0 }
+
+/// One recording, with what becomes known of it. False when the other task has it.
+priv fn Desk.try_one(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, id: str, key: std.sync.Shared<std.sync.Atomic<u64>>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let is_mine = std.sync.Shared.with_mutex(notes, { mut n =>
+        let is_free = !n.busy.contains(id)
+        if is_free { n.busy.push(id.clone()) }
+        is_free
+    })
+    if !is_mine { return false }
+    let now: i64 = 0
+    let why = d.write_down(id, key, mut now)
+    let clock = (std.sys.Clock.now() / 1_000_000).to_i64()
+    std.sync.Shared.with_mutex(notes, { mut n =>
+        n.now = std.num.max(n.now, now)
+        n.busy = [one.clone() for one in n.busy if one != id]
+        if why == .Nothing {
+            let _ = n.why.remove(id)
+            let _ = n.owed.remove(id)
+        } else {
+            let tries = if n.owed.lookup(id) is .Some(owed) { owed.tries } else { 0 }
+            n.why.insert(id.clone(), why)
+            n.owed.insert(id.clone(), Owed { tries: tries + 1, next_ms: clock + PAUSES_S[std.num.min(tries, PAUSES_S.len() - 1)] * 1000 })
+        }
+    })
+    true
+}
+
+/// Writes down what was just said, until `stopping` is set.
+priv fn Desk.write_fresh(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, key: std.sync.Shared<std.sync.Atomic<u64>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    while !stopped(stopping) {
+        for id in std.sync.Shared.with_mutex(notes, { mut n => std.mem.take(mut n.fresh) }) {
+            if !d.try_one(notes, id, key) { ring(notes, id) }
+        }
+        std.sys.Clock.sleep(std.time.millis(STEP_MS))
+    }
+}
+
+/// True when the page is done with it, or has not sent anything for a while.
+priv fn Desk.rests(d: Desk, id: str) -> bool needs { std.sys.Fs, std.sys.Clock } {
+    let part = d.place.parts(id)
+    if part == 0 { return false }
+    if is_there("${d.place.folder}/$id/$part.closed.json") { return true }
+    let .Ok(stat) = try std.sys.Fs.stat("${d.place.folder}/$id/$part.webm") else { return false }
+    let age = std.sys.Clock.wall().ns - stat.modified.ns
+    // A clock that was set back must not hold it for ever.
+    age > GONE_NS || age < 0
+}
+
+/// Looks after everything else: what was left behind, what Google owes, the second copy, and what is thirty days old.
+priv fn Desk.go_round(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, key: std.sync.Shared<std.sync.Atomic<u64>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let rounds: u64 = 0
+    while !stopped(stopping) {
+        for id in d.place.ids() {
+            if stopped(stopping) { return }
+            // Said first, so that a change during the copying is seen in the next round.
+            let was_settled = std.sync.Shared.with_mutex(notes, { mut n => n.settled.replace(id.clone(), true) is .Some(_) })
+            if was_settled { continue }
+            // The other disk may be asleep or gone: it is tried again in the next round.
+            let has_copy = (try d.place.back_up(id)).is_ok()
+            let is_over = d.place.is_deleted(id) || d.place.unheard(id).is_empty()
+            if !has_copy || !is_over || !d.rests(id) { std.sync.Shared.with_mutex(notes, { mut n => let _ = n.settled.remove(id) }) }
+            if is_over || !d.rests(id) { continue }
+            let clock = (std.sys.Clock.now() / 1_000_000).to_i64()
+            let is_due = std.sync.Shared.with_mutex(notes, { mut n => !n.fresh.contains(id) && if n.owed.lookup(id) is .Some(owed) { owed.next_ms <= clock } else { true } })
+            if is_due { let _ = d.try_one(notes, id, key) }
+        }
+        let now = std.sync.Shared.with_mutex(notes, { mut n => n.now })
+        if now > 0 && rounds % ROUNDS_TO_CLEAR == 0 { d.place.clear(now) }
+        rounds += 1
+        for _ in 0..ROUND_MS / STEP_MS {
+            if stopped(stopping) { return }
+            std.sys.Clock.sleep(std.time.millis(STEP_MS))
+        }
+    }
+}
+
+/// Runs until `stopping` is no longer 0. Two tasks, so that an old recording Google does not take keeps no new one waiting.
+pub fn work(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.tasks.Tasks } {
+    let key = std.sync.Shared.new_atomic<u64>(0)
+    defer std.sync.Shared.release_atomic(move key)
+    scope {
+        let fresh = fork { d.write_fresh(notes, key, stopping) }
+        d.go_round(notes, key, stopping)
+        fresh.join_ok()
+    }
+}

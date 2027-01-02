@@ -12,6 +12,8 @@ pub fn add_film_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
     let upload = http.BodyPlan.Worker { max_bytes: .Some(MAX_UPLOAD) }
     b.add_with_plan(.Get, "/api/films", FILM_LIST, wait)?
     b.add_with_plan(.Get, "/api/links", LINKS, wait)?
+    b.add_with_plan(.Get, "/api/speech", SPEECH_SOUND, wait)?
+    b.add_with_plan(.Post, "/api/speech", SPEECH, http.BodyPlan.Worker { max_bytes: .Some(MAX_PIECE) })?
     b.add_with_plan(.Get, "/api/films/{film}", FILM_ROOM, wait)?
     b.add_with_plan(.Get, "/api/films/{film}/facts", FILM_FACTS, wait)?
     b.add_with_plan(.Get, "/api/films/{film}/preview", FILM_PREVIEW, wait)?
@@ -122,13 +124,18 @@ priv fn room_answer(film: str, dir: str, folder: str, memory: std.sync.Shared<st
 }
 
 /// `env` and `folder`, where the lessons are, were read before the workers started, for they may not read them.
-pub layer FilmRoom(repo: str, folder: str, gate: server.Gate, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, making: std.sync.Shared<std.sync.Mutex<films.Making>>, env: Vec<str>): http.WorkerHandler
+pub layer FilmRoom(repo: str, folder: str, gate: server.Gate, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, making: std.sync.Shared<std.sync.Mutex<films.Making>>, env: Vec<str>, desk: speech.Desk, heard: std.sync.Shared<std.sync.Mutex<speech.Notes>>): http.WorkerHandler
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, http.SseHub }
 {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
         if meta.route_id == FILM_LIST { return reply(fresh(json_response(req, std.json.encode(films.list(repo, at_home(gate, req)))))) }
         if meta.route_id == LINKS { return reply(fresh(json_response(req, std.json.encode(links(gate.port.to_u64()))))) }
         if meta.route_id == FOLDERS { return reply(folder_answer(repo, gate, req)) }
+        if meta.route_id == SPEECH {
+            let answer = desk.answer(heard, (try std.bytes.to_str(req.body_bytes())).ok() ?? "")
+            return reply(fresh(http.Response.bytes(answer.status, std.bytes.of_str(answer.json)).with_content_type("application/json")))
+        }
+        if meta.route_id == SPEECH_SOUND { return reply(sound_answer(desk, req)) }
         let film = req.param(0) ?? ""
         let .Some(dir) = films.folder(repo, film) else { return reply(error_response(404, "no such film")) }
         reply(match meta.route_id {
@@ -156,6 +163,14 @@ pub layer FilmRoom(repo: str, folder: str, gate: server.Gate, memory: std.sync.S
             FILM_SMALL => small_picture(dir, req)
             _ => http.Response.status(404)
         })
+    }
+}
+
+/// `GET /api/speech?id=&part=`: the sound of one part of a recording.
+priv fn sound_answer(desk: speech.Desk, req: http.Request) -> http.Response needs { std.sys.Fs } {
+    match desk.sound(asked(req, "id"), std.num.parse_u64(asked(req, "part")) ?? 0) {
+        .Some(bytes) => fresh(http.Response.bytes(200, bytes).with_content_type("audio/webm"))
+        .None => error_response(404, "there is no such recording")
     }
 }
 

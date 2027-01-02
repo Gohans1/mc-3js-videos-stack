@@ -834,6 +834,11 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
         .Caret { id, before, typed } => if !(typed && r.end_command(id, before.len())) { r.look_for_command(id, before.len()) }
         .Chose { at } => r.take_offer(at)
         .Pressed { id, key } => r.pressed(id, key)
+        .Speaks => {
+            r.pause()
+            if r.clip.playing { r.hold_clip() }
+            return true
+        }
         .BeforeKey { on } => { if r.look is .Options { .. } { r.act(.ShowBefore { on }) }; return true }
         .NotKept { id } => {
             r.post.not_kept(id, mut r.orders)
