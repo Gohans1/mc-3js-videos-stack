@@ -82,6 +82,7 @@ pub struct Take {
 pub struct Shelf {
     /// The newest first, without those that were deleted.
     pub takes: Vec<Take>
+    pub deleted: Vec<str>
     /// The time as Google said it last, or 0.
     pub now: i64
 }

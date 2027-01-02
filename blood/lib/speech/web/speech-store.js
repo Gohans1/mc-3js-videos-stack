@@ -11,6 +11,8 @@ const ROUND_MS = 15_000
 /** By then the computer mostly has the text of a part. */
 const HEARD_AFTER_MS = 4000
 const HELD_ELSEWHERE_MS = 2000
+/** At 32 kbit/s. */
+const BYTES_PER_MS = 4
 const DAY_S = 86_400
 const KEPT_S = 30 * DAY_S
 /** So long after it broke off, a recording may still go on. */
@@ -66,7 +68,7 @@ export function createStore({ fetchSpeech, onChange }) {
   /** The recordings this page looks after, by id. No other page does while it holds their locks. */
   const mine = new Map()
   /** Where the computer's time and its list were last heard. */
-  let shelf = { takes: [], now: 0 }
+  let shelf = { takes: [], deleted: [], now: 0 }
   const sleepers = new Set()
 
   const nap = ms => new Promise(resolve => {
@@ -156,6 +158,16 @@ export function createStore({ fetchSpeech, onChange }) {
 
   /** One step towards the computer having everything. False when there is nothing left to do now. */
   async function step(take) {
+    if (take.isLeft) {
+      const { parts } = await order({ Look: { id: take.id } }).catch(error => {
+        if (error.status === 404) return { parts: 0 }
+        throw error
+      })
+      while (take.parts.length < parts) take.parts.push({ ms: 0, spokenMs: 0, peak: null, isClosed: true, isThere: false })
+      take.isLeft = false
+      await saveRow(take)
+      return true
+    }
     for (let number = 1; number <= take.parts.length; number++) {
       const part = take.parts[number - 1]
       if (part.isThere) continue
@@ -165,6 +177,7 @@ export function createStore({ fetchSpeech, onChange }) {
         const there = await keep(0, new Uint8Array())
         part.hasMoreThere = there > bytes.length
         part.sent = Math.min(there, bytes.length)
+        if (part.hasMoreThere) part.ms = Math.max(part.ms, there / BYTES_PER_MS)
         return true
       }
       if (part.sent < bytes.length) {
@@ -287,7 +300,8 @@ export function createStore({ fetchSpeech, onChange }) {
     })
   }
 
-  const alive = row => Object.assign(row, { unsaved: new Set(), waiters: new Set(), why: 'Nothing', wants: false, isDelivering: false, failingSince: undefined })
+  /** With `isLeft` another page began it, and the computer may have parts that this browser could not keep. */
+  const alive = (row, isLeft = false) => Object.assign(row, { isLeft, unsaved: new Set(), waiters: new Set(), why: 'Nothing', wants: false, isDelivering: false, failingSince: undefined })
 
   /** Takes over what a page left behind when it was closed or killed. */
   async function adopt() {
@@ -298,7 +312,7 @@ export function createStore({ fetchSpeech, onChange }) {
         if (shelf.now && row.done && shelf.now - row.done > KEPT_S) await forget(row.id).catch(() => {})
         continue
       }
-      const take = alive(row)
+      const take = alive(row, !row.isEndTold)
       if (!await lock(take)) continue
       const [now] = (await rows().catch(() => [])).filter(one => one.id === row.id)
       if (!now || mine.has(row.id)) {
@@ -359,7 +373,7 @@ export function createStore({ fetchSpeech, onChange }) {
         await order({ [what]: { id } })
         return refresh()
       }
-      take = alive(row)
+      take = alive(row, !row.isEndTold)
       if (!await lock(take, { signal: AbortSignal.timeout(HELD_ELSEWHERE_MS) })) throw new Error('another page looks after this recording')
       mine.set(id, take)
     }
@@ -372,9 +386,10 @@ export function createStore({ fetchSpeech, onChange }) {
   }
 
   return {
-    /** A new recording for `place`, or the one that broke off there a moment ago. */
+    /** A new recording for `place`, or the one that broke off there a moment ago, once it is known how many parts that has. */
     async begin(place) {
-      const held = [...mine.values()].find(take => take.place === place && take.heldAt && !take.isEnded && !take.isDeleted && Math.abs(Date.now() - take.heldAt) < GOES_ON_WITHIN_MS)
+      const held = [...mine.values()].filter(take => take.place === place && take.heldAt && !take.isLeft && !take.isEnded && !take.isDeleted && Math.abs(Date.now() - take.heldAt) < GOES_ON_WITHIN_MS)
+        .sort((a, b) => b.heldAt - a.heldAt)[0]
       const take = held ?? alive({ id: newId(), place, began: Date.now(), parts: [], owes: [], text: '', isEnded: false, isEndTold: false, isDone: false, isDoubtful: false, done: 0, wasPut: false, isDeleted: false })
       if (!held) {
         await lock(take)
@@ -449,12 +464,15 @@ export function createStore({ fetchSpeech, onChange }) {
       for (const row of await rows().catch(() => [...mine.values()])) {
         const take = mine.get(row.id) ?? row
         const there = known.get(row.id)
-        if (take.isDeleted) { known.delete(row.id); continue }
+        // Another device, or the command, may have done something with it since.
+        const isOut = !mine.has(row.id) && take.isDone && !take.owes.length
+        if (take.isDeleted || (isOut && shelf.deleted.includes(row.id))) { known.delete(row.id); continue }
+        const newer = isOut && there?.isDone ? there : null
         const isUnsent = take.parts.some(part => !part.isThere)
         const ms = take.parts.reduce((sum, part) => sum + part.ms, 0)
         known.set(row.id, {
-          id: row.id, place: row.place, began: row.began, ms, parts: take.parts.length, text: take.text || there?.text || '', why: take.why ?? there?.why ?? 'Nothing',
-          isDone: take.isDone || (there?.isDone ?? false), isDoubtful: take.isDoubtful, wasPut: take.wasPut, isHere: true,
+          id: row.id, place: row.place, began: row.began, ms, parts: take.parts.length, text: newer?.text ?? (take.text || there?.text || ''), why: take.why ?? there?.why ?? 'Nothing',
+          isDone: take.isDone || (there?.isDone ?? false), isDoubtful: (newer ?? take).isDoubtful, wasPut: take.wasPut || !!newer?.wasPut, isHere: true,
           isLive: mine.has(row.id) ? !!take.isLive : !take.isEnded && !!there?.isLive, isUnsent,
           isWhole: take.isDone || (!!there?.isWhole && !isUnsent && there.parts === take.parts.length),
         })

@@ -20,7 +20,8 @@ async function computer(_, { body }) {
     return Response.json({ bytes: (parts.get(key) ?? '').length })
   }
   if (!parts.size) return new Response('', { status: 404 })
-  if (what === 'Close') return Response.json({ bytes: order.bytes })
+  if (what === 'Look' && !orders.includes('End')) return Response.json({ stage: 'Open', text: '', why: 'Nothing', done: 0, parts: parts.size })
+  if (what === 'Close') return Response.json({ bytes: order.sha256 ? order.bytes : parts.get(key).length })
   return Response.json({ stage: 'Ready', text: 'the text', why: 'Nothing', done: 7 })
 }
 
@@ -48,6 +49,21 @@ beforeEach(() => {
 afterEach(() => {
   for (const name in real) real[name] ? Object.defineProperty(globalThis, name, real[name]) : delete globalThis[name]
 })
+
+/** A browser whose disk is full, with `row` from before. */
+function fullBox(row) {
+  const answer = result => {
+    const asked = { result }
+    queueMicrotask(() => asked.onsuccess())
+    return asked
+  }
+  const stores = { takes: { getAll: () => answer([structuredClone(row)]) }, pieces: { getAll: () => answer([]) } }
+  indexedDB.open = () => answer({ transaction(_, mode) {
+    if (mode === 'readwrite') throw new DOMException('full', 'QuotaExceededError')
+    return { objectStore: name => stores[name] }
+  } })
+  globalThis.IDBKeyRange ??= { bound() {} }
+}
 
 async function until(is) {
   for (let i = 0; i < 300 && !is(); i++) await Bun.sleep(10)
@@ -94,4 +110,22 @@ test('the end is told only after every part is there', async () => {
   isAway = false
   await until(() => take.isDone)
   expect(orders.filter(what => what === 'Close' || what === 'End')).toEqual(['Close', 'Close', 'End'])
+})
+
+test('a recording that goes on after the page was lost writes over nothing the browser had missed', async () => {
+  const id = 'a'.repeat(32)
+  parts.set(`${id}/1`, 'one').set(`${id}/2`, 'only the computer has this')
+  fullBox({
+    id, place: 'note', began: 1, heldAt: Date.now(), owes: [], text: '', isEnded: false, isEndTold: false, isDone: false, done: 0,
+    parts: [{ ms: 1000, spokenMs: 900, peak: 0.5, isClosed: true, isThere: true }],
+  })
+  store = createStore({ fetchSpeech: computer, onChange() {} })
+  await until(() => orders.filter(what => what === 'Close').length === 1)
+  const take = await store.begin('note')
+  expect(take.id).toBe(id)
+  store.keep(take, take.parts.length + 1, bytes('three'), heard)
+  store.close(take, take.parts.length, heard)
+  store.end(take)
+  await until(() => take.isDone)
+  expect([1, 2, 3].map(part => parts.get(`${id}/${part}`))).toEqual(['one', 'only the computer has this', 'three'])
 })

@@ -94,7 +94,7 @@ priv fn Desk.carry_out(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, o
         .Look { id } => reply(d.look(notes, id)?)
         .List => {
             let now = std.sync.Shared.with_mutex(notes, { mut n => n.now })
-            reply(Shelf { takes: [d.now(notes, take) for take in p.takes()], now })
+            reply(Shelf { takes: [d.now(notes, take) for take in p.takes()], deleted: [id.clone() for id in p.ids() if p.is_deleted(id)], now })
         }
         .Again { id } => {
             let _ = p.take(id)?

@@ -207,6 +207,7 @@ test "only what is done or deleted goes after thirty days, on both disks" {
         assert d.place.ids().len() == 1
         let _ = send<Take>(d, notes, .Delete { id: ID })?
         assert send<Shelf>(d, notes, .List)?.takes.is_empty()
+        assert send<Shelf>(d, notes, .List)?.deleted.len() == 1
         let _ = send<Take>(d, notes, .Restore { id: ID })?
         assert send<Shelf>(d, notes, .List)?.takes.len() == 1
         d.place.clear(now + 31 * DAY)

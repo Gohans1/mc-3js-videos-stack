@@ -56,7 +56,7 @@ fn words_of(body: str, at: i64) -> Words fails { Silent } {
     Words { text: text.trim().clone(), is_cut: answer.status != "completed", at }
 }
 
-/// Why a status is no answer. 400 is here too: that is what Google says to a key it does not know.
+/// Why a status is no answer.
 /// Google answers 400 to a key it does not know, and to sound it cannot read.
 fn refusal(status: u64, body: str) -> Silent {
     match status {
