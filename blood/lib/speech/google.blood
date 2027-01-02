@@ -5,6 +5,7 @@ priv const ADDRESS: str = "https://generativelanguage.googleapis.com/v1beta/inte
 priv const TRIES: u64 = 3
 /// Google took 4.5 s for three minutes of sound and 26 s for thirty.
 priv const WITHIN_S: u64 = 20
+priv const LOOKS_A_SECOND: u64 = 5
 
 @derive(Eq)
 struct Words {
@@ -80,27 +81,39 @@ fn seconds_of(date: str) -> i64 {
     0
 }
 
-priv fn ask(question_at: str, key: std.Redacted<str>, within_s: u64) -> Words needs { std.sys.Process } fails { Silent } {
+/// What `child` writes until it ends. Nobody waits for Google once `stopping` is set: the sound is on the disk.
+priv fn all_of(mut child: std.sys.IoChild, within_s: u64, stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> str fails { std.sys.IoError, std.Malformed } {
+    let out = std.bytes.Bytes.new()
+    for _ in 0..within_s * LOOKS_A_SECOND {
+        if stopped(stopping) { break }
+        let count = child.read_stdout_within(mut out, 1_000_000_000 / LOOKS_A_SECOND) catch {
+            std.sys.IoError { kind: .TimedOut, .. } => continue
+            e => fail e
+        }
+        if count == 0 { return out.to_str()? }
+    }
+    fail std.sys.IoError { kind: .TimedOut, path: "" }
+}
+
+priv fn ask(question_at: str, key: std.Redacted<str>, within_s: u64, stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> Words needs { std.sys.Process } fails { Silent } {
     let command = std.sys.command("curl.exe")
     command.args = ["--silent", "--proto", "=https", "--max-time", "$within_s", "--config", "-", "--header", "content-type: application/json", "--data-binary", "@$question_at", "--write-out", "\n%{http_code}|%header{date}", ADDRESS]
-    command.timeout_ns = (within_s + 3) * 1_000_000_000
     let out = try {
         let child = std.sys.spawn_io(command, std.sys.SpawnOptions.piped())?
-        if (try child.write_all("header = ${std.json.encode("x-goog-api-key: ${key.expose()}")}\n")) is .Err(e) {
-            child.abort()
-            fail e
-        }
-        child.close()?
-    } catch { std.sys.IoError { .. } => fail refusal(0) }
-    let cut = out.stdout.rfind("\n") ?? fail refusal(0)
-    let tail = out.stdout[cut + 1..].clone().split("|")
+        defer child.abort()
+        child.write_all("header = ${std.json.encode("x-goog-api-key: ${key.expose()}")}\n")?
+        child.close_stdin()
+        all_of(mut child, within_s + 3, stopping)?
+    } catch { _ => fail refusal(0) }
+    let cut = out.rfind("\n") ?? fail refusal(0)
+    let tail = out[cut + 1..].clone().split("|")
     let status = std.num.parse_u64(tail[0]) ?? 0
     if status != 200 { fail refusal(status) }
-    words_of(out.stdout[..cut], if tail.len() > 1 { seconds_of(tail[1]) } else { 0 })?
+    words_of(out[..cut], if tail.len() > 1 { seconds_of(tail[1]) } else { 0 })?
 }
 
 /// Asks with at most three keys, beginning with `next`, which moves on from a key that failed.
-fn transcribe(sound: [u8], scratch: str, config: str, next: std.sync.Shared<std.sync.Atomic<u64>>) -> Words
+fn transcribe(sound: [u8], scratch: str, config: str, next: std.sync.Shared<std.sync.Atomic<u64>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> Words
     needs { std.sys.Fs, std.sys.Process } fails { Silent }
 {
     let keys = keys_in(std.sys.Fs.read_text(config) ?? "")
@@ -109,9 +122,10 @@ fn transcribe(sound: [u8], scratch: str, config: str, next: std.sync.Shared<std.
     defer std.sys.Fs.remove(scratch) ?? ()
     let last = refusal(0)
     for _ in 0..TRIES {
+        if stopped(stopping) { break }
         let at = std.sync.Shared.with(next, { n => n.load(.Relaxed) })
         // 4 kB are a second: a part is seldom longer than three minutes.
-        match try ask(scratch, keys[at % keys.len()], WITHIN_S + sound.len() / 40_000) {
+        match try ask(scratch, keys[at % keys.len()], WITHIN_S + sound.len() / 40_000, stopping) {
             .Ok(words) => return words.clone()
             .Err(silent) => {
                 last = silent

@@ -155,7 +155,7 @@ priv fn is_far_too_short(text: str, spoken_ms: u64) -> bool {
 }
 
 /// Has Google write down the parts of `id` it has not heard yet. Answers why that did not work.
-pub fn Desk.write_down(d: Desk, id: str, key: std.sync.Shared<std.sync.Atomic<u64>>, mut now: i64) -> Why needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+pub fn Desk.write_down(d: Desk, id: str, key: std.sync.Shared<std.sync.Atomic<u64>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>, mut now: i64) -> Why needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let folder = "${d.place.folder}/$id"
     for (part, bytes) in d.place.unheard(id) {
         let closed = read_json<Closed>("$folder/$part.closed.json")
@@ -164,10 +164,10 @@ pub fn Desk.write_down(d: Desk, id: str, key: std.sync.Shared<std.sync.Atomic<u6
         if sound.len() != bytes { continue }
         let heard = if closed is .Some(c) && c.silent { Heard { bytes, text: "", doubtful: false, at: std.sys.Clock.wall().ns / 1_000_000_000 } } else {
             let spoken_ms = if closed is .Some(c) { c.spoken_ms } else { 0 }
-            let words = transcribe(sound, "$folder/$part.tmp", d.config, key) catch { Silent { why, .. } => return why }
+            let words = transcribe(sound, "$folder/$part.tmp", d.config, key, stopping) catch { Silent { why, .. } => return why }
             let is_poor = words.is_cut || is_far_too_short(words.text, spoken_ms)
             if is_poor {
-                if (try transcribe(sound, "$folder/$part.tmp", d.config, key)) is .Ok(other) {
+                if (try transcribe(sound, "$folder/$part.tmp", d.config, key, stopping)) is .Ok(other) {
                     if other.text.len() > words.text.len() || words.is_cut && !other.is_cut { words = other.clone() }
                 }
                 is_poor = words.is_cut || is_far_too_short(words.text, spoken_ms)
@@ -180,10 +180,10 @@ pub fn Desk.write_down(d: Desk, id: str, key: std.sync.Shared<std.sync.Atomic<u6
     .Nothing
 }
 
-priv fn stopped(stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> bool { std.sync.Shared.with(stopping, { flag => flag.load(.Relaxed) }) != 0 }
+fn stopped(stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> bool { std.sync.Shared.with(stopping, { flag => flag.load(.Relaxed) }) != 0 }
 
 /// One recording, with what becomes known of it. False when the other task has it.
-priv fn Desk.try_one(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, id: str, key: std.sync.Shared<std.sync.Atomic<u64>>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+priv fn Desk.try_one(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, id: str, key: std.sync.Shared<std.sync.Atomic<u64>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     let is_mine = std.sync.Shared.with_mutex(notes, { mut n =>
         let is_free = !n.busy.contains(id)
         if is_free { n.busy.push(id.clone()) }
@@ -191,7 +191,7 @@ priv fn Desk.try_one(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, id:
     })
     if !is_mine { return false }
     let now: i64 = 0
-    let why = d.write_down(id, key, mut now)
+    let why = d.write_down(id, key, stopping, mut now)
     let clock = (std.sys.Clock.now() / 1_000_000).to_i64()
     std.sync.Shared.with_mutex(notes, { mut n =>
         n.now = std.num.max(n.now, now)
@@ -212,7 +212,7 @@ priv fn Desk.try_one(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, id:
 priv fn Desk.write_fresh(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, key: std.sync.Shared<std.sync.Atomic<u64>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>) needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
     while !stopped(stopping) {
         for id in std.sync.Shared.with_mutex(notes, { mut n => std.mem.take(mut n.fresh) }) {
-            if !d.try_one(notes, id, key) { ring(notes, id) }
+            if !d.try_one(notes, id, key, stopping) { ring(notes, id) }
         }
         std.sys.Clock.sleep(std.time.millis(STEP_MS))
     }
@@ -245,7 +245,7 @@ priv fn Desk.go_round(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, ke
             if is_over || !d.rests(id) { continue }
             let clock = (std.sys.Clock.now() / 1_000_000).to_i64()
             let is_due = std.sync.Shared.with_mutex(notes, { mut n => !n.fresh.contains(id) && if n.owed.lookup(id) is .Some(owed) { owed.next_ms <= clock } else { true } })
-            if is_due { let _ = d.try_one(notes, id, key) }
+            if is_due { let _ = d.try_one(notes, id, key, stopping) }
         }
         let now = std.sync.Shared.with_mutex(notes, { mut n => n.now })
         if now > 0 && rounds % ROUNDS_TO_CLEAR == 0 { d.place.clear(now) }

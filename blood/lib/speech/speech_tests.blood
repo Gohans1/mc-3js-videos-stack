@@ -105,9 +105,11 @@ test "silence gets no text, and Google is not asked" {
         let _ = send<Take>(d, notes, .End { id: ID, parts: 1 })?
         let key = std.sync.Shared.new_atomic<u64>(0)
         defer std.sync.Shared.release_atomic(move key)
+        let stopping = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move stopping)
         let now: i64 = 0
         // There is no file with keys here, so asking would answer why not.
-        assert d.write_down(ID, key, mut now) == .Nothing
+        assert d.write_down(ID, key, stopping, mut now) == .Nothing
         let take = send<Take>(d, notes, .Look { id: ID })?
         assert take.stage == .Ready && take.text.is_empty()
     }
