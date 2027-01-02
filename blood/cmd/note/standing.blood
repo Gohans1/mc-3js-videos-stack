@@ -63,11 +63,21 @@ priv fn reword(dir: str, asked: Asked, one: films.Called, row: std.json.Value) n
     std.sys.Stdio.write_out("${label(one, row_of(dir, one.id) catch { Refused { why } => fail wrong(why) })}: new words ($HOW; the old ones stay in its history)\n")?
 }
 
-priv fn delete(dir: str, asked: Asked) needs { Work } fails { args.Halt, std.sys.IoError } {
-    if asked.words.len() != 2 || has_options(asked) { fail wrong("which one? bun run note delete ID (an always, a rule, or a note that waits for the creator)") }
-    let (one, row) = find(dir, asked.words[1]) catch { Refused { why } => fail wrong(why) }
-    if !notes.kind_of(row).stands() && notes.state_of(row) != .Waiting { fail wrong("only an always, a rule, or a note that waits for the creator (bun run notes --state check) can be deleted here: this one holds what the creator wants, or the proof of a fix") }
-    change(dir, one.id, member("remove", .Bool(true))) catch { Refused { why } => fail wrong(why) }
-    std.sys.Stdio.write_out("${label(one, row)}: deleted (bring it back: bun run note restore ${one.id})\n")?
+priv fn delete_one(dir: str, key: str) -> str needs { Work } fails { Refused } {
+    let (one, row) = find(dir, key)?
+    if !notes.kind_of(row).stands() && notes.state_of(row) != .Waiting { fail Refused { why: "only an always, a rule, or a note that waits for the creator (bun run notes --state check) can be deleted here: this one holds what the creator wants, or the proof of a fix" } }
+    change(dir, one.id, member("remove", .Bool(true)))?
     let _ = studio.tell(dir, "Deleted note #${one.n}: ${js.json.text(row, "text")}", studio.About { notes: [one.id.clone()] })
+    "${label(one, row)}: deleted (bring it back: bun run note restore ${one.id})\n"
+}
+
+priv fn delete(dir: str, asked: Asked) -> u8 needs { Work } fails { args.Halt, std.sys.IoError } {
+    let keys = keys_in(asked.words.slice(1, asked.words.len()))
+    if keys.is_empty() || has_options(asked) { fail wrong("which one? bun run note delete ID [ID ...] (an always, a rule, or a note that waits for the creator)") }
+    let code: u8 = 0
+    for key in keys {
+        let said = try { delete_one(dir, key)? } catch { Refused { why } => { complain(key, keys.len() > 1, why); code = 2; continue } }
+        std.sys.Stdio.write_out(said)?
+    }
+    code
 }

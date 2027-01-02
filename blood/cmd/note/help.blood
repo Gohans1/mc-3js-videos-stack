@@ -34,10 +34,10 @@ const HELP: str = """
       bun run note learned ID "the rule, where" for a note they asked you to remember (bun run notes lists those): the
                                                 lasting rule you drew and where you kept it (this film: src or lessons/,
                                                 every film: ../../lessons/, nested .md ok), shown on their note
-      bun run note restore NOTE_ID              recover a deleted note using its stable ID from bun run notes --deleted
+      bun run note restore ID [ID ...]          recover deleted notes using their stable IDs from bun run notes --deleted
     What waits for the creator (bun run notes --state check), whether they or you wrote it, is yours to keep right:
       bun run note edit ID "new words"          other words for the note itself (the old ones stay in its history); it goes on waiting
-      bun run note delete ID                    when nobody has to answer it any more: the shot is gone, or another note settled
+      bun run note delete ID [ID ...]           when nobody has to answer it any more: the shot is gone, or another note settled
                                                 it. Never to get rid of work. Tell the creator when the note was theirs
     What must always be so at a moment (always) and in the whole film (rule) is the creator's. Change it only when they ask you to:
       bun run note always ID ["what must stay"] what a done note became stays so: a note of its own, with the After picture.
@@ -47,7 +47,7 @@ const HELP: str = """
                                                 the same for a moment that has no note (without a picture)
       bun run note rule "what must hold"        a rule for the whole film
       bun run note edit ID "new words"          other words for either of the two (the old ones stay in its history)
-      bun run note delete ID                    delete either of the two (bun run note restore ID brings any deleted note back)
+      bun run note delete ID [ID ...]           delete either of the two (bun run note restore ID [ID ...] brings any deleted note back)
     Options for done / edit (ask also accepts --after, --cam, --t):
       --after <path>                            After proof picture copied into notes/img/ alongside the note's Before shot
                                                 (done without it takes the draft's or a span's frame)
@@ -96,7 +96,7 @@ const LIST_HELP: str = """
       --wait MINUTES                block until the creator writes a note or gives one back (reopened, answered, or
                                     options picked), then name them; gives up after MINUTES (at most 60). Run it in the background after handing over a
                                     draft, so new notes reach you without the creator typing "note"
-      --deleted                     list recoverable deleted notes (restore with bun run note restore ID)
+      --deleted                     list recoverable deleted notes (restore with bun run note restore ID [ID ...])
       --json                        return notes, total and page metadata without lesson lookup
       --no-lessons                  skip Jev lesson lookups when reading note details in text mode
       --done                        same as --state all

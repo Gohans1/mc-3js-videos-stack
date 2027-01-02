@@ -55,14 +55,23 @@ priv fn complain(key: str, many: bool, why: str) needs { std.sys.Stdio } { std.s
 
 priv fn with_way_on(why: str) -> str { if why.starts_with("this note is done") || why.starts_with("no such note") || why.starts_with("note #") { "$why$YOURS" } else { why.clone() } }
 
-priv fn restore(dir: str, asked: Asked) needs { Work } fails { args.Halt, std.sys.IoError } {
-    let id = if asked.words.len() == 2 { asked.words[1].clone() } else { "" }
-    if has_options(asked) || !notes.is_id(id) { fail wrong("Use the note ID shown by bun run notes --deleted (restore takes no --after/--cam options)") }
-    let is_deleted = films.deleted(dir)?.any({ row => js.json.text(row, "id") == id })
-    try {
-        if is_deleted { change(dir, id, member("restore", .Bool(true)))? } else if row_of(dir, id)? is .Null { fail Refused { why: "Use the note ID shown by bun run notes --deleted" } }
-    } catch { Refused { why } => fail wrong(why) }
-    std.sys.Stdio.write_out("$id: ${if is_deleted { "restored ($HOW)" } else { "already in Notes" }}\n")?
+priv fn restore_one(dir: str, id: str) -> str needs { Work } fails { Refused } {
+    let gone = films.deleted(dir) catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    let is_deleted = gone.any({ row => js.json.text(row, "id") == id })
+    if !is_deleted && (!notes.is_id(id) || row_of(dir, id)? is .Null) { fail Refused { why: "Use the note ID shown by bun run notes --deleted" } }
+    if is_deleted { change(dir, id, member("restore", .Bool(true)))? }
+    "$id: ${if is_deleted { "restored ($HOW)" } else { "already in Notes" }}\n"
+}
+
+priv fn restore(dir: str, asked: Asked) -> u8 needs { Work } fails { args.Halt, std.sys.IoError } {
+    let ids = keys_in(asked.words.slice(1, asked.words.len()))
+    if ids.is_empty() || has_options(asked) { fail wrong("Usage: bun run note restore ID [ID ...] (the note IDs shown by bun run notes --deleted; restore takes no --after/--cam options)") }
+    let code: u8 = 0
+    for id in ids {
+        let said = try { restore_one(dir, id)? } catch { Refused { why } => { complain(id, ids.len() > 1, why); code = 2; continue } }
+        std.sys.Stdio.write_out(said)?
+    }
+    code
 }
 
 priv fn claim_or_release(dir: str, asked: Asked) -> u8 needs { Work } fails { args.Halt, std.sys.IoError } {
@@ -206,11 +215,11 @@ priv fn run(argv: Vec<str>) -> u8 needs { Work, std.tasks.Tasks, web.Net } fails
         if hit is .Some(pair) && (notes.kind_of(pair.1).stands() || notes.state_of(pair.1) == .Waiting) { reword(dir, asked, pair.0, pair.1)?; return 0 }
     }
     match asked.words.get_cloned(0) ?? "" {
-        "restore" => { restore(dir, asked)?; 0 }
+        "restore" => restore(dir, asked)?
         "claim" | "release" => claim_or_release(dir, asked)?
         "done" | "edit" => done(dir, asked)?
         "always" | "rule" => { write_standing(dir, asked)?; 0 }
-        "delete" => { delete(dir, asked)?; 0 }
+        "delete" => delete(dir, asked)?
         "ask" | "learned" => { say_on(dir, asked)?; 0 }
         "" => fail wrong("say list, claim, release, done, edit, ask or learned: bun run note done ID [--after <image> | --no-after \"<reason>\"] (ID as bun run notes lists it: mw6hr1fm, or 3; --help for all)")
         other => fail wrong("\"$other\" is no command here: list, claim, release, done, edit, ask, learned, always, rule, delete or restore (--help for all)")

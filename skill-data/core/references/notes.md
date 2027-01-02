@@ -22,7 +22,7 @@ bun run notes 3                              # one in full: where they tapped, t
 bun run notes --shot 3                       # detailed view for one shot, still paginated
 bun run notes --shot 3 --json                # selected notes, total and page metadata, without Jev
 bun run notes --deleted                     # recoverable deleted notes; --json works here too
-bun run note restore mw6hr1fm                # restore by the stable ID from the deleted list
+bun run note restore mw6hr1fm                # restore by the stable ID from the deleted list; takes several IDs
 bun run note claim 3                          # claim before editing and start the timer
 bun run at '#3'                              # where note 3 is heard now, and every row there
                                              # fix it, then look at the new frames (references/review.md)
@@ -70,7 +70,7 @@ A doubt needs your best guess, not only a question: build it, then send it with 
 
 A collision is a note and something that must always be so that no fix can meet together; when one can, do that and hand it in. Else, on the very note you are fixing: build the way you would take, make the others worth seeing, then `bun run options ID <list.json> --against 31` (numbers or ids, several with commas). Mark every option that gives the Always or rule up with `"breaks": true`. One option is enough when there is only one good way. If they choose a breaking one, Studio offers them to edit or delete the Always; it is theirs, so leave it alone.
 
-What waits is yours to keep right, whether the creator or you wrote the note: `bun run notes --state check` lists it, `bun run options ID` sends again in place of what they see (`bun run note ask ID` only in place of an earlier question), `bun run note edit ID "new words"` rewords the note, and `bun run note delete ID` takes it away when nobody has to answer it any more (`bun run note restore ID` brings it back). Say so when you deleted a note of theirs. Open and done notes of theirs stay theirs.
+What waits is yours to keep right, whether the creator or you wrote the note: `bun run notes --state check` lists it, `bun run options ID` sends again in place of what they see (`bun run note ask ID` only in place of an earlier question), `bun run note edit ID "new words"` rewords the note, and `bun run note delete ID [ID ...]` takes it away when nobody has to answer it any more (`bun run note restore ID [ID ...]` brings it back). Say so when you deleted a note of theirs. Open and done notes of theirs stay theirs.
 
 ## What must always be so
 

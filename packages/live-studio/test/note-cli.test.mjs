@@ -87,6 +87,28 @@ test("the AI rewords and deletes what waits for the creator, whoever wrote it, a
   assert.equal(readNotes(dir).at(-1).state, "check");
 });
 
+test("delete and restore take several notes, and one that is refused does not hold up the rest", () => {
+  const waiting = { rounds: [{ at: "2026-11-05", options: [{ name: "Dusk", picture: "p" }] }], state: "check" };
+  const dir = film([
+    note("a", "x", { at: "2026-11-01", ...waiting }),
+    note("open", "slower", { at: "2026-11-02" }),
+    note("c", "z", { at: "2026-11-03", purpose: "rule" }),
+    note("d", "w", { at: "2026-11-04", ...waiting }),
+  ]);
+  const deleted = answer(dir, "delete", "1", "2", "3,d");
+  assert.equal(deleted.status, 2);
+  assert.match(deleted.stdout, /^#1 a .*deleted.*\n#3 c .*deleted.*\n#4 d .*deleted.*\n$/);
+  assert.match(deleted.stderr, /^2: only an always, a rule, or a note that waits.*\n$/);
+  assert.deepEqual(readNotes(dir).map((n) => n.id), ["open"]);
+
+  const some = answer(dir, "restore", "a", "missing", "c");
+  assert.equal(some.status, 2);
+  assert.match(some.stdout, /^a: restored .*\nc: restored .*\n$/);
+  assert.match(some.stderr, /^missing: Use the note ID shown by bun run notes --deleted\n$/);
+  assert.equal(answer(dir, "restore", "a,d").status, 0);
+  assert.deepEqual(readNotes(dir).map((n) => n.id).sort(), ["a", "c", "d", "open"]);
+});
+
 test("a note named by the number bun run notes shows is the one written that many-th, done ones counted", () => {
   const dir = film([
     note("late", "x", { at: "2026-11-02" }),

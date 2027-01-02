@@ -275,7 +275,7 @@ priv fn list(argv: Vec<str>, before: Option<str>) needs { Work, std.tasks.Tasks,
     let p = Page { shown, total, page: w.page, pages }
     if w.given.has("--json") { std.sys.Stdio.write_out(as_json(p, left_out, is_paged, w.limit, w.given.has("--cam"), now))?; return }
     if is_deleted {
-        std.sys.Stdio.write_out("$total deleted notes. Restore one: bun run note restore ID\n${if is_paged { "${p.info()}\n" } else { "" }}")?
+        std.sys.Stdio.write_out("$total deleted notes. Restore them: bun run note restore ID [ID ...]\n${if is_paged { "${p.info()}\n" } else { "" }}")?
         for one in p.shown { std.sys.Stdio.write_out(entry(one, now))? }
         if is_paged { std.sys.Stdio.write_out(turns_of(p, argv))? }
         return

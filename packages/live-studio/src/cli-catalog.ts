@@ -2621,7 +2621,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "delete",
         label: "delete",
-        summary: "Delete a note that waits for the creator, or an always or a rule (those only when the creator asks).",
+        summary: "Delete notes that wait for the creator, or an always or a rule (those only when the creator asks); takes several IDs.",
         args: [
           {
             key: "id",
@@ -2636,7 +2636,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "restore",
         label: "restore",
         summary:
-          "Restore a deleted note using its stable ID from notes --deleted.",
+          "Restore deleted notes using their stable IDs from notes --deleted; takes several IDs.",
         args: [
           {
             key: "id",
