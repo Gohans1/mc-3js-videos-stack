@@ -106,21 +106,27 @@ priv fn option_lines(dir: str, row: std.json.Value) -> Vec<str> {
     let raw = rounds[rounds.len() - 1].clone()
     let round = notes.Round.read(raw)
     let is_answered = js.json.has(raw, "picked")
+    for n in 0..rounds.len() - 1 {
+        let earlier = notes.Round.read(rounds[n].clone())
+        for i in 0..earlier.options.len() { if earlier.picked.contains(i + 1) { out.push("round ${n + 1}: ${option_line(dir, rounds[n].clone(), earlier, i)}") } }
+    }
     out.push("options you sent${if rounds.len() > 1 { ", round ${rounds.len()}" } else { "" }}${if is_answered && round.picked.is_empty() { " (none picked)" } else { "" }}:")
     if !round.text.is_empty() { out.push("  you said: ${round.text}") }
     if !round.heavy.is_empty() { out.push("  hard to undo, you said: ${round.heavy}") }
     if !round.against.is_empty() { out.push("  it cannot hold together with: ${std.text.join(round.against, ", ")}") }
-    let made = js.json.list(js.json.get(raw, "options"))
-    for i in 0..round.options.len() {
-        let option: view notes.Choice = round.options[i]
-        let make = js.json.text(made[i], "make")
-        out.push("  ${if round.picked.contains(i + 1) { "PICKED " } else { "" }}${i + 1} ${option.name}${shown_as(dir, option)}${if option.breaks { " · breaks what must always be so" } else { "" }}${if make.is_empty() { "" } else { " · made with: $make" }}${if option.did.is_empty() { "" } else { " · you built it into the film: ${option.did}" }}")
-    }
+    for i in 0..round.options.len() { out.push("  ${option_line(dir, raw, round, i)}") }
     let state = notes.state_of(row)
     if (state == .Open || state == .Fixing) && is_answered && !round.picked.contains(1) && !round.options.is_empty() && !round.options[0].did.is_empty() {
         out.push("  the film may still hold option 1, which they did not take: replace it")
     }
     out
+}
+
+/// The option at `i` of a round, `raw` as it is stored.
+priv fn option_line(dir: str, raw: std.json.Value, round: view notes.Round, i: u64) -> str {
+    let option: view notes.Choice = round.options[i]
+    let make = js.json.text(js.json.list(js.json.get(raw, "options"))[i], "make")
+    "${if round.picked.contains(i + 1) { "PICKED " } else { "" }}${i + 1} ${option.name}${shown_as(dir, option)}${if option.breaks { " · breaks what must always be so" } else { "" }}${if make.is_empty() { "" } else { " · made with: $make" }}${if option.did.is_empty() { "" } else { " · you built it into the film: ${option.did}" }}"
 }
 
 priv fn shown_as(dir: str, option: notes.Choice) -> str {

@@ -30,7 +30,9 @@ priv fn wish(row: std.json.Value) -> str {
     let subject = if is_wordless { " The note has no words: take the subject from its moment, frame and drawing." } else { "" }
     let chosen = [" Use ${one.0.name} ${one.1.name} (${one.1.what}): ${one.1.how}." for one in notes.choices_of(row)]
     let how = if chosen.is_empty() { " Drafts are enough." } else { std.text.join(chosen, "") }
-    "WANTS OPTIONS: $things.$subject Each a different answer, none to fill up.$how Rank best first, build #1 into the film, then: bun run options ${js.json.text(row, "id")} <list.json> (--help shows the list)"
+    let rounds = js.json.list(js.json.get(row, "rounds"))
+    let start = if rounds.is_empty() || js.json.list(js.json.get(rounds[rounds.len() - 1], "picked")).is_empty() { "" } else { " Make them from what the creator PICKED last, changing only what their last answer asks." }
+    "WANTS OPTIONS: $things.$subject Each a different answer, none to fill up.$how$start Rank best first, then: bun run options ${js.json.text(row, "id")} <list.json> (--help shows the list)"
 }
 
 priv fn scope_name(scope: str) -> str { if scope == "film" { "this film" } else { "every film" } }

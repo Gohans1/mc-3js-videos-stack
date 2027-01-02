@@ -45,3 +45,21 @@ test("a note that wants options says so wherever the AI reads it, and gives the 
   assert.match(detail, /creator answered at \S+: Picked 2 \(Dusk\)/);
   assert.match(detail, /may still hold option 1/);
 });
+
+test("a pick that asks for more of itself stays in sight of the AI through the rounds that follow", () => {
+  const dir = film({ id: "a", t: 10, time: "0:10.000", shot: 2, text: "where is he", wantsOptions: 2, at: "2026-11-01" });
+  const data = `data:image/png;base64,${PNG_1X1.toString("base64")}`;
+  const notes = createNotes(dir);
+  const send = (...names) => notes.change("a", { options: { options: names.map((name) => ({ name, data, make: `make ${name}` })) } });
+  const newest = () => JSON.parse(readFileSync(join(dir, "notes/notes.jsonl"), "utf8")).rounds.at(-1).at;
+
+  assert.equal(send("Forest", "Road").ok, true);
+  assert.equal(notes.change("a", { pick: { round: newest(), picked: [2], text: "10 camera angles of it", wantsOptions: 10 } }).ok, true);
+  assert.match(list(dir, "a", "--no-lessons").stdout, /WANTS OPTIONS: exactly 10 pictures.*from what the creator PICKED last/);
+
+  assert.equal(send("Low", "High").ok, true);
+  const detail = list(dir, "a", "--no-lessons").stdout;
+  assert.match(detail, /round 1: PICKED 2 Road: .*a_o0_2\.png · made with: make Road/);
+  assert.doesNotMatch(detail, /Forest/);
+  assert.match(detail, /options you sent, round 2:\s+1 Low/);
+});
