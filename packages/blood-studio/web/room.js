@@ -43,7 +43,10 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   let decided = []
   let shown = { surfaces: [], controls: [] }
   const words = createWords({ over, tell })
-  const mic = createMic({ onStart: () => tell('Speaks') })
+  const mic = createMic({
+    onStart: () => tell('Speaks'),
+    onBusy: isSpeaking => { if (parent !== window) parent.postMessage({ isSpeaking }, '*') },
+  })
   mic.element.style.display = 'none'
   over.append(mic.element)
   under.append(stage.element, clip.element)

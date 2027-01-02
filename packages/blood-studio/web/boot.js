@@ -187,22 +187,30 @@ function inRoom(order) {
     return
   }
   if (room) return room.perform(order)
-  opened ??= import('./room.js').then(({ createRoom }) => createRoom({
-    under: document.getElementById('portals'),
-    over: document.getElementById('portals-over'),
-    place, tell: tellRoom, wake: () => server.wake(), reasonIn,
-  }))
-  opened.then(made => {
-    room = made
+  openRoom().then(() => {
     room.perform(order)
     app.send()
   }).catch(error => {
-    opened = null
     if (order.Send) tellRoom({ Unsent: { id: order.Send.id } })
     if (order.Read) tellRoom({ Missing: { film: order.Read.film, why: 'The studio does not answer.' } })
     report(error)
   })
 }
+
+function openRoom() {
+  opened ??= import('./room.js').then(({ createRoom }) => createRoom({
+    under: document.getElementById('portals'),
+    over: document.getElementById('portals-over'),
+    place, tell: tellRoom, wake: () => server.wake(), reasonIn,
+  })).then(made => { room = made }).catch(error => {
+    opened = null
+    throw error
+  })
+  return opened
+}
+
+const hasSpoken = async () => (await indexedDB.databases?.().catch(() => []) ?? []).some(({ name }) => name === 'speech')
+setTimeout(async () => { if (await hasSpoken()) openRoom().catch(report) }, 2000)
 
 async function loadLinks() {
   try { push({ Links: { links: await (await fetch('api/links')).json() } }) } catch {}
