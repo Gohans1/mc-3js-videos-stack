@@ -24,7 +24,7 @@ export function createWords({ over, tell }) {
   }
 
   function keyOfThisOpening({ isNew }) {
-    const key = (!isNew && sessionStorage.getItem(KEPT_OVER_RELOAD)) || crypto.randomUUID()
+    const key = (!isNew && sessionStorage.getItem(KEPT_OVER_RELOAD)) || crypto.getRandomValues(new Uint32Array(4)).join('-')
     sessionStorage.setItem(KEPT_OVER_RELOAD, key)
     return key
   }
