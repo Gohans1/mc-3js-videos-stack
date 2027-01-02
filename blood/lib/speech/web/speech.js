@@ -3,6 +3,7 @@
 //   const mic = createMic({ language, onStart, fetchSpeech })
 //   place.append(mic.element)
 //   mic.follow(fieldTarget('the name of this note', textarea))   // null when no field is open
+//   mic.speaks('vi')                                             // when the page changes its language
 //
 // Moving on to another place ends the recording. Its text then waits in the list instead of going into another field.
 
@@ -55,7 +56,7 @@ const make = (tag, className, props) => Object.assign(document.createElement(tag
 const buzz = () => navigator.vibrate?.([80, 60, 80])
 
 /** With a space where the words around it need one. */
-function spaced(text, before, after) {
+export function spaced(text, before, after) {
   const start = before && !/[\s([{“‘"'/]$/u.test(before) ? ' ' : ''
   const end = after && !/^[\s.,;:!?)\]}”’"']/u.test(after) ? ' ' : ''
   return start + text + end
@@ -89,7 +90,7 @@ export const fieldTarget = (name, field) => ({
 })
 
 export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (query, init) => fetch(`api/speech${query}`, init) } = {}) {
-  const says = SAYS[language]
+  let says = SAYS[language]
   const store = createStore({ fetchSpeech, onChange: countSoon })
 
   const element = make('div', 'mic')
@@ -98,7 +99,7 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
   const badge = make('button', 'mic-waits', { type: 'button', hidden: true })
   const count = make('span', '')
   const bubble = make('div', 'mic-says', { popover: 'manual', role: 'status' })
-  const sheet = make('div', 'mic-list', { popover: 'auto', role: 'dialog', ariaLabel: says.kept })
+  const sheet = make('div', 'mic-list', { popover: 'auto', role: 'dialog' })
   button.innerHTML = ICON
   button.append(bars)
   bars.append(...Array.from({ length: BARS }, () => make('i', '')))
@@ -346,10 +347,12 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
       return press
     }
     if (removed.has(one.id)) {
-      row.append(make('p', 'mic-words', { textContent: says.removed }), act(says.undo, () => {
+      const acts = make('div', 'mic-acts')
+      acts.append(act(says.undo, () => {
         removed.delete(one.id)
         attempt(() => store.restore(one.id))
       }))
+      row.append(make('p', 'mic-words', { textContent: says.removed }), acts)
       return row
     }
     const began = new Date(one.began)
@@ -422,9 +425,18 @@ export function createMic({ language = 'en', onStart = () => {}, fetchSpeech = (
   })
   addEventListener('resize', hush)
 
-  turn('idle')
+  function speaks(next) {
+    language = next
+    says = SAYS[next]
+    sheet.ariaLabel = says.kept
+    turn(state)
+  }
+
+  speaks(language)
   return {
     element,
+    /** `en` or `vi`, also while the page is open. */
+    speaks: next => next !== language && speaks(next),
     follow(next) {
       clearTimeout(leaving)
       target = next
