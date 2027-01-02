@@ -1,0 +1,28 @@
+namespace server
+
+priv fn card_at(path: str) -> Card needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } { std.json.decode<Card>(files.read(path)?)? }
+
+test "the card for Ultimate names what is there, and is made again when it is deleted or the folder has moved" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("studio-card-")?
+        defer box.close_quiet()
+        for place in ["old", "new"] {
+            std.sys.Fs.make_dir_all("${box.path()}/$place")?
+            std.sys.write_text("${box.path()}/$place/server.exe", "")?
+        }
+        std.sys.write_text("${box.path()}/new/blood-studio-desktop.exe", "")?
+        let path = "${box.path()}/cards/$CARD"
+
+        server.write_card(box.path(), "${box.path()}/old/server.exe", "${box.path()}/old")?
+        let first = card_at(path)?
+        assert first.port == 8787 && first.window == ""
+        assert first.program.ends_with("\\old\\server.exe") && first.program.byte(1) == ':' && !first.program.contains("/")
+
+        server.write_card(box.path(), "${box.path()}/new/server.exe", "${box.path()}/new")?
+        assert card_at(path)?.program.ends_with("\\new\\server.exe") && card_at(path)?.window.ends_with("\\new\\blood-studio-desktop.exe")
+
+        std.sys.Fs.remove(path)?
+        server.write_card(box.path(), "${box.path()}/new/server.exe", "${box.path()}/new")?
+        assert card_at(path)?.program.ends_with("\\new\\server.exe")
+    }
+}

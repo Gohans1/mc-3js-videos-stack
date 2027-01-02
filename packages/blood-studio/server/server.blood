@@ -46,7 +46,7 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, std.tasks.Tasks } f
     let app = open_app(args, config, library.roots.packs())?
     try {
         provide { http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.PipeLane.None } {
-            run(args.port, args.lan, move config, move app, move library)?
+            run(args, move config, move app, move library)?
         }
     } catch {
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot start the server: $kind" },
@@ -55,10 +55,11 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, std.tasks.Tasks } f
 }
 
 /// Serves until Ctrl+C, with its background tasks beside the request loop.
-priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
+priv fn run(args: Args, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
     needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.SseHub, http.Ticker, http.PipeLane }
     fails { Stop }
 {
+    let (port, lan) = (args.port, args.lan)
     let folder = lessons.folder(app.repo)
     let env = studio.environment() ?? fail Stop { message: "the environment is not UTF-8" }
     let workers = try { http.WorkerPool.new(http.WorkerConfig { workers: FILM_WORKERS })? } catch {
@@ -82,6 +83,7 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
         },
     }
     std.sys.Stdio.eprintln("blood-studio on http://127.0.0.1:$port/")
+    introduce(port, args.dir)
     let repo = app.repo.clone()
     let gate = app.gate.clone()
     let kept = alive_server.Place.of("$repo/favorites", ["$repo/favorites/notes.jsonl", "$repo/favorites/default.json"])
