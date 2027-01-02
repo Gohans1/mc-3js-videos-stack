@@ -14,6 +14,7 @@ import { createStore } from './speech-store.js'
 const LEFT_AFTER_MS = 400
 /** A microphone that fails sooner is not opened once more. */
 const LASTS_MS = 3000
+const OPENS_WITHIN_MS = 5000
 /** As long as a phone waits for its own menu. */
 const HELD_MS = 500
 const UNSAVED_MS = 2500
@@ -272,8 +273,11 @@ export function createMic({ language = 'en', onStart = () => {}, onBusy = () => 
     const held = take
     if (performance.now() - openedAt > LASTS_MS && (!document.hidden || !isLeftByHiding())) {
       try {
-        const next = await open()
-        if (state !== 'recording' || take !== held) return next.stop()
+        const opening = open()
+        const next = await Promise.race([opening, new Promise(resolve => setTimeout(resolve, OPENS_WITHIN_MS))])
+        if (!next) opening.then(late => late.stop(), () => {})
+        if (state !== 'recording' || take !== held) return next?.stop()
+        if (!next) throw new Error('no microphone answers')
         recorder = next
         return
       } catch {}
@@ -383,7 +387,7 @@ export function createMic({ language = 'en', onStart = () => {}, onBusy = () => 
     const acts = make('div', 'mic-acts')
     acts.append(
       act(says.put, () => {
-        if (!target?.put(one.text, null)) return
+        if (!target?.put(one.text, null)) return say(says.failed, { isBad: true })
         sheet.hidePopover()
         attempt(() => store.put(one.id))
       }, !one.text || !one.isWhole || !target),
@@ -392,7 +396,10 @@ export function createMic({ language = 'en', onStart = () => {}, onBusy = () => 
       act(says.remove, () => {
         if (playing?.id === one.id) hushSound()
         removed.add(one.id)
-        attempt(() => store.remove(one.id))
+        attempt(() => store.remove(one.id).catch(error => {
+          removed.delete(one.id)
+          throw error
+        }))
       }),
     )
     row.append(acts)
@@ -481,11 +488,17 @@ export function createMic({ language = 'en', onStart = () => {}, onBusy = () => 
     /** `en` or `vi`, also while the page is open. */
     speaks: next => next !== language && speaks(next),
     follow(next) {
-      clearTimeout(leaving)
       target = next
-      if (!take || next?.place === take.place) return
-      // A field may be gone for a moment while the page is drawn anew.
-      leaving = setTimeout(() => { if (state === 'recording' && target?.place !== take.place) finish() }, next ? 0 : LEFT_AFTER_MS)
+      if (!take || next?.place === take.place) {
+        clearTimeout(leaving)
+        leaving = 0
+        return
+      }
+      // A field may be gone for a moment while the page is drawn anew, and a page may say so with every picture it draws.
+      leaving ||= setTimeout(() => {
+        leaving = 0
+        if (state === 'recording' && target?.place !== take.place) finish()
+      }, next ? 0 : LEFT_AFTER_MS)
     },
   }
 }

@@ -18,6 +18,8 @@ const HELD_UP_MS = 500
 const STOPS_WITHIN_MS = 3000
 const SOFTEST_VOICE = 0.005
 const FLOOR_RISES = 0.002
+/** Of a page out of sight only a share of the sound is measured. With less than this nobody can say that it was silent. */
+const MEASURED_ENOUGH = 0.9
 
 const SOUND = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true }
 
@@ -48,11 +50,14 @@ export async function openRecorder({ onPiece, onPart, onLevel, onLost }) {
 
   function beginPart() {
     const recorder = new MediaRecorder(stream, { mimeType: TYPE, audioBitsPerSecond: BITS_PER_SECOND })
-    const part = { ms: 0, spokenMs: 0, peak: null, waitedMs: 0 }
+    const part = { ms: 0, measuredMs: 0, spokenMs: 0, peak: null, waitedMs: 0 }
     let isAsked = false
     const began = performance.now()
     let order = Promise.resolve()
-    const heard = () => ({ ms: part.ms, spokenMs: part.spokenMs, peak: part.peak })
+    const heard = () => {
+      const share = Math.min(1, part.measuredMs / Math.max(1, part.ms))
+      return { ms: part.ms, spokenMs: share && part.spokenMs / share, peak: share < MEASURED_ENOUGH ? null : part.peak }
+    }
     const length = () => { part.ms = performance.now() - began }
     part.stopped = new Promise(resolve => {
       recorder.ondataavailable = ({ data }) => {
@@ -108,6 +113,7 @@ export async function openRecorder({ onPiece, onPart, onLevel, onLost }) {
       floor = rms < floor ? rms : floor + (rms - floor) * FLOOR_RISES
       const isSpoken = rms > Math.max(SOFTEST_VOICE, floor * 3)
       quietMs = isSpoken ? 0 : quietMs + BLOCK_S * 1000
+      current.measuredMs += BLOCK_S * 1000
       current.peak = Math.max(current.peak ?? 0, rms)
       if (isSpoken) current.spokenMs += BLOCK_S * 1000
       loudest = Math.max(loudest, rms)
