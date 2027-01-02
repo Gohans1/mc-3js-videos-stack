@@ -29,6 +29,11 @@ export function createWords({ over, tell }) {
     return key
   }
 
+  function placeOf({ id, note }) {
+    if (id !== NOTE) return id
+    return note ? `edit/${note}` : keyOfThisOpening({ isNew: false })
+  }
+
   function paint() {
     const text = words.value
     const parts = []
@@ -145,7 +150,7 @@ export function createWords({ over, tell }) {
     perform: {
       Field(next) {
         if (field?.id === NOTE && next.id !== NOTE) keyOfThisOpening({ isNew: true })
-        if (field?.id !== next.id) target = next.id ? fieldTarget(`${film}/${next.id === NOTE ? keyOfThisOpening({ isNew: false }) : next.id}`, words) : null
+        if (field?.id !== next.id) target = next.id ? fieldTarget(`${film}/${placeOf(next)}`, words) : null
         field = next.id ? next : null
         if (!field) return showOffer({ from: 0, at: 0, lines: [] })
         words.placeholder = next.hint
