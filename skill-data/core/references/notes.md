@@ -108,6 +108,8 @@ The static track below a note's time shows its position within the full video or
 
 The Notes filters of the full Studio combine topics, scores, purpose, template, state, and time ranges. They also control the colored markers on the timeline. Hover a card's proof for a larger preview. Click Before or After to open its source and time, then press Ctrl+Z to return to the previous view.
 
+The microphone button in a note's field writes down what they say. Every recording is kept with its sound, also when its text never came or the note was closed: at the repository root `bun run speech` lists them, `bun run speech text|again|path <id>` prints the text, has Google listen once more, or prints the sound files. Words that make no sense in a spoken note: listen to the sound before you ask.
+
 ## States
 
 | State    | Meaning                                                                                                         |

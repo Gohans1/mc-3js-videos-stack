@@ -19,6 +19,7 @@ static float g_font_px;
 static RECT g_bounds;
 static uint32_t g_flags;
 static int g_quiet;
+static int g_offers;
 
 static void tell_key(const char *name) { push_bytes("pressed", name, strlen(name)); }
 
@@ -83,6 +84,41 @@ static void tell_text(void) {
     free(text);
 }
 
+// The app counts a line break as one letter, the edit control as two.
+static int place_in_text(const wchar_t *lines, int letters) {
+    int at = 0;
+    for (; letters > 0 && lines[at]; at++) if (lines[at] != L'\r') letters--;
+    return at;
+}
+
+static wchar_t *field_lines(void) {
+    int len = GetWindowTextLengthW(g_field);
+    wchar_t *lines = malloc(((size_t)len + 1) * sizeof(wchar_t));
+    if (lines) GetWindowTextW(g_field, lines, len + 1);
+    return lines;
+}
+
+// What stands before the caret, after `t` when a letter was just typed; nothing while letters are selected.
+static void tell_caret(int typed) {
+    wchar_t *lines = field_lines();
+    if (!lines) return;
+    DWORD from = 0, to = 0;
+    SendMessageW(g_field, EM_GETSEL, (WPARAM)&from, (LPARAM)&to);
+    lines[from == to ? to : 0] = 0;
+    if (wcschr(lines, L'/') || g_offers) {
+        wchar_t *said = malloc((wcslen(lines) + 2) * sizeof(wchar_t));
+        if (said) {
+            int n = 0;
+            said[n++] = typed ? L't' : L'-';
+            for (int i = 0; lines[i]; i++) if (lines[i] != L'\r') said[n++] = lines[i];
+            said[n] = 0;
+            push_message("caret", said);
+            free(said);
+        }
+    }
+    free(lines);
+}
+
 static LRESULT CALLBACK field_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data) {
     (void)id;
     (void)data;
@@ -95,7 +131,14 @@ static LRESULT CALLBACK field_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
     case WM_PASTE:
         if (!IsClipboardFormatAvailable(CF_UNICODETEXT) && paste_pictures()) return 0;
         break;
+    case WM_KEYDOWN:
+        if (g_offers && (wp == VK_UP || wp == VK_DOWN || wp == VK_TAB) && !(GetKeyState(VK_SHIFT) & 0x8000) && !(GetKeyState(VK_CONTROL) & 0x8000)) {
+            tell_key(wp == VK_UP ? "Up" : wp == VK_DOWN ? "Down" : "Tab");
+            return 0;
+        }
+        break;
     case WM_CHAR:
+        if (wp == VK_TAB) return 0;
         if (wp == 1) {
             SendMessageW(hwnd, EM_SETSEL, 0, -1);
             return 0;
@@ -112,7 +155,9 @@ static LRESULT CALLBACK field_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UI
         }
         break;
     }
-    return DefSubclassProc(hwnd, msg, wp, lp);
+    LRESULT answer = DefSubclassProc(hwnd, msg, wp, lp);
+    if (msg == WM_CHAR || msg == WM_KEYDOWN || msg == WM_LBUTTONUP || msg == WM_PASTE) tell_caret(msg == WM_CHAR);
+    return answer;
 }
 
 int field_message(UINT msg, WPARAM wp, LPARAM lp, LRESULT *answer) {
@@ -212,4 +257,28 @@ void bsd_field_write(const uint8_t *text, uint64_t len) {
     }
     free(wide);
     free(lines);
+}
+
+// Whether commands are offered, so the keys that choose one are not for the text.
+void bsd_field_offers(bool on) { g_offers = on; }
+
+// Writes over the letters `from` to `to`, as typing does, and puts the caret `past` the end of what was written. The app knows it already.
+void bsd_field_type(uint32_t from, uint32_t to, const uint8_t *text, uint64_t len, uint32_t past) {
+    wchar_t *lines = g_field ? field_lines() : NULL;
+    int wide_len = MultiByteToWideChar(CP_UTF8, 0, (const char *)text, (int)len, NULL, 0);
+    wchar_t *wide = malloc(((size_t)wide_len + 1) * sizeof(wchar_t));
+    if (lines && wide) {
+        utf8_to_wide(text, len, wide, wide_len + 1);
+        SetFocus(g_field);
+        g_quiet = 1;
+        SendMessageW(g_field, EM_SETSEL, place_in_text(lines, (int)from), place_in_text(lines, (int)to));
+        SendMessageW(g_field, EM_REPLACESEL, TRUE, (LPARAM)wide);
+        g_quiet = 0;
+        DWORD at = 0;
+        SendMessageW(g_field, EM_GETSEL, 0, (LPARAM)&at);
+        SendMessageW(g_field, EM_SETSEL, at + past, at + past);
+        SendMessageW(g_field, EM_SCROLLCARET, 0, 0);
+    }
+    free(lines);
+    free(wide);
 }

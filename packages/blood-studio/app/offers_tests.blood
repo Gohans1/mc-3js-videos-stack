@@ -1,0 +1,9 @@
+namespace app
+
+test "the commands lie below the words, and above them at the lower edge of the window" {
+    let high = offers_place(rect(1100.0, 300.0, 400.0, 80.0), 3, 1600.0, 900.0)
+    std.test.assert_eq("below", high, rect(1100.0, 384.0, 400.0, 104.0))
+    let low = offers_place(rect(1200.0, 780.0, 400.0, 80.0), 30, 1600.0, 900.0)
+    std.test.assert_eq("above", low.y + low.h, 776.0)
+    assert offers_place(rect(1500.0, 300.0, 90.0, 80.0), 3, 1600.0, 900.0).x + 280.0 <= 1592.0
+}

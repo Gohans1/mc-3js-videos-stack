@@ -1,6 +1,10 @@
+import { fieldTarget } from './speech.js'
+
 const COMMAND = /`\/[^`\n]*`/g
 const MENU_KEYS = { ArrowDown: 'Down', ArrowUp: 'Up', Tab: 'Tab', Enter: 'Enter', Escape: 'Escape' }
 const MENU_GAP = 4
+const NOTE = 'note'
+const KEPT_OVER_RELOAD = 'blood-studio/spoken-note'
 const EDGE = 8
 
 const make = (tag, className, props) => Object.assign(document.createElement(tag), { className, ...props })
@@ -12,9 +16,22 @@ export function createWords({ over, tell }) {
   let field = null
   let offer = { from: 0, at: 0, lines: [] }
   let composing = false
+  let film = ''
+  let target = null
   for (const element of [behind, words, menu]) {
     element.style.display = 'none'
     over.append(element)
+  }
+
+  function keyOfThisOpening({ isNew }) {
+    const key = (!isNew && sessionStorage.getItem(KEPT_OVER_RELOAD)) || crypto.getRandomValues(new Uint32Array(4)).join('-')
+    sessionStorage.setItem(KEPT_OVER_RELOAD, key)
+    return key
+  }
+
+  function placeOf({ id, note }) {
+    if (id !== NOTE) return id
+    return note ? `edit/${note}` : keyOfThisOpening({ isNew: false })
   }
 
   function paint() {
@@ -128,8 +145,12 @@ export function createWords({ over, tell }) {
   })
 
   return {
+    target: () => target,
+    enter(next) { film = next },
     perform: {
       Field(next) {
+        if (field?.id === NOTE && next.id !== NOTE) keyOfThisOpening({ isNew: true })
+        if (field?.id !== next.id) target = next.id ? fieldTarget(`${film}/${placeOf(next)}`, words) : null
         field = next.id ? next : null
         if (!field) return showOffer({ from: 0, at: 0, lines: [] })
         words.placeholder = next.hint

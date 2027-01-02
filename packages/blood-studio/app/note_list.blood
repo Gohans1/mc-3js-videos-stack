@@ -88,7 +88,14 @@ pub fn words_field(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own
                 v.col("cut", ui.Box { w: .Fill, h: .Fill, pad: insets(10.0, 8.0, 10.0, 4.0) }, |mut v| { v.rect("hole", ui.Box { w: .Fill, h: .Fill, style: own.hole }) })
                 if text.is_empty() { v.col("hint", ui.Box { pad: insets(12.0, 8.0, 10.0, 0.0) }, |mut v| { v.text_box("text", hint, .Fill, .Fixed(18.0), look.small_soft) }) }
             }
-            v.surface_styled("words", app.FIELD_SLOT, .Fill, .Fill, own.clear)
+            if s.native {
+                v.surface_styled("words", app.FIELD_SLOT, .Fill, .Fill, own.clear)
+                return
+            }
+            v.row("writing", ui.Box { w: .Fill, h: .Fill }, |mut v| {
+                v.surface_styled("words", app.FIELD_SLOT, .Fill, .Fill, own.clear)
+                v.surface_styled("mic", app.MIC_SLOT, .Fixed(app.MIC_W), .Fill, own.clear)
+            })
             return
         }
         v.on_click(.Film(act.clone()))

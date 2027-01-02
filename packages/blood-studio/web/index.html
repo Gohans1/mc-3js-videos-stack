@@ -7,6 +7,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="manifest" href="app.webmanifest">
 <!-- All that the first screen needs, asked for at once and not one after the other. -->
+<link rel="stylesheet" href="speech.css">
 <link rel="modulepreload" href="alive.js">
 <link rel="modulepreload" href="fling.js">
 <link rel="modulepreload" href="boot.js">
@@ -25,8 +26,8 @@
 <link rel="preload" href="api/index" as="fetch" crossorigin>
 <style>
   /* The colours of app/style.blood that the page itself needs. */
-  :root { color-scheme:dark; --ground:#100f0f; --ink:#cecdc3; --focus:#92bfdb; --faint:#9f9d96; --warning:#f89a8a; --backdrop:#1d1e22; --sheet:#1c1b1a; --line:#403e3c; --command:#205ea666 }
-  :root[data-look=light] { color-scheme:light; --ground:#fffcf0; --ink:#100f0f; --focus:#1a4f8c; --faint:#575653; --warning:#942822; --sheet:#fffcf0; --line:#dad8ce; --command:#4385be40 }
+  :root { color-scheme:dark; --ground:#100f0f; --ink:#cecdc3; --focus:#92bfdb; --faint:#9f9d96; --warning:#f89a8a; --backdrop:#1d1e22; --sheet:#1c1b1a; --line:#403e3c; --command:#205ea666; --lifted:#343331; --held:#403e3c; --accent:#205ea6; --on-accent:#fffcf0 }
+  :root[data-look=light] { color-scheme:light; --ground:#fffcf0; --ink:#100f0f; --focus:#1a4f8c; --faint:#575653; --warning:#942822; --sheet:#fffcf0; --line:#dad8ce; --command:#4385be40; --lifted:#dad8ce; --held:#cecdc3 }
   * { box-sizing:border-box }
   html,body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:var(--ground); font:13px system-ui,sans-serif }
   body { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
@@ -52,7 +53,7 @@
   #portals > div:fullscreen { clip-path:none !important }
   :is(#portals,#portals-over) .note-picture { object-fit:contain; outline:none }
   #portals video { object-fit:fill; background:#000 }
-  .words { pointer-events:auto; user-select:text; touch-action:auto; resize:none; border:0; outline:0; padding:8px 10px; background:transparent; color:var(--ink); caret-color:var(--focus); font:14px/20px system-ui,sans-serif }
+  .words { pointer-events:auto; user-select:text; touch-action:auto; resize:none; border:0; outline:0; padding:8px 10px; background:transparent; color:var(--ink); caret-color:var(--focus); font:14px/20px system-ui,sans-serif; scrollbar-width:thin; scrollbar-color:var(--faint) transparent }
   .words::placeholder { color:var(--faint); opacity:1 }
   .words:read-only { opacity:.7 }
   @media (pointer:coarse) { .words { font-size:16px } }
@@ -67,6 +68,7 @@
   .words-offer span { flex:1 1 auto; color:var(--faint); overflow-wrap:anywhere }
   .words-offer i { font-style:normal; font-size:11px; color:var(--focus) }
   @media (pointer:coarse) { .words-offer { min-height:44px } }
+  .mic,.mic-says,.mic-list { --mic-rest:var(--lifted); --mic-held:var(--held); --mic-on:var(--accent); --mic-on-ink:var(--on-accent); --mic-ink:var(--ink); --mic-faint:var(--faint); --mic-focus:var(--focus); --mic-sheet:var(--sheet); --mic-line:var(--line); --mic-warning:var(--warning) }
   #error { position:fixed; left:12px; bottom:12px; color:var(--warning) }
   #status, #counter, #stats, #renderer { display:none }
 </style>
@@ -80,7 +82,7 @@
   // The browser needs longest for its first graphics adapter; meanwhile the rest arrives.
   navigator.gpu?.requestAdapter()
   // A link to a film needs its room as well, and only then.
-  if (location.hash.startsWith('#/film/')) for (const href of ['room.js', 'video-stage.js', 'paint.js']) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }))
+  if (location.hash.startsWith('#/film/')) for (const href of ['room.js', 'video-stage.js', 'paint.js', 'words.js', 'speech.js', 'speech-store.js', 'speech-recorder.js']) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }))
 </script>
 <div id="surface" data-manual="true" data-capture-scroll="true" role="group" aria-label="Blood Studio">
   <canvas id="back" aria-hidden="true"></canvas>

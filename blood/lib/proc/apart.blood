@@ -1,0 +1,26 @@
+/// Starting a program that no program ends.
+namespace proc
+
+pub struct NotStarted { pub why: str }
+
+/// What tells Windows to run `line` by itself and hidden, and prints its pid.
+priv fn by_windows(line: str, dir: str) -> str {
+    let (line, dir) = (line.replace("'", "''"), dir.replace("/", "\\").replace("'", "''"))
+    """
+    $$hidden = New-CimInstance Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    $$made = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = '$line'; CurrentDirectory = '$dir'; ProcessStartupInformation = $$hidden } -ErrorAction Stop
+    $$made.ProcessId
+    exit $$made.ReturnValue
+    """
+}
+
+/// Runs the command line `line` in `dir` and answers its pid. A program that is only detached still ends with the job its
+/// starter is in, as when the session of an agent is over or the window it stands in is closed.
+pub fn start_apart(line: str, dir: str) -> u64 needs { std.sys.Process } fails { NotStarted, std.sys.IoError } {
+    let starter = std.sys.command("powershell.exe")
+    starter.args = ["-NoProfile", "-Command", by_windows(line, dir)]
+    let asked = std.sys.Process.run_status(starter)?
+    let pid = std.num.parse_u64(asked.stdout.trim()) ?? 0
+    if exit_code(asked.status) != 0 || pid == 0 { fail NotStarted { why: asked.stderr.trim().clone() } }
+    pid
+}

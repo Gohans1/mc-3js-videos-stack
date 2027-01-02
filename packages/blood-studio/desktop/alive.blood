@@ -42,8 +42,8 @@ pub fn ask(base: str, zone: i64, asks: std.sync.Channel<()>, wanted: std.sync.Ch
     }
 }
 
-/// Starts the server that lies beside this program, each time one is `wanted` and none of ours
-/// runs. It ends with the window: a cancelled scope ends the child it waits for.
+/// Starts the server that lies beside this program, each time one is `wanted`. It goes on without this window, for the phone;
+/// where another one has the port already, it ends at once.
 pub fn keep_server(port: u16, wanted: std.sync.Channel<()>) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } {
     let started: Option<i64> = .None
     loop {
@@ -52,19 +52,12 @@ pub fn keep_server(port: u16, wanted: std.sync.Channel<()>) needs { std.sys.Cloc
         started = .Some(std.sys.Clock.now().to_i64())
         try {
             let dist = std.path.parent(std.sys.Process.self_path()?)?
-            let command = std.sys.command(std.path.join(dist, "server.exe"))
-            std.sys.arg(mut command, "--port")
-            std.sys.arg(mut command, "$port")
-            std.sys.arg(mut command, "--dir")
-            std.sys.arg(mut command, dist)
-            let child = std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true })?
-            let _ = child.wait()?
+            let _ = proc.start_apart("\"${std.path.join(dist, "server.exe")}\" --port $port --dir \"$dist\" --no-card-pictures", dist)?
         } catch {
             std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("the server did not start: $kind")
+            proc.NotStarted { why } => std.sys.Stdio.eprintln("the server did not start: $why")
             std.NotFound { .. } => std.sys.Stdio.eprintln("the server did not start: this program lies in no folder")
         }
-        // What was asked for while it ran.
-        while wanted.try_recv().is_ok() {}
     }
 }
 

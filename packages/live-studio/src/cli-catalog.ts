@@ -511,6 +511,43 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
   },
 
   {
+    id: "speech",
+    label: "speech",
+    category: "daily",
+    summary:
+      "What the creator said into the microphone button: list the recordings, or print a text, have Google listen again, or print the sound files.",
+    runner: "bun-script",
+    target: "speech",
+    cwdModes: ["root"],
+    args: [
+      {
+        key: "what",
+        label: "text, again or path",
+        type: "string",
+        placeholder: "text",
+        hint: "Leave both blank to list the recordings. again calls Google once for each part.",
+      },
+      { key: "id", label: "Recording ID", type: "string" },
+    ],
+    flags: [
+      {
+        key: "--json",
+        flag: "--json",
+        label: "JSON output",
+        type: "boolean",
+        tier: "common",
+      },
+    ],
+    meta: {
+      effect: "write",
+      cost: "free",
+      speed: "short",
+      cancellable: false,
+      helpMode: "flag",
+    },
+  },
+
+  {
     id: "history",
     label: "history",
     category: "daily",

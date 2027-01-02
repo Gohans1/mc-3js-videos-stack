@@ -171,6 +171,8 @@ pub fn Room.press_kind(mut r: room.Room, kind: notes.Kind) {
 /// Closes it. What was in it can come back for as long as the notice shows.
 pub fn Room.put_aside(mut r: room.Room, title: str) {
     if r.writer.mode == .Closed || r.writer.mode == .Saving { return }
+    // What is spoken into this note must not go on into one that opens in the same step.
+    if r.told.id == "note" { r.open_field(Told { open: true }) }
     let old = std.mem.replace(mut r.writer, Writer {})
     r.pen = ink.Pen.new()
     if old.is_dirty() {

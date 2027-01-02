@@ -1,0 +1,41 @@
+/// The commands offered while somebody types `/`, where the app draws them: a native window, whose field is Windows' own.
+/// On the web they lie at the letter, see `web/words.js`.
+namespace app
+
+const OFFER_H: f32 = 32.0
+/// More lines than these come as the mark moves on.
+const OFFERS_SHOWN: u64 = 7
+const OFFERS_W: f32 = 440.0
+
+/// Below the place for words, or above it where there is no room.
+pub fn offers_place(words: ui.Rect, lines: u64, width: f32, height: f32) -> ui.Rect {
+    let h = std.num.min(lines, OFFERS_SHOWN).to_f32() * OFFER_H + 8.0
+    let w = std.num.min(std.num.min(std.num.max(words.w, 280.0), OFFERS_W), width - 16.0)
+    let below = words.y + words.h + 4.0
+    rect(std.num.clamp(words.x, 8.0, std.num.max(width - w - 8.0, 8.0)), if below + h <= height - 8.0 { below } else { std.num.max(words.y - h - 4.0, 8.0) }, w, h)
+}
+
+pub fn offers(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
+    if !s.native { return }
+    let .Some(menu) = s.room.menu else { return }
+    let list = menu.offers.list
+    let place = offers_place(s.words_at, list.len(), width, height)
+    let first = if menu.at < OFFERS_SHOWN { 0u64 } else { menu.at + 1 - OFFERS_SHOWN }
+    v.stack("offers", ui.Box { w: .Fill, h: .Fill }, |mut v| {
+        outside(mut v, .LeaveOffers)
+        put_at(mut v, "offers at", place, own.sheet, |mut v| {
+            v.col("lines", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(4.0) }, |mut v| {
+                for i in first..std.num.min(first + OFFERS_SHOWN, list.len()) {
+                    let on = i == menu.at
+                    v.row_ix(i, ui.Box { h: .Fixed(OFFER_H), gap: 10.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: if on { look.row_on } else { look.row } }, |mut v| {
+                        v.on_click(.TakeOffer(i))
+                        v.describe(0u8, list[i].label)
+                        v.text_box("label", list[i].label, .Hug, .Fixed(18.0), look.strong)
+                        v.text_box("what", list[i].what, .Fill, .Fixed(16.0), if on { look.small_on } else { look.small })
+                        if list[i].is_default { v.text_box("default", "default", .Hug, .Fixed(16.0), look.small_link) }
+                    })
+                }
+            })
+        })
+    })
+}

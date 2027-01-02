@@ -1,0 +1,88 @@
+/// What the page asks and hears.
+namespace speech
+
+/// Every order may be sent twice and changes nothing the second time.
+@derive(Eq, Show, std.Json)
+pub enum Order {
+    /// A piece of the sound, in base64, which begins at byte `at` of its part. The answer is [[Have]].
+    Keep { id: str, part: u32, at: u64, place: str, data: str }
+    /// A part is complete. Answers [[Have]] with all of its bytes once the file is the same, else with those to go on from.
+    /// An empty `sha256` says that the page has no more than the computer: the file is complete as it is.
+    Close { id: str, part: u32, bytes: u64, sha256: str, ms: u64, spoken_ms: u64, silent: bool }
+    /// The person pressed the button again: there are no more parts than these. Answers [[Take]].
+    End { id: str, parts: u32 }
+    Look { id: str }
+    /// Answers [[Shelf]].
+    List
+    /// Has Google listen once more.
+    Again { id: str }
+    /// The text stands in a field now.
+    Put { id: str }
+    Delete { id: str }
+    Restore { id: str }
+}
+
+@derive(Copy, Eq, Show, std.Json)
+pub struct Have { pub bytes: u64 }
+
+@derive(Eq, Show, std.Json)
+pub struct Trouble { pub message: str }
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Stage {
+    /// Nobody pressed the button to end it: it goes on, or it broke off.
+    Open
+    /// There is no text yet, or not of all of it.
+    Waits
+    Ready
+    /// The text is there, and shorter than what was said.
+    Doubtful
+}
+
+/// Why there is no text yet.
+@derive(Copy, Eq, Show, std.Json)
+pub enum Why { Nothing, NoKey, BadKey, Limit, Net, Google, Disk }
+
+pub fn Why.words(why: Why) -> str {
+    match why {
+        .Nothing => ""
+        .NoKey => "There is no Google key on the computer."
+        .BadKey => "Google does not take the key."
+        .Limit => "The limit of the Google keys is reached."
+        .Net => "Google cannot be reached."
+        .Google => "Google has a fault."
+        .Disk => "The computer's disk has a fault."
+    }
+}
+
+/// One recording as it is now.
+@derive(Eq, Show, std.Json)
+pub struct Take {
+    pub id: str
+    /// The field it was spoken for, in the words of the page.
+    pub place: str
+    /// Milliseconds since 1970, by the clock of this computer.
+    pub began: u64
+    pub ms: u64
+    pub parts: u32
+    pub stage: Stage
+    /// Of the parts that are written down, in their order.
+    pub text: str
+    /// The text is of all parts, though it may be asked for once more.
+    pub is_whole: bool
+    pub why: Why
+    /// Somebody speaks right now.
+    pub is_live: bool
+    pub was_put: bool
+    /// When Google said that it was done, in seconds since 1970; 0 before. No other clock is trusted with throwing away.
+    pub done: i64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Shelf {
+    /// The newest first, without those that were deleted.
+    pub takes: Vec<Take>
+    pub deleted: Vec<str>
+    /// The time as Google said it last, or 0.
+    pub now: i64
+}

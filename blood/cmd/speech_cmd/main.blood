@@ -1,0 +1,90 @@
+/// The recordings of the microphone button, for an AI.
+namespace speech_cmd
+
+const HELP: str = """
+    What the creator said into the microphone button of Blood Studio and Ultimate: every recording is kept with its sound.
+      bun run speech               the recordings, newest first: id, program, when (UTC), length, state, first words
+      bun run speech text <id>     the whole text
+      bun run speech again <id>    Google listens once more (one call to Google per part); prints the new text
+      bun run speech path <id>     the sound files, one line for each part of the recording
+      --json                       the same as JSON
+    States: not ended (somebody speaks, or it broke off), waits (for Google), doubtful (less text than speech: listen to it),
+    text, put in (the text stands in a field).
+    Recordings with a text go 30 days after it was written; those without one stay. Folders: %USERPROFILE%/AppData/Local/speech/<program>.
+    """
+
+/// The names under which the two programs keep theirs, see `speech.Desk.of_this_computer`.
+priv const PROGRAMS: [str; 2] = ["studio", "ultimate"]
+priv const FIRST_WORDS: u64 = 80
+
+priv struct Found { program: str, desk: speech.Desk, take: speech.Take }
+
+@derive(std.Json)
+priv struct Row { program: str, take: speech.Take, files: Vec<str> }
+
+priv fn found() -> Vec<Found> needs { std.sys.Env, std.sys.Fs } {
+    let out: Vec<Found> = []
+    for program in PROGRAMS {
+        let desk = speech.Desk.of_this_computer(program)
+        for take in desk.takes() { out.push(Found { program: program.clone(), desk: desk.clone(), take: take.clone() }) }
+    }
+    out.sort_by { (a: Found, b: Found) -> std.Ordering => b.take.began.cmp(a.take.began) }
+    out
+}
+
+priv fn state(take: speech.Take) -> str {
+    match take.stage {
+        .Open => "not ended"
+        .Waits => "waits"
+        .Doubtful => "doubtful"
+        .Ready => if take.was_put { "put in" } else { "text" }
+    }
+}
+
+priv fn first_words(text: str) -> str {
+    let line = text.replace("\n", " ")
+    if line.len() <= FIRST_WORDS { line } else { "${line[..line.floor_char_boundary(FIRST_WORDS)]}…" }
+}
+
+priv fn line(one: Found) -> str {
+    let take = one.take.clone()
+    let seconds = take.ms / 1000
+    let rest = seconds % 60
+    let when = js.iso(std.time.Timestamp { ns: take.began.to_i64() * 1_000_000 })
+    "${take.id}  ${one.program}  ${when[..16]}Z  ${seconds / 60}:${if rest < 10 { "0" } else { "" }}$rest  ${state(take)}  ${first_words(take.text)}"
+}
+
+priv fn row(one: Found) -> Row needs { std.sys.Fs } { Row { program: one.program.clone(), take: one.take.clone(), files: one.desk.files(one.take.id) } }
+
+priv fn run(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let given = args.read(args.Rules { help: HELP, options: ["--json"], words: .None }, argv)?
+    let is_json = given.has("--json")
+    let all = found()
+    if given.words.is_empty() {
+        if is_json { return std.json.encode([row(one) for one in all]) }
+        return if all.is_empty() { "nothing was spoken yet" } else { std.text.join([line(one) for one in all], "\n") }
+    }
+    let what = given.words[0]
+    if what != "text" && what != "again" && what != "path" || given.words.len() != 2 { fail args.wrong("speech takes nothing, or text, again or path with one id") }
+    let id = given.words[1]
+    let .Some(at) = all.find_index({ one => one.take.id == id }) else { fail args.Halt { code: 1, err: "there is no recording $id (bun run speech lists them)\n" } }
+    let one = all[at].clone()
+    if what == "again" {
+        one.take = try { one.desk.write_again(id)? } catch {
+            speech.Unknown {} => fail args.Halt { code: 1, err: "the recording $id is gone\n" }
+            std.sys.IoError { kind, path } => fail args.Halt { code: 1, err: "$path: ${kind.message()}\n" }
+        }
+        if one.take.why != .Nothing { fail args.Halt { code: 1, err: "${one.take.why.words()} The sound is kept, and so is the old text.\n" } }
+    }
+    if is_json { return std.json.encode(row(one)) }
+    if what == "path" { return std.text.join(one.desk.files(id), "\n") }
+    if one.take.text.is_empty() { fail args.Halt { code: 1, err: "${if one.take.stage == .Ready { "no voice was heard in it" } else { "there is no text yet: bun run speech again $id" }}\n" } }
+    one.take.text.clone()
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("${run(std.os.args())?}\n")?; 0 } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err)
+        std.sys.IoError { kind, path } => args.io_failed(kind, path)
+    }
+}

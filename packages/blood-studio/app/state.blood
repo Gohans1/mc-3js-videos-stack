@@ -78,6 +78,8 @@ pub struct Model {
     /// Web slots whose content the host already shows beneath the surface, so they need no placeholder.
     pub live: Set<u32> = Set.new()
     pub native: bool = false
+    /// Where the place for words was in the last picture, for a native host, whose field lies there.
+    pub words_at: ui.Rect = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     /// The sound of the open item, where the host plays it itself.
     pub sound: Option<app.Sound> = .None
     /// From 0 to 1, for every sound from now on.
@@ -170,6 +172,9 @@ pub enum Msg {
     OrderNotes(notes.Order)
     /// Something the menu of a note offers, which shuts with it.
     FromMenu(room.Act)
+    /// A line of the commands that are offered; none of them.
+    TakeOffer(u64)
+    LeaveOffers
     ScrollNotes(f32)
     /// Points from the top of the list.
     ScrollNotesTo(f32)
@@ -590,6 +595,8 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
             model.room.look = .Nothing
             acts_on_film(mut model, act)
         }
+        .TakeOffer(at) => { let _ = app.hear(mut model, .Film { news: .Chose { at } }) }
+        .LeaveOffers => { let _ = app.hear(mut model, .Film { news: .Caret { id: model.room.focus.clone(), before: "", typed: false } }) }
         .ScrollNotes(dy) => { model.films.scroll = std.num.max(model.films.scroll + dy, 0.0) }
         .ScrollNotesTo(y) => { model.films.scroll = std.num.max(y, 0.0) }
         .ShowNote(id) => show_note(mut model, id)
@@ -669,7 +676,8 @@ priv fn open_address(mut model: app.Model, path: str) {
         match path {
             "fav" => .Favorites
             "noted" => .Noted
-            "films" => .Films
+            // Films are where the person works, so that is what opens first.
+            "" | "films" => .Films
             _ => .All
         }
     }

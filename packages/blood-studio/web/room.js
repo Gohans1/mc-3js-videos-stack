@@ -1,9 +1,11 @@
+import { createMic } from './speech.js'
 import { canvasOf, createClipStage, createVideoStage, toAddress } from './video-stage.js'
 import { createWords } from './words.js'
 
 const STAGE_SLOT = 0x50000000
 const FIELD_SLOT = 0x50000001
 const CLIP_SLOT = 0x50000002
+const MIC_SLOT = 0x50000003
 const PICTURES = 0x20000000
 const PICTURES_END = 0x40000000
 const PICTURE_NAME = 'Picture of the video'
@@ -41,6 +43,12 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   let decided = []
   let shown = { surfaces: [], controls: [] }
   const words = createWords({ over, tell })
+  const mic = createMic({
+    onStart: () => tell('Speaks'),
+    onBusy: isSpeaking => { if (parent !== window) parent.postMessage({ isSpeaking }, '*') },
+  })
+  mic.element.style.display = 'none'
+  over.append(mic.element)
   under.append(stage.element, clip.element)
   clip.element.style.display = 'none'
 
@@ -118,6 +126,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     ...words.perform,
     Clip: clip.perform,
     Read({ film, videos }) {
+      words.enter(film)
       if (videos) read('room', roomOf(film), (text, why) => tell(text ? { Film: { film, room: JSON.parse(text) } } : { Missing: { film, why } }))
       read('notes', `${roomOf(film)}/notes`, (body, why) => tell(body ? { Notes: { film, body } } : { Missing: { film, why } }))
     },
@@ -158,6 +167,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     let writing = false
     let staged = false
     let clipped = false
+    let speaking = false
     sheets = frame.controls.filter(control => control.name.startsWith(FINGER_DRAWS_ON)).map(control => control.rect)
     decided = frame.controls.filter(control => DECIDED_ON.test(control.name)).map(control => control.rect)
     for (const surface of frame.surfaces) {
@@ -174,6 +184,9 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       } else if (slot === FIELD_SLOT) {
         writing = true
         words.show(place, surface)
+      } else if (slot === MIC_SLOT) {
+        speaking = true
+        place(mic.element, surface)
       } else if (slot >= PICTURES && slot < PICTURES_END && files.has(slot)) {
         const image = picture(slot)
         seen.add(slot)
@@ -187,6 +200,8 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     }
     if (!clipped) clip.element.style.display = 'none'
     if (!writing) words.hide()
+    if (!speaking) mic.element.style.display = 'none'
+    mic.follow(speaking ? words.target() : null)
     for (const [slot, image] of pictures) {
       if (seen.has(slot)) continue
       if (ready.has(slot)) {

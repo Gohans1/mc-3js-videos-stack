@@ -1,6 +1,8 @@
 /// Blood Studio's output: the wasm surface, the server, the command line, and the page around them.
 namespace mc
 
+/// The page's half of the microphone button.
+const SPEECH_WEB: str = "blood/lib/speech/web"
 const HOST_FILES: [str; 6] = ["abi.js", "editor.js", "host.js", "render.js", "trap.js", "window.js"]
 
 priv fn copy(from: str, to: str) needs { std.sys.Fs } fails { Stop } {
@@ -54,10 +56,10 @@ pub fn build_studio(t: Toolchain)
         std.Malformed { .. } => fail stop("this environment holds a value that is not UTF-8"),
     }
     step("git", ["apply", "--ignore-whitespace", "../web/host.patch"], dist, .Some(env))?
-    let web = try { std.sys.Fs.list(std.path.join(home, "web"))? } catch { std.sys.IoError { kind, .. } => fail stop("cannot read web: $kind") }
-    for entry in web {
-        if entry.kind is .File && entry.name != "host.patch" {
-            copy(std.path.join(home, "web/${entry.name}"), std.path.join(dist, entry.name))?
+    for folder in [std.path.join(home, "web"), std.path.join(t.root, SPEECH_WEB)] {
+        let files = try { std.sys.Fs.list(folder)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot read $folder: $kind") }
+        for entry in files {
+            if entry.kind is .File && entry.name != "host.patch" { copy(std.path.join(folder, entry.name), std.path.join(dist, entry.name))? }
         }
     }
     step("bun", ["viewer/build.ts", "dist"], home, .None)?

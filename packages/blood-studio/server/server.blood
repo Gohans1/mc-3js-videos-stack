@@ -12,6 +12,8 @@ priv struct Args {
 
 /// Two may each wait for a light copy of a video, which takes a while.
 const FILM_WORKERS: u64 = 6
+/// A piece of a recording in base64, with what says where it belongs.
+const MAX_PIECE: u64 = 1_048_576
 
 priv struct Stop {
     message: str
@@ -46,7 +48,7 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, std.tasks.Tasks } f
     let app = open_app(args, config, library.roots.packs())?
     try {
         provide { http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.PipeLane.None } {
-            run(args.port, args.lan, move config, move app, move library)?
+            run(args, move config, move app, move library)?
         }
     } catch {
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot start the server: $kind" },
@@ -55,10 +57,11 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, std.tasks.Tasks } f
 }
 
 /// Serves until Ctrl+C, with its background tasks beside the request loop.
-priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
+priv fn run(args: Args, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
     needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.SseHub, http.Ticker, http.PipeLane }
     fails { Stop }
 {
+    let (port, lan) = (args.port, args.lan)
     let folder = lessons.folder(app.repo)
     let env = studio.environment() ?? fail Stop { message: "the environment is not UTF-8" }
     let workers = try { http.WorkerPool.new(http.WorkerConfig { workers: FILM_WORKERS })? } catch {
@@ -82,6 +85,7 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
         },
     }
     std.sys.Stdio.eprintln("blood-studio on http://127.0.0.1:$port/")
+    introduce(port, args.dir)
     let repo = app.repo.clone()
     let gate = app.gate.clone()
     let kept = alive_server.Place.of("$repo/favorites", ["$repo/favorites/notes.jsonl", "$repo/favorites/default.json"])
@@ -95,14 +99,18 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
     defer std.sync.Shared.release_mutex(move memory)
     let making = std.sync.Shared.new_mutex<films.Making>(films.Making {})
     defer std.sync.Shared.release_mutex(move making)
+    let desk = speech.Desk.of_this_computer("studio")
+    let heard = std.sync.Shared.new_mutex<speech.Notes>(speech.Notes.none())
+    defer std.sync.Shared.release_mutex(move heard)
     let pulse = std.sync.Shared.new_mutex<alive_server.Pulse>(alive_server.Pulse {})
     defer std.sync.Shared.release_mutex(move pulse)
     let ran: std.Result<(), str> = scope {
         // A forked task may not read the live environment, which is not thread-safe.
         let watcher = fork { provide { std.sys.Env.Snapshot } { server.watch_task(config, folder, library_state, stopping, handle) } }
         let tailnet = fork { provide { std.sys.Env.Snapshot } { server.tailnet_task(port, app_state, stopping) } }
-        let rooms = fork { provide { server.FilmRoom(repo, folder, gate, memory, making, env) } { workers.run() } }
+        let rooms = fork { provide { server.FilmRoom(repo, folder, gate, memory, making, env, desk, heard) } { workers.run() } }
         let ahead = fork { server.ahead_task(repo, memory, making, env, stopping) }
+        let writing = fork { speech.work(desk, heard, stopping) }
         let disk = fork { alive_server.keep_trying(kept, pulse, stopping) }
         let outcome: std.Result<(), str> = try {
             provide { http.WorkerLane.FromPool(workers), server.Dashboard(app_state, library_state, pulse) } {
@@ -122,6 +130,7 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
         watcher.join_ok()
         tailnet.join_ok()
         disk.join_ok()
+        writing.join_ok()
         ahead.join_ok()
         outcome
     }

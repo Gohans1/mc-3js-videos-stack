@@ -1,0 +1,248 @@
+namespace speech
+
+priv const ID: str = "0123456789abcdef0123456789abcdef"
+
+/// A desk on the real disk: what matters here is what the files hold afterwards.
+priv fn desk_in(dir: str) -> Desk { Desk { place: Place { folder: "$dir/one", second: "$dir/two" }, config: "$dir/none.json" } }
+
+priv fn send<T: std.Json>(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, order: Order) -> T needs { std.sys.Fs, std.sys.Clock } fails { std.json.Bad } {
+    std.json.decode<T>(d.answer(notes, std.json.encode(order)).json)?
+}
+
+priv fn keep(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, part: u32, at: u64, piece: str) -> u64 needs { std.sys.Fs, std.sys.Clock } fails { std.json.Bad } {
+    send<Have>(d, notes, .Keep { id: ID, part, at, place: "note", data: std.enc.base64_str(std.bytes.of_str(piece), .Standard) })?.bytes
+}
+
+priv fn close(d: Desk, notes: std.sync.Shared<std.sync.Mutex<Notes>>, part: u32, whole: str) -> u64 needs { std.sys.Fs, std.sys.Clock } fails { std.json.Bad } {
+    let sha256 = std.enc.hex_32(std.crypto.sha256(std.bytes.of_str(whole)))
+    send<Have>(d, notes, .Close { id: ID, part, bytes: whole.len(), sha256, ms: 1000, spoken_ms: 500, silent: false })?.bytes
+}
+
+/// What Google would have written down.
+priv fn hear(d: Desk, part: u32, bytes: u64, text: str, at: i64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    write_json("${d.place.folder}/$ID/$part.json", Heard { bytes, text: text.clone(), doubtful: false, at })?
+}
+
+test "pieces that come twice, late or after a hole leave one whole part" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        assert keep(d, notes, 1, 0, "one ")? == 4
+        assert keep(d, notes, 1, 0, "one ")? == 4
+        assert keep(d, notes, 1, 9, "three")? == 4
+        assert keep(d, notes, 1, 4, "two  ")? == 9
+        assert keep(d, notes, 1, 0, "one ")? == 9
+        assert keep(d, notes, 1, 9, "three")? == 14
+        assert close(d, notes, 1, "one two  three")? == 14
+        assert d.sound(ID, 1) == .Some(std.bytes.of_str("one two  three"))
+    }
+}
+
+test "a part that is not what the page has is asked for again, and is not closed before it is the same" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "the end is \0\0\0\0")?
+        assert close(d, notes, 1, "the end is here and more")? == 15
+        assert close(d, notes, 1, "the end is here")? == 0
+        assert keep(d, notes, 1, 0, "the end is here")? == 15
+        assert close(d, notes, 1, "the end is here")? == 15
+    }
+}
+
+test "a recording is ready when it was ended and each part has its text, which is joined in order" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "first")?
+        let _ = close(d, notes, 1, "first")?
+        let _ = keep(d, notes, 2, 0, "second")?
+        let _ = close(d, notes, 2, "second")?
+        hear(d, 2, 6, "and two.", 20)?
+        assert send<Take>(d, notes, .Look { id: ID })?.stage == .Open
+        assert send<Take>(d, notes, .End { id: ID, parts: 2 })?.stage == .Waits
+        hear(d, 1, 5, "One", 10)?
+        let take = send<Take>(d, notes, .Look { id: ID })?
+        assert take.stage == .Ready && take.text == "One and two." && take.done == 20 && take.place == "note" && take.ms == 2000
+        let again = send<Take>(d, notes, .Again { id: ID })?
+        assert again.stage == .Waits && again.text == "One and two."
+    }
+}
+
+test "an end that names a part the computer does not have keeps the recording waiting" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "first")?
+        let _ = close(d, notes, 1, "first")?
+        hear(d, 1, 5, "One", 10)?
+        assert send<Take>(d, notes, .End { id: ID, parts: 2 })?.stage == .Waits
+    }
+}
+
+test "silence gets no text, and Google is not asked" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "hush")?
+        let sha256 = std.enc.hex_32(std.crypto.sha256(std.bytes.of_str("hush")))
+        let _ = send<Have>(d, notes, .Close { id: ID, part: 1, bytes: 4, sha256, ms: 3000, spoken_ms: 0, silent: true })?
+        let _ = send<Take>(d, notes, .End { id: ID, parts: 1 })?
+        let key = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move key)
+        let stopping = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move stopping)
+        let now: i64 = 0
+        // There is no file with keys here, so asking would answer why not.
+        assert d.write_down(ID, key, stopping, mut now) == .Nothing
+        let take = send<Take>(d, notes, .Look { id: ID })?
+        assert take.stage == .Ready && take.text.is_empty()
+    }
+}
+
+test "asking again keeps the old text when Google cannot answer" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "words")?
+        let _ = close(d, notes, 1, "words")?
+        hear(d, 1, 5, "the old text", 7)?
+        let take = d.write_again(ID)?
+        assert take.why == .NoKey && take.text == "the old text" && take.stage != .Ready
+        assert d.files(ID) == ["${d.place.folder}/$ID/1.webm"]
+    }
+}
+
+test "the text of a phone that is gone for good can be put in" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "words")?
+        hear(d, 1, 5, "all there is", 7)?
+        assert send<Take>(d, notes, .Look { id: ID })?.is_whole
+    }
+}
+
+test "half a text is not whole and waits again when the rest comes, and the old text stays whole while it is asked for again" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        for part in [1u32, 2] {
+            let _ = keep(d, notes, part, 0, "words")?
+            let _ = close(d, notes, part, "words")?
+        }
+        hear(d, 1, 5, "one", 7)?
+        let _ = send<Take>(d, notes, .Put { id: ID })?
+        let half = send<Take>(d, notes, .Look { id: ID })?
+        assert !half.is_whole && half.was_put
+        hear(d, 2, 5, "two", 7)?
+        let all = send<Take>(d, notes, .Look { id: ID })?
+        assert all.is_whole && !all.was_put
+        let asked = send<Take>(d, notes, .Again { id: ID })?
+        assert asked.is_whole && asked.stage != .Ready && asked.text == "one two"
+    }
+}
+
+test "asking again overrules that no voice was found" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let _ = keep(d, notes, 1, 0, "hush")?
+        let sha256 = std.enc.hex_32(std.crypto.sha256(std.bytes.of_str("hush")))
+        let _ = send<Have>(d, notes, .Close { id: ID, part: 1, bytes: 4, sha256, ms: 3000, spoken_ms: 0, silent: true })?
+        // There is no file with keys here: to be told so means that Google was to be asked.
+        assert d.write_again(ID)?.why == .NoKey
+    }
+}
+
+test "sound that Google cannot read is not taken for a key it does not know" {
+    assert refusal(400, r#"{"error":{"status":"INVALID_ARGUMENT"}}"#).why == .Google
+    assert refusal(400, r#"{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}"#).why == .BadKey
+}
+
+test "only what is done or deleted goes after thirty days, on both disks" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        let now = std.sys.Clock.wall().ns / 1_000_000_000
+        let _ = keep(d, notes, 1, 0, "first")?
+        let _ = close(d, notes, 1, "first")?
+        let _ = send<Take>(d, notes, .End { id: ID, parts: 1 })?
+        d.place.back_up(ID)?
+        assert std.sys.Fs.read_text("${d.place.second}/$ID/1.webm")? == "first"
+        d.place.clear(now + 400 * DAY)
+        assert d.place.ids().len() == 1
+        hear(d, 1, 5, "One", now)?
+        d.place.clear(now + 29 * DAY)
+        assert d.place.ids().len() == 1
+        let _ = send<Take>(d, notes, .Delete { id: ID })?
+        assert send<Shelf>(d, notes, .List)?.takes.is_empty()
+        assert send<Shelf>(d, notes, .List)?.deleted.len() == 1
+        let _ = send<Take>(d, notes, .Restore { id: ID })?
+        assert send<Shelf>(d, notes, .List)?.takes.len() == 1
+        d.place.clear(now + 31 * DAY)
+        assert d.place.ids().is_empty() && !is_there("${d.place.second}/$ID")
+    }
+}
+
+test "an id that leads out of the folder is no recording" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let d = desk_in(dir.path())
+        let notes = std.sync.Shared.new_mutex(Notes {})
+        defer std.sync.Shared.release_mutex(move notes)
+        for id in ["../../../../secrets/0123456789ab", "", "0123456789ABCDEF0123456789ABCDEF"] {
+            assert d.answer(notes, std.json.encode(Order.Look { id: id.clone() })).status == 404
+            assert d.sound(id, 1).is_none()
+        }
+        assert d.answer(notes, "{}").status == 422
+    }
+}
+
+test "the text is read from the answer, and one that was cut off is known" {
+    let whole = words_of("{\"status\":\"completed\",\"steps\":[{\"type\":\"x\",\"content\":[{\"type\":\"text\",\"text\":\" Xin \"},{\"type\":\"text\",\"text\":\"chào.\"}]}]}", 7)?
+    assert whole == Words { text: "Xin chào.", is_cut: false, at: 7 }
+    assert words_of("{\"status\":\"incomplete\",\"steps\":[]}", 7)?.is_cut
+    for body in ["", "<html>", "{}"] { assert (try words_of(body, 7)).is_err() }
+}
+
+test "a talk of ten seconds is more than a few letters" {
+    assert is_far_too_short("Ờ.", 10_000) && !is_far_too_short("Đổi cảnh này cho tối hơn một chút nhé, rồi cho máy quay lùi lại chậm thôi, và bỏ tiếng gió đi, nghe ồn quá.", 10_000)
+    assert !is_far_too_short("", 2000)
+}
+
+test "the date of an answer is understood" {
+    assert seconds_of("Sat, 02 Jan 2027 11:11:45 GMT") == 1_798_888_305
+    assert seconds_of("yesterday") == 0
+}

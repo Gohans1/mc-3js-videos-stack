@@ -1,0 +1,139 @@
+/// Gemini Transcribe 1, over `curl.exe`, which Windows brings: https://aistudio.google.com/docs/transcribe
+namespace speech
+
+priv const ADDRESS: str = "https://generativelanguage.googleapis.com/v1beta/interactions"
+priv const TRIES: u64 = 3
+/// Google took 4.5 s for three minutes of sound and 26 s for thirty.
+priv const WITHIN_S: u64 = 20
+priv const LOOKS_A_SECOND: u64 = 5
+
+@derive(Eq)
+struct Words {
+    text: str
+    /// Google did not say that it had come to the end.
+    is_cut: bool
+    /// Google's own time, in seconds since 1970.
+    at: i64
+}
+
+@derive(Copy)
+struct Silent {
+    why: Why
+    /// Another key may do better.
+    is_key: bool
+}
+
+/// The keys of `~/.config/gmn/config.json`. They are in no log, answer or command line.
+fn keys_in(text: str) -> Vec<std.Redacted<str>> {
+    let .Ok(all) = try std.json.decode<Keys>(text) else { return [] }
+    [std.Redacted.new(one.value.clone()) for one in all.keys if !one.value.is_empty()]
+}
+
+@derive(std.Json)
+priv struct Key { value: str = "" }
+@derive(std.Json)
+priv struct Keys { keys: Vec<Key> = [] }
+
+/// No language is named: with Vietnamese and English mixed Google hears best when it finds out by itself.
+/// Verbatim, so that it leaves nothing out.
+priv fn question(sound: [u8]) -> str {
+    "{\"model\":\"gemini-transcribe-1\",\"store\":false,\"input\":[{\"type\":\"audio\",\"mime_type\":\"audio/webm\",\"data\":\"${std.enc.base64_str(sound, .Standard)}\"}],\"generation_config\":{\"transcription_config\":{\"mode\":{\"type\":\"verbatim\"}}}}"
+}
+
+@derive(std.Json)
+priv struct Said { @std.Json(rename: "type") kind: str = "", text: str = "" }
+@derive(std.Json)
+priv struct Step { content: Vec<Said> = [] }
+@derive(std.Json)
+priv struct Answer { status: str = "", steps: Vec<Step> = [] }
+
+/// Reads what came back. Without a status it is no answer of Google.
+fn words_of(body: str, at: i64) -> Words fails { Silent } {
+    let answer = std.json.decode<Answer>(body) catch { _ => fail Silent { why: .Google, is_key: false } }
+    if answer.status.is_empty() { fail Silent { why: .Google, is_key: false } }
+    let text = ""
+    for step in answer.steps { for said in step.content { if said.kind == "text" { text.push(said.text) } } }
+    Words { text: text.trim().clone(), is_cut: answer.status != "completed", at }
+}
+
+/// Why a status is no answer.
+/// Google answers 400 to a key it does not know, and to sound it cannot read.
+fn refusal(status: u64, body: str) -> Silent {
+    match status {
+        400 if !body.contains("API_KEY_INVALID") => Silent { why: .Google, is_key: false }
+        429 => Silent { why: .Limit, is_key: true }
+        400 | 401 | 403 => Silent { why: .BadKey, is_key: true }
+        0 => Silent { why: .Net, is_key: false }
+        _ => Silent { why: .Google, is_key: true }
+    }
+}
+
+priv const MONTHS: [str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+/// `Sat, 02 Jan 2027 11:11:45 GMT` in seconds since 1970, or 0.
+fn seconds_of(date: str) -> i64 {
+    let parts = date.trim().split(" ")
+    if parts.len() != 6 || parts[1].len() != 2 { return 0 }
+    for i in 0..12 {
+        if MONTHS[i] != parts[2] { continue }
+        let month = if i < 9 { "0${i + 1}" } else { "${i + 1}" }
+        let .Ok(time) = try std.time.parse_rfc3339("${parts[3]}-$month-${parts[1]}T${parts[4]}Z") else { return 0 }
+        return time.ns / 1_000_000_000
+    }
+    0
+}
+
+/// What `child` writes until it ends. Nobody waits for Google once `stopping` is set: the sound is on the disk.
+priv fn all_of(mut child: std.sys.IoChild, within_s: u64, stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> str fails { std.sys.IoError, std.Malformed } {
+    let out = std.bytes.Bytes.new()
+    for _ in 0..within_s * LOOKS_A_SECOND {
+        if stopped(stopping) { break }
+        let count = child.read_stdout_within(mut out, 1_000_000_000 / LOOKS_A_SECOND) catch {
+            std.sys.IoError { kind: .TimedOut, .. } => continue
+            e => fail e
+        }
+        if count == 0 { return out.to_str()? }
+    }
+    fail std.sys.IoError { kind: .TimedOut, path: "" }
+}
+
+priv fn ask(question_at: str, key: std.Redacted<str>, within_s: u64, stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> Words needs { std.sys.Process } fails { Silent } {
+    let command = std.sys.command("curl.exe")
+    command.args = ["--silent", "--proto", "=https", "--max-time", "$within_s", "--config", "-", "--header", "content-type: application/json", "--data-binary", "@$question_at", "--write-out", "\n%{http_code}|%header{date}", ADDRESS]
+    let out = try {
+        let child = std.sys.spawn_io(command, std.sys.SpawnOptions.piped())?
+        defer child.abort()
+        child.write_all("header = ${std.json.encode("x-goog-api-key: ${key.expose()}")}\n")?
+        child.close_stdin()
+        all_of(mut child, within_s + 3, stopping)?
+    } catch { _ => fail refusal(0, "") }
+    let cut = out.rfind("\n") ?? fail refusal(0, "")
+    let tail = out[cut + 1..].clone().split("|")
+    let status = std.num.parse_u64(tail[0]) ?? 0
+    if status != 200 { fail refusal(status, out[..cut]) }
+    words_of(out[..cut], if tail.len() > 1 { seconds_of(tail[1]) } else { 0 })?
+}
+
+/// Asks with at most three keys, beginning with `next`, which moves on from a key that failed.
+fn transcribe(sound: [u8], scratch: str, config: str, next: std.sync.Shared<std.sync.Atomic<u64>>, stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> Words
+    needs { std.sys.Fs, std.sys.Process } fails { Silent }
+{
+    let keys = keys_in(std.sys.Fs.read_text(config) ?? "")
+    if keys.is_empty() { fail Silent { why: .NoKey, is_key: false } }
+    if (try std.sys.Fs.write_atomic(scratch, std.bytes.of_str(question(sound)))) is .Err(_) { fail Silent { why: .Disk, is_key: false } }
+    defer std.sys.Fs.remove(scratch) ?? ()
+    let last = refusal(0, "")
+    for _ in 0..TRIES {
+        if stopped(stopping) { break }
+        let at = std.sync.Shared.with(next, { n => n.load(.Relaxed) })
+        // 4 kB are a second: a part is seldom longer than three minutes.
+        match try ask(scratch, keys[at % keys.len()], WITHIN_S + sound.len() / 40_000, stopping) {
+            .Ok(words) => return words.clone()
+            .Err(silent) => {
+                last = silent
+                if silent.is_key { std.sync.Shared.with(next, { n => n.store(at + 1, .Relaxed) }) }
+            }
+        }
+    }
+    fail last
+}

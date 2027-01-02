@@ -80,7 +80,7 @@ priv struct Visit { note: str, path: str, t: f64, to_path: str, to: f64 }
 
 /// The last `Field`.
 @derive(Eq)
-priv struct Told { id: str = "", hint: str = "", text: str = "", open: bool = false }
+struct Told { id: str = "", hint: str = "", text: str = "", open: bool = false }
 
 @derive(Copy, Eq, std.Show)
 pub enum Tone { Plain, Warning, Bad }
@@ -834,6 +834,11 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
         .Caret { id, before, typed } => if !(typed && r.end_command(id, before.len())) { r.look_for_command(id, before.len()) }
         .Chose { at } => r.take_offer(at)
         .Pressed { id, key } => r.pressed(id, key)
+        .Speaks => {
+            r.pause()
+            if r.clip.playing { r.hold_clip() }
+            return true
+        }
         .BeforeKey { on } => { if r.look is .Options { .. } { r.act(.ShowBefore { on }) }; return true }
         .NotKept { id } => {
             r.post.not_kept(id, mut r.orders)
@@ -884,13 +889,17 @@ pub fn Room.settle(mut r: room.Room) {
     let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("picks/") { r.picks_hint(r.focus[6..]) } else if r.focus.starts_with("always/") { ALWAYS_HINT } else if r.focus.is_empty() { "" } else { r.writer.hint() }
     let next = Told { id: r.focus.clone(), hint, text, open: r.focus != "note" || r.writer.mode != .Saving }
     if r.menu is .Some(menu) && (menu.id != next.id || !r.takes_commands(menu.id)) { r.menu = .None }
-    if next == r.told { r.offer_lines(); return }
+    if next != r.told { r.open_field(next) }
+    r.offer_lines()
+}
+
+/// Tells the host which place for words is open now, or none.
+fn Room.open_field(mut r: room.Room, next: room.Told) {
     r.orders.push(.Field {
-        id: next.id.clone(), label: if next.id == "note" { "Note" } else { next.hint.clone() }, hint: next.hint.clone(), text: next.text.clone()
+        id: next.id.clone(), note: if next.id == "note" { r.writer.id.clone() } else { "" }, label: if next.id == "note" { "Note" } else { next.hint.clone() }, hint: next.hint.clone(), text: next.text.clone()
         fresh: next.id != r.told.id || next.text != r.told.text, focus: next.id != r.told.id && !next.id.is_empty(), open: next.open
     })
-    r.told = next
-    r.offer_lines()
+    r.told = next.clone()
 }
 
 /// Tells the host what is offered now, where that changed.

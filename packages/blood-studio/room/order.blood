@@ -46,8 +46,9 @@ pub enum Order {
     Capture { id: str, film: str, path: str, version: str, width: f64, height: f64, still: Still, more: Vec<Still>, middle: Vec<f64> }
     /// Let the person choose pictures from this device: `Picked`. Pasted and dropped ones come too.
     Choose
-    /// The place for words holds `text` now; `fresh` when that is not what was written there.
-    Field { id: str, label: str, hint: str, text: str, fresh: bool, focus: bool, open: bool }
+    /// The place for words holds `text` now; `fresh` when that is not what was written there. `note` is the one whose words these are,
+    /// and empty for a new one. Between two notes the place is empty for a moment.
+    Field { id: str, note: str, label: str, hint: str, text: str, fresh: bool, focus: bool, open: bool }
     /// Write `text` over the letters `from` to `to`, in UTF-16, of the words in the place `id`, as if somebody typed it, and
     /// put the caret `past` its end. `words` is all of them after that.
     Type { id: str, from: u64, to: u64, text: str, past: u64, words: str }
@@ -105,6 +106,8 @@ pub enum News {
     Chose { at: u64 }
     /// `Enter` or `Escape`.
     Pressed { id: str, key: str }
+    /// The person began to speak into a field.
+    Speaks
     /// The key Z went down or up outside of any words.
     BeforeKey { on: bool }
     /// The device kept no draft that large.

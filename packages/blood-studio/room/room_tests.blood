@@ -165,6 +165,16 @@ test "a draft comes back after a reload, with its place and its marks" {
     assert again.tape.t == 7.0
 }
 
+test "the words of another note are another field, though they open in one step" {
+    let r = ready()
+    r.act(.NewNote)
+    let _ = taken(mut r)
+    let id = r.book.notes[0].id.clone()
+    r.act(.Edit { id: id.clone() })
+    let fields = [(place.clone(), note.clone()) for order in taken(mut r) if order is .Field { id: place, note, .. }]
+    assert fields == [("", ""), ("note", id)]
+}
+
 test "a refused note gives its words back; one that was too large goes with fewer pictures" {
     let r = ready()
     r.act(.NewNote)

@@ -1,0 +1,59 @@
+/// What tells Ultimate that the Studio is on this computer, and how to start it: one small file in Ultimate's own data folder.
+namespace server
+
+const CARD: str = "video-studio.json"
+/// On it Ultimate lets paired devices through to the Studio.
+const WEB_PORT: u16 = 4828
+
+/// What Ultimate reads. Every path is whole.
+@derive(Eq, Show, std.Json)
+priv struct Card {
+    title: str
+    /// The name of an icon of Ultimate.
+    icon: str
+    /// On 127.0.0.1.
+    port: u16
+    web_port: u16
+    /// Starts the server, which ends at once when another one has the port.
+    program: str
+    words: Vec<str>
+    /// The program for a window of its own, or "" when it is not built.
+    window: str
+}
+
+/// Ultimate's data folder, or none when Ultimate is not on this computer.
+priv fn ultimate_home() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let named = std.sys.Env.var("ULTIMATE_HOME") ?? ""
+    let home = if named != "" { named } else { std.path.join(std.sys.Env.var("LOCALAPPDATA")?, "Ultimate") }
+    if files.is_folder(home) { .Some(home) } else { .None }
+}
+
+priv fn windows_path(path: str) -> str needs { std.sys.Fs } { files.real_of(path).replace("/", "\\") }
+
+/// Written at each start, so that a moved repository or a deleted card is right again once the Studio was opened.
+fn write_card(home: str, program: str, dist: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError, std.Malformed } {
+    let window = std.path.join(dist, "blood-studio-desktop.exe")
+    let card = Card {
+        title: "Video Studio"
+        icon: "play"
+        port: protocol.PORT.to_u16()
+        web_port: WEB_PORT
+        program: windows_path(program)
+        words: ["--port", "${protocol.PORT}", "--dir", windows_path(dist), "--no-card-pictures"]
+        window: if files.is_file(window) { windows_path(window) } else { "" }
+    }
+    let (path, text) = (std.path.join(std.path.join(home, "cards"), CARD), std.json.encode(card))
+    if files.is_file(path) && files.read(path)? == text { return }
+    std.sys.Fs.make_dir_all(std.path.join(home, "cards"))?
+    files.write(path, text)?
+}
+
+/// Only the Studio that everybody uses introduces itself, and never one on a port for trials.
+priv fn introduce(port: u16, dist: str) needs { std.sys.Host } {
+    if port.to_u64() != protocol.PORT { return }
+    let home = ultimate_home() ?? return
+    try { write_card(home, std.sys.Process.self_path()?, dist)? } catch {
+        std.sys.IoError { kind, path, .. } => std.sys.Stdio.eprintln("blood-studio: Ultimate is not told where this is: $path: $kind")
+        std.Malformed { .. } => std.sys.Stdio.eprintln("blood-studio: Ultimate is not told where this is: its card is not text")
+    }
+}

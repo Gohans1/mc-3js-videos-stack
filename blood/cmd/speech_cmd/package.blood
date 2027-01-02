@@ -1,0 +1,10 @@
+/// `mc speech`: what the creator said into the microphone button of Blood Studio and of Ultimate.
+Package {
+    name: "speech_cmd"
+    entry: "speech_cmd.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "speech", source: .Path { path: "../../lib/speech" } },
+    ]
+}
