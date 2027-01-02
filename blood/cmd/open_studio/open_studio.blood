@@ -138,28 +138,15 @@ priv fn log_tail(path: str) -> str needs { std.sys.Fs } {
     std.text.join([lines[i].clone() for i in first..lines.len()], "\n")
 }
 
-/// What tells Windows to run `line` by itself and hidden, and prints its pid. A program that is only detached still ends
-/// with the job its starter is in, as when the session of an agent is over.
-priv fn by_windows(line: str, dir: str) -> str {
-    let (line, dir) = (line.replace("'", "''"), dir.replace("/", "\\").replace("'", "''"))
-    """
-    $$hidden = New-CimInstance Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
-    $$made = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{ CommandLine = '$line'; CurrentDirectory = '$dir'; ProcessStartupInformation = $$hidden } -ErrorAction Stop
-    $$made.ProcessId
-    exit $$made.ReturnValue
-    """
-}
-
 priv fn detach(t: Tried) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Net, web.Net } fails { args.Halt, std.sys.IoError } {
     std.sys.Fs.make_dir_all(std.path.parent(t.log) ?? ".")?
     let command = server_command(t)
     let words = std.text.join(["\"$word\"" for word in command.args], " ")
     let line = "cmd.exe /d /s /c \"\"${command.program}\" $words > \"${t.log}\" 2>&1\""
-    let starter = std.sys.command("powershell.exe")
-    starter.args = ["-NoProfile", "-Command", by_windows(line, t.root)]
-    let asked = std.sys.Process.run_status(starter)?
-    let pid = std.num.parse_u64(asked.stdout.trim()) ?? 0
-    if proc.exit_code(asked.status) != 0 || pid == 0 { fail stop("Windows does not start studio: ${asked.stderr.trim()}") }
+    let pid = proc.start_apart(line, t.root) catch {
+        proc.NotStarted { why } => fail stop("Windows does not start studio: $why")
+        e => fail e
+    }
     if wait_for(t.asked.port, || -> bool { !proc.alive(pid) }) is .Some(server) { return addresses(t, server, "live")? }
     let ender = std.sys.command("taskkill.exe")
     ender.args = ["/T", "/F", "/PID", "$pid"]
